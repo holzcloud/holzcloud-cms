@@ -133,6 +133,12 @@ jobs:
         sha256sum holzcloud-linux-amd64 > holzcloud-linux-amd64.sha256
         cat holzcloud-linux-amd64.sha256
 
+    # The same SBOM the release attaches, so that a change which breaks it
+    # (a module missing from the notices, a toolchain the notices do not
+    # name) shows up here and not on release day.
+    - name: Write the SBOM
+      run: go run ./tools/sbom -version "$(git describe --tags --always)" -o holzcloud-linux-amd64.spdx.json holzcloud-linux-amd64
+
     - name: Test
       # internal/admin alone takes about ten minutes on a hosted runner, which
       # is exactly go test's default limit; on 2026-10-01 it ran out at 600 s
@@ -154,4 +160,5 @@ jobs:
         path: |
           holzcloud-linux-amd64
           holzcloud-linux-amd64.sha256
+          holzcloud-linux-amd64.spdx.json
         retention-days: 30
