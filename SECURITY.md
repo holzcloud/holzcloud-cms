@@ -82,3 +82,36 @@ them the shop offers invoice and prepayment, and the two payment routes answer
   stand-in, not against the live service.
 
 A way around any of these is exactly what I would like to hear about.
+
+## Verifying a release
+
+Every release carries, beside `holzcloud-linux-amd64`, its checksum
+(`holzcloud-linux-amd64.sha256`), a software bill of materials
+(`holzcloud-linux-amd64.spdx.json`, SPDX 2.3: every Go module, the Go toolchain,
+htmx and the theme fonts the binary contains, with versions and licences) and
+`THIRD-PARTY-NOTICES.txt`. The release workflow also signs attestations through
+GitHub: build provenance for the binary and the SBOM, and the SBOM itself as an
+attestation of the binary.
+
+That the download is intact:
+
+```sh
+sha256sum -c holzcloud-linux-amd64.sha256
+```
+
+That it was built by this repository's release workflow, from the commit the
+release names (needs the [GitHub CLI](https://cli.github.com/)):
+
+```sh
+gh attestation verify holzcloud-linux-amd64 --repo holzcloud/holzcloud-cms
+```
+
+The container image carries a provenance attestation for its digest, stored
+beside it in GHCR:
+
+```sh
+gh attestation verify oci://ghcr.io/holzcloud/holzcloud-cms:<version> --repo holzcloud/holzcloud-cms
+```
+
+Releases made before these attestations were introduced have none; for them
+the checksum is all there is.
