@@ -94,6 +94,11 @@ GitHub: build provenance for the binary and the SBOM, and the SBOM itself as an
 attestation of the binary. Both signed attestations are attached to the release
 as well, as `holzcloud-linux-amd64.intoto.jsonl` (one Sigstore bundle per line).
 
+From the release after 0.1.7 the bundled plugins are attached too, as one `.zip`
+each, with their checksums in `holzcloud-plugins.sha256`
+(`sha256sum -c holzcloud-plugins.sha256 --ignore-missing`). The build provenance
+covers them: `gh attestation verify suche.zip --repo holzcloud/holzcloud-cms`.
+
 That the download is intact:
 
 ```sh
