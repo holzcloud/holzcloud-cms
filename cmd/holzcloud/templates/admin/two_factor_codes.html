@@ -1,0 +1,26 @@
+{{define "content"}}
+<div class="card">
+    {{if .Fresh}}
+    <h1>{{t "Two-step verification is on"}}</h1>
+    {{else}}
+    <h1>{{t "New recovery codes"}}</h1>
+    <p class="callout callout--warning">{{t "The old codes are no longer valid from now on."}}</p>
+    {{end}}
+
+    <p class="callout callout--warning">
+        {{th "These codes are shown <strong>this once only</strong>. Afterwards they exist nowhere — not in the database either, which holds only their checksums. Print them or write them down before going on."}}
+    </p>
+
+    <ul class="recovery-codes">
+        {{range .Codes}}<li><code>{{.}}</code></li>{{end}}
+    </ul>
+
+    <p class="text-muted">
+        {{th "Each code works exactly once. When none is left and the device is lost, only <code>holzcloud user 2fa disable -email …</code> on the server helps."}}
+    </p>
+
+    <div class="form-actions">
+        <a href="/admin/konto" class="btn btn-primary">{{t "I have written them down"}}</a>
+    </div>
+</div>
+{{end}}

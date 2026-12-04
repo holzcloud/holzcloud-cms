@@ -1,0 +1,127 @@
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/pages" class="btn">{{t "Back to the pages"}}</a>{{end}}
+
+{{define "content"}}
+{{template "snippet_list-content" .}}
+{{end}}
+
+{{define "snippet_list-content"}}
+{{if .ReadOnly}}{{template "read_only_notice" .}}{{end}}
+<div class="card" style="margin-bottom: var(--space-3);">
+    <p class="text-muted">
+        {{th "Snippets are content that appears on several pages — an address, opening hours, a contact block. Write <code>[[snippet:key]]</code> into a page and the snippet is put in there when the page is shown. You then only have to change it once."}}
+    </p>
+</div>
+
+{{/* Without the publishing right the form is there only for a snippet opened
+     to look at: its values in a disabled fieldset and nothing to send. */}}
+{{if or (not .ReadOnly) .IsEdit}}
+<div class="card" style="margin-bottom: var(--space-3);">
+    <h2>{{if .ReadOnly}}{{.Values.Name}}{{else if .IsEdit}}{{t "Edit snippet"}}{{else}}{{t "New snippet"}}{{end}}</h2>
+    <form method="POST" action="/admin/websites/{{.WebsiteID}}/snippets">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        {{if .IsEdit}}<input type="hidden" name="id" value="{{.Values.ID}}">{{end}}
+        <fieldset class="read-only-fields"{{if .ReadOnly}} disabled{{end}}>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label" for="name">{{t "Name"}}</label>
+                <input type="text" id="name" name="name" class="form-input" required
+                       value="{{.Values.Name}}" placeholder="{{t "Opening hours"}}"
+                       {{with .Errors.name}}aria-invalid="true" aria-describedby="name-error"{{end}}>
+                {{with .Errors.name}}<p class="form-error" id="name-error">{{t .}}</p>{{end}}
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="key">{{t "Key"}}</label>
+                <input type="text" id="key" name="key" class="form-input" required
+                       value="{{.Values.Key}}" placeholder="{{t "opening-hours"}}"
+                       pattern="[a-z0-9][a-z0-9_\-]*"
+                       aria-describedby="key-hint{{with .Errors.key}} key-error{{end}}"
+                       {{with .Errors.key}}aria-invalid="true"{{end}}>
+                {{with .Errors.key}}<p class="form-error" id="key-error">{{t .}}</p>{{end}}
+                <p class="form-hint text-muted" id="key-hint">{{th "This is how you call the snippet: <code>[[snippet:key]]</code>"}}</p>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="content_markdown">{{t "Content (Markdown)"}}</label>
+            <textarea id="content_markdown" name="content_markdown"
+                      class="form-input form-textarea" rows="8">{{.Values.Markdown}}</textarea>
+            {{template "markdown_help" .}}
+        </div>
+
+        {{if .FieldViews}}
+        {{/* Die eigenen Felder dieses Textbausteins. Dieselbe Anordnung wie im
+             Seiteneditor und dieselben Klassen, damit das bestehende
+             Stylesheet greift und keine Regel dazukommt.
+
+             Kein einziges name-Attribut steht hier: jeder Name kommt aus
+             fieldView.Name, den field.Def.FieldName geprägt hat. Eine zweite
+             Prägestelle wäre für jedes zählende Tor unsichtbar und fände
+             sich erst als Eintrag wieder, der still nie gespeichert wurde.
+
+             Die Knöpfe einer Gruppe sind gewöhnliche Absenden-Knöpfe; der
+             Server baut das Formular neu auf. Kein Skript. */}}
+        <fieldset class="own-fields">
+            <legend>{{t "Details about this snippet"}}</legend>
+            {{range .FieldViews}}
+            {{if .Title}}
+            <h3 class="own-fields__abschnitt">{{.Title}}</h3>
+            {{if .Hint}}<p class="form-hint text-muted">{{.Hint}}</p>{{end}}
+            {{end}}
+            {{range .Fields}}{{template "field_top" .}}{{end}}
+            {{end}}
+        </fieldset>
+        {{end}}
+        </fieldset>
+
+        {{if .ReadOnly}}
+        <a href="/admin/websites/{{.WebsiteID}}/snippets" class="btn">{{th "&#8592; All snippets"}}</a>
+        {{else}}
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>
+        {{if .IsEdit}}<a href="/admin/websites/{{.WebsiteID}}/snippets" class="btn">{{t "Cancel"}}</a>{{end}}
+        {{end}}
+    </form>
+</div>
+{{end}}
+
+<div class="card">
+    {{if .Snippets}}
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">{{t "Name"}}</th>
+                <th scope="col">{{t "Key"}}</th>
+                <th scope="col">{{t "In use"}}</th>
+                <th scope="col">{{t "Changed"}}</th>
+                <th scope="col"><span class="sr-only">{{t "Actions"}}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Snippets}}
+            <tr>
+                <td>{{.Name}}</td>
+                <td><code>[[snippet:{{.Key}}]]</code></td>
+                <td class="text-muted">{{if .UsedOn}}{{if eq .UsedOn 1}}{{t "on one page"}}{{else}}{{tf "on %d pages" .UsedOn}}{{end}}{{else}}{{t "nowhere"}}{{end}}</td>
+                <td class="text-muted">{{.UpdatedAt.Format "02.01.2006 15:04"}}</td>
+                <td class="table-actions">
+                    <a href="/admin/websites/{{$.WebsiteID}}/snippets?edit={{.ID}}" class="btn btn--sm">{{if $.ReadOnly}}{{t "View"}}{{else}}{{t "Edit"}}{{end}}</a>
+                    <a class="btn btn--sm" href="/admin/websites/{{$.WebsiteID}}/felder?textbaustein={{.ID}}">{{t "Fields"}}</a>
+                    {{if not $.ReadOnly}}
+                    <form method="POST" action="/admin/websites/{{$.WebsiteID}}/snippets/{{.ID}}/delete"
+                          hx-post="/admin/websites/{{$.WebsiteID}}/snippets/{{.ID}}/delete"
+                          hx-confirm="{{t "Delete this snippet? Pages using it will then show nothing there."}}">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Delete"}}</button>
+                    </form>
+                    {{end}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted">{{t "No snippets yet."}}</p>
+    {{end}}
+</div>
+{{end}}

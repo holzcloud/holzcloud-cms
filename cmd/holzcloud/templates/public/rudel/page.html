@@ -1,0 +1,101 @@
+{{define "content"}}
+<section class="hc-wide page-wrap">
+  {{if .Preview.Active}}
+  {{/* Wer einen Vorschaulink weitergibt, muss am Rand sehen, dass er eine
+       Vorschau anschaut — sonst meldet der Empfänger die Seite als
+       veröffentlicht und niemand findet sie. */}}
+  <p class="preview-banner" role="status">
+    <strong>{{if ne .Preview.Status "published"}}{{t "Preview of a draft"}}{{else}}{{t "Preview"}}{{end}}.</strong>
+    {{t "This page is visible through a link, but it is not published."}}
+  </p>
+  {{end}}
+
+  <article class="page">
+    <header class="page-header">
+      {{/* .Page.HasOwnHeading ist wahr, wenn der Text schon mit einer
+           Überschrift beginnt. Dann darf hier keine zweite stehen — doppelte
+           Titel sind der sichtbarste Fehler einer neuen Vorlage. */}}
+      {{if not .Page.HasOwnHeading}}<h1>{{.Page.Title}}</h1>{{end}}
+      {{/* Nur an einem Beitrag. Eine Seite wie „Kontakt" oder ein Tierporträt
+           trägt kein Datum — sie wurde nicht an einem Tag veröffentlicht, sie
+           steht einfach. */}}
+      {{if .Page.IsPost}}{{with .Page.PublishedAt}}<time class="page-date" datetime="{{formatDateISO .}}">{{formatDate .}}</time>{{end}}{{end}}
+    </header>
+
+    {{/* Der Textkörper ist schmal, die Bilder sind es nicht: .page-content ist
+         ein Raster aus zwei Spalten, und eine Galerie, eine Kartenreihe, ein
+         Video und ein Bild über die volle Breite laufen bis an den rechten
+         Rand. Ein Bild allein in seinem Absatz ebenfalls — auf dieser Website
+         ist das die Regel und nicht die Ausnahme. */}}
+    <div class="page-content">
+      {{.Page.ContentHTML}}
+    </div>
+
+    {{/* Was die Website an eigenen Feldern kennt. Die Vorlage kennt die Namen
+         nicht — sie druckt Beschriftung und Wert, in der Reihenfolge, die in
+         der Verwaltung festgelegt wurde. Auf dieser Website tragen die
+         Tierporträts hier ihre Angaben. Alle acht Fälle unverändert aus der
+         bisherigen Fassung übernommen. */}}
+    {{if .Page.FieldList}}
+    <dl class="page-fields">
+      {{range .Page.FieldList}}
+      <dt>{{.Label}}</dt>
+      <dd>
+        {{if eq .Kind "gruppe"}}
+          <ul class="page-fields__rows">
+            {{range .Rows}}
+            <li>{{range $i, $e := .}}{{if $i}} · {{end}}<span class="page-fields__rowlabel">{{$e.Label}}:</span>
+              {{if eq $e.Kind "datum"}}{{formatDate $e.Value}}{{else if eq $e.Kind "janein"}}ja{{else if eq $e.Kind "verweis"}}{{with $e.Ref}}<a href="{{.URL}}">{{.Title}}</a>{{end}}{{else}}{{$e.Text}}{{end}}{{end}}</li>
+            {{end}}
+          </ul>
+        {{else if eq .Kind "bild"}}
+          {{with .Image}}<img src="{{.URL}}" alt="{{.Alt}}"{{if .Width}} width="{{.Width}}" height="{{.Height}}"{{end}} loading="lazy" decoding="async">{{end}}
+        {{else if eq .Kind "datum"}}
+          <time datetime="{{formatDateISO .Value}}">{{formatDate .Value}}</time>
+        {{else if eq .Kind "janein"}}
+          ja
+        {{else if eq .Kind "verweis"}}
+          {{with .Ref}}<a href="{{.URL}}">{{.Title}}</a>{{end}}
+        {{else if eq .Kind "link"}}
+          <a href="{{.Text}}">{{.Text}}</a>
+        {{else}}
+          {{.Text}}
+        {{end}}
+      </dd>
+      {{end}}
+    </dl>
+    {{end}}
+
+    {{if .Page.Terms}}
+    <ul class="term-list" aria-label="{{t "Tags"}}">
+      {{range .Page.Terms}}<li><a class="term" href="{{.URL}}">{{.Name}}</a></li>{{end}}
+    </ul>
+    {{end}}
+
+    {{if .Page.IsPost}}
+    {{/* Prev und Next sind auf dem ältesten und auf dem neuesten Beitrag nil.
+         {{with}} bindet den Wert und überspringt den Block, wenn er fehlt —
+         {{if .Page.Next}}…{{.Page.Next.URL}} griffe durch nichts hindurch.
+
+         Der Nachbar zeigt ausser der Richtung auch seinen Titel, wie in der
+         bisherigen Fassung: „Älterer Beitrag" allein sagt niemandem, wohin er
+         kommt. */}}
+    <nav class="post-nav" aria-label="{{t "More posts"}}">
+      {{with .Page.Prev}}
+      <a class="post-nav__link post-nav__prev" href="{{.URL}}" rel="prev">
+        <span class="post-nav__label">{{t "Older post"}}</span>
+        <span class="post-nav__title">{{.Title}}</span>
+      </a>
+      {{end}}
+      {{with .Page.ArchiveURL}}<a class="post-nav__index" href="{{.}}">{{t "All posts"}}</a>{{end}}
+      {{with .Page.Next}}
+      <a class="post-nav__link post-nav__next" href="{{.URL}}" rel="next">
+        <span class="post-nav__label">{{t "Newer post"}}</span>
+        <span class="post-nav__title">{{.Title}}</span>
+      </a>
+      {{end}}
+    </nav>
+    {{end}}
+  </article>
+</section>
+{{end}}

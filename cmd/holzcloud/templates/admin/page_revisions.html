@@ -1,0 +1,115 @@
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/pages/{{.Page.ID}}/edit" class="btn">{{t "Back to the page"}}</a>{{end}}
+
+{{define "content"}}
+{{template "page_revisions-content" .}}
+{{end}}
+
+{{define "page_revisions-content"}}
+<div class="card">
+    <p class="text-muted">
+        {{t "Earlier versions of"}} <strong>{{.Page.Title}}</strong>{{t ". The last 20 changes are kept. Restoring one also saves the current text as a version."}}
+    </p>
+
+    {{if .Revisions}}
+    {{/* Die Auswahl für den Vergleich ist ein GET-Formular mit zwei
+         Auswahlspalten — dasselbe, was ein Wiki dafür benutzt, und das
+         einzige, was ohne JavaScript funktioniert. Die Tabelle steht deshalb
+         innerhalb des Formulars. */}}
+    <form method="GET" action="/admin/websites/{{.WebsiteID}}/pages/{{.Page.ID}}/revisions/vergleich">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">{{t "From"}}</th>
+                    <th scope="col">{{t "To"}}</th>
+                    <th scope="col">{{t "Changed on"}}</th>
+                    <th scope="col">{{t "By whom"}}</th>
+                    <th scope="col">{{t "Label"}}</th>
+                    <th scope="col">{{t "Scope"}}</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td></td>
+                    <td>
+                        <label class="sr-only" for="bis-aktuell">{{t "To: current version"}}</label>
+                        <input type="radio" id="bis-aktuell" name="bis" value="aktuell" checked>
+                    </td>
+                    <td colspan="5"><strong>{{t "Current version"}}</strong></td>
+                </tr>
+                {{range .Revisions}}
+                <tr>
+                    <td>
+                        <label class="sr-only" for="von-{{.ID}}">{{tf "From: version of %s" (.CreatedAt.Format "02.01.2006 15:04")}}</label>
+                        <input type="radio" id="von-{{.ID}}" name="von" value="{{.ID}}">
+                    </td>
+                    <td>
+                        <label class="sr-only" for="bis-{{.ID}}">{{tf "To: version of %s" (.CreatedAt.Format "02.01.2006 15:04")}}</label>
+                        <input type="radio" id="bis-{{.ID}}" name="bis" value="{{.ID}}">
+                    </td>
+                    <td>{{.CreatedAt.Format "02.01.2006 15:04"}}</td>
+                    <td>{{if .UserEmail}}{{.UserEmail}}{{else}}<span class="text-muted">{{t "unknown"}}</span>{{end}}</td>
+                    <td>
+                        {{if .Label}}<strong>{{.Label}}</strong>{{else}}<span class="text-muted">—</span>{{end}}
+                    </td>
+                    <td class="text-muted">{{tf "%d characters" (len .ContentMarkdown)}}</td>
+                    <td class="table-actions">
+                        <a class="btn btn--sm"
+                           href="/admin/websites/{{$.WebsiteID}}/pages/{{$.Page.ID}}/revisions/vergleich?von={{.ID}}&amp;bis=aktuell">{{t "Compare"}}</a>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="7">
+                        <details>
+                            <summary class="text-muted">{{t "View the text, label it, or restore it"}}</summary>
+
+                            {{/* Beschriften ist keine Änderung an der Seite: es
+                                 schreibt nur diese eine Zeile und legt keine
+                                 neue Fassung an. */}}
+                            <div class="revision-tools">
+                                <label class="form-label" for="label-{{.ID}}">{{t "Label"}}</label>
+                                <input type="text" form="label-form-{{.ID}}" id="label-{{.ID}}" name="label"
+                                       class="form-input" maxlength="80" value="{{.Label}}"
+                                       placeholder="{{t "e.g. before the rebuild"}}">
+                                <button type="submit" form="label-form-{{.ID}}" class="btn btn--sm"
+                                        hx-disabled-elt="this">{{t "Save label"}}</button>
+                                {{if not $.Locked}}
+                                <button type="submit" form="restore-form-{{.ID}}" class="btn btn--sm"
+                                        hx-disabled-elt="this">{{t "Restore"}}</button>
+                                {{end}}
+                            </div>
+
+                            <pre class="revision-source">{{.ContentMarkdown}}</pre>
+                        </details>
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+
+        <div class="list-controls" style="margin-top:var(--space-3)">
+            <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Compare the selected versions"}}</button>
+        </div>
+    </form>
+
+    {{/* Die beiden Formulare stehen ausserhalb des Vergleichsformulars, weil
+         ein Formular kein anderes enthalten darf. Die Knöpfe oben zeigen mit
+         form="…" hierher. */}}
+    {{range .Revisions}}
+    <form id="label-form-{{.ID}}" method="POST"
+          action="/admin/websites/{{$.WebsiteID}}/pages/{{$.Page.ID}}/revisions/{{.ID}}/beschriften">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+    </form>
+    <form id="restore-form-{{.ID}}" method="POST"
+          action="/admin/websites/{{$.WebsiteID}}/pages/{{$.Page.ID}}/revisions/{{.ID}}/restore"
+          hx-post="/admin/websites/{{$.WebsiteID}}/pages/{{$.Page.ID}}/revisions/{{.ID}}/restore"
+          hx-confirm="{{t "Restore this version? The current text is saved as a version."}}">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+    </form>
+    {{end}}
+
+    {{else}}
+    <p class="text-muted">{{t "This page has not been changed since it was created."}}</p>
+    {{end}}
+</div>
+{{end}}

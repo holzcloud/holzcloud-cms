@@ -1,0 +1,173 @@
+{{define "actions"}}<a href="/admin/websites/new" class="btn btn--primary">{{t "New website"}}</a>{{end}}
+
+{{define "content"}}
+<details class="card" style="margin-bottom: var(--space-3);">
+    <summary>{{th "<strong>Restore a website from a backup</strong>"}}</summary>
+    <p class="text-muted">
+        {{th "Always creates a <em>new</em> website, never merges into an existing one. Merging would need an answer for every conflict — same address, different text — and the honest answer is a second website you can compare and then delete."}}
+    </p>
+    <form method="POST" action="/admin/websites/import" enctype="multipart/form-data">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <div class="form-group">
+            <label class="form-label" for="bundle">{{t "Archive (.holzcloud.zip)"}}</label>
+            <input type="file" id="bundle" name="bundle" class="form-input" accept=".zip" required>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="import_name">{{t "Name of the new website"}}</label>
+            <input type="text" id="import_name" name="name" class="form-input"
+                   placeholder="{{t "as in the archive"}}">
+        </div>
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Install"}}</button>
+    </form>
+</details>
+
+<details class="card" style="margin-bottom: var(--space-3);">
+    <summary>{{th "<strong>Move over from WordPress</strong>"}}</summary>
+    <p class="text-muted">
+        {{th "In WordPress under <em>Tools → Export → All content</em>. Upload the resulting <code>.xml</code> here: pages and posts come over with title, address, text, state and tags. Here too a new website is always created."}}
+    </p>
+    <p class="text-muted">
+        {{th "<strong>Pictures stay behind.</strong> They sit on the old server, and this one fetches nothing from third parties of its own accord — the rule that lets this CMS do without a cookie banner. The report then lists which files are missing; they come over under <em>Media</em>."}}
+    </p>
+    <form method="POST" action="/admin/websites/import-wordpress" enctype="multipart/form-data">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <div class="form-group">
+            <label class="form-label" for="wxr">{{t "WordPress file (.xml)"}}</label>
+            <input type="file" id="wxr" name="wxr" class="form-input" accept=".xml,text/xml,application/xml" required>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="wp_name">{{t "Name of the new website"}}</label>
+            <input type="text" id="wp_name" name="name" class="form-input"
+                   placeholder="{{t "as in the file"}}">
+        </div>
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Install"}}</button>
+    </form>
+</details>
+
+<details class="card" style="margin-bottom: var(--space-3);">
+    <summary>{{th "<strong>Import pages from a spreadsheet (.csv)</strong>"}}</summary>
+    <p class="text-muted">
+        {{th "A spreadsheet from Excel, LibreOffice or Numbers, saved as <code>.csv</code>. The first row is the column headings; every further row becomes a page. On the next screen you say which column goes where — and a suggestion is made for you."}}
+    </p>
+    <p class="text-muted">
+        {{th "Unlike the two ways above, this one does not lead straight to a report but to a <em>dry run</em>: you see row by row what would happen, before anything is written."}}
+    </p>
+    <form method="POST" action="/admin/websites/import-csv" enctype="multipart/form-data">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <div class="form-group">
+            <label class="form-label" for="csv">{{t "Spreadsheet (.csv)"}}</label>
+            <input type="file" id="csv" name="csv" class="form-input" accept=".csv,text/csv" required>
+        </div>
+
+        <fieldset class="form-group">
+            <legend class="form-label">{{t "Where to?"}}</legend>
+            <div class="form-check">
+                <input type="radio" id="csv_target_neu" name="target" value="neu" checked>
+                <label class="form-check-label" for="csv_target_neu">{{t "Into a new website"}}</label>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="csv_name">{{t "Name of the new website"}}</label>
+                <input type="text" id="csv_name" name="name" class="form-input"
+                       placeholder="{{t "like the file"}}">
+            </div>
+            <div class="form-check">
+                <input type="radio" id="csv_target_bestehend" name="target" value="bestehend">
+                <label class="form-check-label" for="csv_target_bestehend">{{t "Into an existing website"}}</label>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="csv_website">{{t "Website"}}</label>
+                <select id="csv_website" name="website" class="form-input form-select">
+                    {{range .Websites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+                </select>
+            </div>
+        </fieldset>
+
+        <fieldset class="form-group">
+            <legend class="form-label">{{t "If a page with this address already exists"}}</legend>
+            <div class="form-check">
+                <input type="radio" id="csv_collision_uebergehen" name="collision" value="uebergehen" checked>
+                <label class="form-check-label" for="csv_collision_uebergehen">{{t "Skip — the existing page stays as it is. The row appears in the report."}}</label>
+            </div>
+            <div class="form-check">
+                <input type="radio" id="csv_collision_aktualisieren" name="collision" value="aktualisieren">
+                <label class="form-check-label" for="csv_collision_aktualisieren">{{t "Update — the existing page is overwritten with this row. This writes."}}</label>
+            </div>
+        </fieldset>
+
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "On to the mapping"}}</button>
+    </form>
+
+    <hr>
+    <p class="text-muted">
+        {{th "<strong>Not sure what the columns have to be called?</strong> Download an example file: it already carries this website's headings, its own fields included, plus a sample row. It is a snapshot — a field you create afterwards is missing from it and simply arrives unmapped when you import."}}
+    </p>
+    <p class="text-muted">
+        {{t "For a website that does not exist yet there are no fields to read: there it is only the five fixed columns title, address, text, state and terms."}}
+    </p>
+    {{if .Websites}}
+    <form method="GET" action="/admin/csv-vorlage">
+        <div class="form-group">
+            <label class="form-label" for="example_website">{{t "Example for this website"}}</label>
+            <select id="example_website" name="website" class="form-input form-select">
+                {{range .Websites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn" hx-disabled-elt="this">{{t "Download the example file"}}</button>
+    </form>
+    {{end}}
+    {{/* Ein eigenes Formular und keine zweite Schaltfläche im ersten: beide
+         hiessen „website“, und eine Auswahlliste, die im Formular vorher
+         steht, käme in der Abfragezeichenfolge zuerst — der Server läse ihren
+         Wert und nicht die Null. Dieses Formular trägt gar kein Feld, also
+         kommt keine Website an, und genau das ist der Fall der noch nicht
+         vorhandenen Website. Es steht auch dann da, wenn es noch keine
+         einzige Website gibt: das ist der wahrscheinlichste Augenblick für
+         den allerersten Import. */}}
+    <form method="GET" action="/admin/csv-vorlage">
+        <button type="submit" class="btn" hx-disabled-elt="this">{{t "Example file for a new website"}}</button>
+    </form>
+</details>
+
+{{template "website_list-content" .}}
+{{end}}
+
+{{define "website_list-content"}}
+<div class="card">
+    {{if .Websites}}
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">{{t "Name"}}</th>
+                <th scope="col">{{t "Template"}}</th>
+                <th scope="col">{{t "Domains"}}</th>
+                <th scope="col">{{t "Status"}}</th>
+                <th scope="col"><span class="sr-only">{{t "Actions"}}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Websites}}
+            <tr>
+                <td><a href="/admin/websites/{{.ID}}">{{.Name}}</a></td>
+                <td>{{if .TemplateName}}<a href="/admin/websites/{{.ID}}/design" class="text-muted">{{.TemplateName}}</a>{{else}}<span class="text-muted">{{t "Default"}}</span>{{end}}</td>
+                <td class="text-muted">{{if eq .DomainCount 1}}{{t "One domain"}}{{else}}{{tf "%d domains" .DomainCount}}{{end}}</td>
+                <td>
+                    {{if .Active}}<span class="badge badge--published">{{t "Active"}}</span>{{else}}<span class="badge badge--draft">{{t "Inactive"}}</span>{{end}}
+                </td>
+                <td class="table-actions">
+                    <a href="/admin/websites/{{.ID}}" class="btn btn--sm">{{t "Edit"}}</a>
+                    <a href="/admin/websites/{{.ID}}/pages" class="btn btn--sm">{{t "Pages"}}</a>
+                    <form method="POST" action="/admin/websites/{{.ID}}/delete" hx-post="/admin/websites/{{.ID}}/delete" style="display:inline"
+                          hx-confirm="{{t "Delete this website with all its pages?"}}">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Delete"}}</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted">{{t "No website yet. Create the first one to get going."}}</p>
+    {{end}}
+</div>
+{{end}}

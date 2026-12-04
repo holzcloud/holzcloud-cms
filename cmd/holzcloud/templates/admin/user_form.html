@@ -1,0 +1,87 @@
+{{define "content"}}
+{{template "user_form-content" .}}
+{{end}}
+
+{{define "user_form-content"}}
+<div class="card">
+    <form method="POST" action="{{if .IsEdit}}/admin/users/{{.User.ID}}/edit{{else}}/admin/users/new{{end}}">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+
+        <div class="form-group">
+            <label class="form-label" for="name">{{t "Name"}}</label>
+            <input type="text" id="name" name="name" class="form-input"
+                   value="{{if .User}}{{.User.Name}}{{end}}"
+                   placeholder="{{t "First and last name"}}">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="email">{{t "Email"}}</label>
+            <input type="email" id="email" name="email" class="form-input" required
+                   value="{{if .User}}{{.User.Email}}{{end}}"
+                   placeholder="{{t "user@example.com"}}">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="role">{{t "Role"}}</label>
+            <select id="role" name="role" class="form-input" required>
+                <option value="admin"{{if and .User (eq .User.Role "admin")}} selected{{end}}>{{t "Admin"}}</option>
+                <option value="editor"{{if and .User (eq .User.Role "editor")}} selected{{end}}>{{t "Editor"}}</option>
+            </select>
+        </div>
+
+        {{/* Die Rechte innerhalb der Rolle. Für einen Administrator gibt es sie
+             nicht: die Rolle ist das Recht, die Anlage zu führen. */}}
+        <fieldset class="form-group rights">
+            <legend class="form-label">{{t "Rights"}}</legend>
+            <p class="form-hint text-muted">
+                {{t "Applies to editors. An administrator runs the whole installation and is affected by neither."}}
+            </p>
+
+            <label class="form-check">
+                <input type="checkbox" name="darf_veroeffentlichen" value="1"{{if or .MayPublish (not .IsEdit)}} checked{{end}}>
+                <span class="form-check-label">{{t "May publish"}}</span>
+            </label>
+            <p class="form-hint text-muted">
+                {{t "Without this right one writes drafts and submits them for review. What visitors see at once – published pages, menus, text snippets, albums, labels, redirects, files in use, the website's settings, theme and wording, published products and plugin screens that change the website – can be opened but not changed."}}
+            </p>
+
+            {{if .Sites}}
+            <p class="form-label" style="margin-top:var(--space-2)">{{t "Websites"}}</p>
+            {{/* The ticks are the whole answer: whoever is ticked may enter that
+                 website, nobody else. Nothing ticked means no website, so a
+                 forgotten tick never widens anybody's access. */}}
+            {{range .Sites}}
+            <label class="form-check">
+                <input type="checkbox" name="websites" value="{{.ID}}"{{if .Ticks}} checked{{end}}>
+                <span class="form-check-label">{{.Name}}</span>
+            </label>
+            {{end}}
+            <p class="form-hint text-muted">
+                {{t "Whoever gets a selection here sees only those from then on — everywhere, including through a copied address."}}
+            </p>
+            {{if .RightsComeFromTheDirectory}}
+            {{/* Taking a website away here holds until this person's
+                 next request, and then the groups at the identity provider put
+                 it back. That is the directory taking precedence as intended; what was missing
+                 was a screen that said so. */}}
+            <p class="form-hint text-muted">
+                {{if .RightsOnlyAtSignIn}}{{t "This account signs in through the identity provider, and its websites are re-derived from its groups there at every sign-in. A change made here holds until then. To change it for good, change the groups."}}{{else}}{{t "This account signs in through the identity provider, and its websites are re-derived from its groups there on every request. A change made here holds until then. To change it for good, change the groups."}}{{end}}
+            </p>
+            {{end}}
+            {{end}}
+        </fieldset>
+
+        {{if not .IsEdit}}
+        <div class="form-group">
+            <label class="form-label" for="password">{{t "Password"}}</label>
+            <input type="password" id="password" name="password" class="form-input" required
+                   placeholder="{{t "First password"}}" minlength="8">
+        </div>
+        {{end}}
+
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">
+            {{if .IsEdit}}{{t "Save changes"}}{{else}}{{t "Create user"}}{{end}}
+        </button>
+    </form>
+</div>
+{{end}}

@@ -1,0 +1,115 @@
+[Unit]
+Description=holzcloud-CMS
+Documentation=https://github.com/holz/holzcloud
+After=network.target
+# Refuse to start on an unmounted data disk rather than creating an empty one.
+RequiresMountsFor=/opt/holzcloud/data
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=holzcloud
+Group=holzcloud
+WorkingDirectory=/opt/holzcloud
+ExecStart=/opt/holzcloud/holzcloud
+Restart=on-failure
+RestartSec=5
+
+# Environment — names must match internal/config.Load()
+Environment=HOLZCLOUD_DATA_DIR=/opt/holzcloud/data
+Environment=HOLZCLOUD_PORT=8080
+Environment=HOLZCLOUD_LOG_LEVEL=INFO
+# Set to true when the site is reached over HTTPS (Caddy terminates TLS).
+# Controls the Secure flag on the session cookie and the CSRF cookie.
+Environment=HOLZCLOUD_SECURE=true
+# CIDRs whose X-Forwarded-For may be believed. Caddy on this host is covered by
+# the default; without it every visitor would look like 127.0.0.1 and share one
+# login-throttle bucket.
+Environment=HOLZCLOUD_TRUSTED_PROXIES=127.0.0.1/32,::1/128
+
+# Online payment. Both or neither — the service refuses to start with one.
+# The key goes here and nowhere else: it must not end up in the database,
+# because the database is what gets copied into every backup.
+#
+# Keep it out of this file if the file is in version control. Put it in
+# /etc/holzcloud.env with mode 0600 and owner holzcloud, and uncomment:
+#   EnvironmentFile=/etc/holzcloud.env
+#Environment=HOLZCLOUD_PAYREXX_INSTANCE=meinladen
+#Environment=HOLZCLOUD_PAYREXX_SECRET=
+
+# Mailversand für die Bestellbestätigungen. Host und Absender zusammen, sonst
+# startet der Dienst nicht. Das Passwort gehört wie der Zahlungsschlüssel in
+# eine EnvironmentFile mit Rechten 0600, nicht in diese Datei.
+#Environment=HOLZCLOUD_SMTP_HOST=mail.example.ch
+#Environment=HOLZCLOUD_SMTP_PORT=587
+#Environment=HOLZCLOUD_SMTP_USER=shop@example.ch
+#Environment=HOLZCLOUD_SMTP_PASSWORD=
+#Environment=HOLZCLOUD_SMTP_FROM=shop@example.ch
+#
+# Schlüssel für die Passwörter der Mailkonten einzelner Websites (Einstellungen
+# einer Website, „Versand“). Ebenfalls in die EnvironmentFile, nie in die
+# Datenbank: openssl rand -base64 32
+#HOLZCLOUD_SECRET_KEY=…  (in der EnvironmentFile)
+#
+# Anmeldung über den Ausweisdienst: das gemeinsame Geheimnis gehört ebenfalls in
+# eine EnvironmentFile mit Rechten 0600 — und dieselbe Datei braucht Caddy.
+# deploy/DEPLOY.md, "The shared secret lives in two environments".
+#EnvironmentFile=/etc/holzcloud-sso.env
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/holzcloud/data
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+# wazero, the plugin runtime, probes at start whether it may map memory executable.
+# Under this directive the probe fails and wazero silently falls back to its
+# interpreter: every plugin still loads and runs (measured with deploy/test/run.sh mdwe),
+# slower than the compiler but far inside the per-call budget (CallTimeout).
+# Tripwire: pinning the runtime to the compiler only (NewRuntimeConfigCompiler in
+# internal/plugin/runtime.go) would make plugins fail under this line; it would then
+# have to become MemoryDenyWriteExecute=false.
+MemoryDenyWriteExecute=true
+LockPersonality=true
+RestrictRealtime=true
+PrivateDevices=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+# The process sees only its own entries in /proc, and only the process part of it.
+ProtectProc=invisible
+ProcSubset=pid
+# Only TCP/UDP and local sockets. The service listens on an unprivileged port
+# (HOLZCLOUD_PORT, default 8080) and talks out over IPv4/IPv6 only (mail, payment,
+# sign-in); it needs no raw or packet sockets, no netlink.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# A Go program with SQLite and an embedded WebAssembly runtime stays inside
+# @system-service. Privileged calls (setuid, chown, mount ...) and resource
+# tuning are cut off; a call outside the list ends the process.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# No capabilities at all: port 8080 needs none. If you move HOLZCLOUD_PORT below
+# 1024, put CAP_NET_BIND_SERVICE into both lines below (or keep the proxy in front).
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Files the service creates (media, database, templates) are readable by the
+# service user only. Caddy talks to the port and never reads the data directory.
+UMask=0077
+
+# A memory ceiling, off by default because only you know the machine. Every
+# request path already bounds what it holds; these catch what a bound missed.
+# GOMEMLIMIT makes the Go runtime collect harder as the heap nears it, MemoryMax
+# ends the process beyond it and Restart=on-failure brings it back. On a 1 GB
+# server, for example:
+#Environment=GOMEMLIMIT=600MiB
+#MemoryMax=900M
+
+[Install]
+WantedBy=multi-user.target

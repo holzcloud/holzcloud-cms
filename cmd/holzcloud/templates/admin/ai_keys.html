@@ -1,0 +1,121 @@
+{{define "content"}}
+{{template "ai_keys-content" .}}
+{{end}}
+
+{{define "ai_keys-content"}}
+<div class="card" style="margin-bottom: var(--space-3);">
+    <p class="text-muted">
+        {{t "This is where you connect your own AI assistant to this CMS. It runs wherever you run it — on your machine, in your account — and signs in here from the outside with a key. This server never calls an AI of its own accord, and holds no access to any provider. What visitors load in their browser still comes from here and nowhere else."}}
+    </p>
+</div>
+
+{{if .NewKey}}
+<div class="card" style="margin-bottom: var(--space-3); border-color: var(--color-success, currentColor);">
+    <h2>{{tf "The key for “%s”" .NewKeyName}}</h2>
+    <p><code class="secret-value">{{.NewKey}}</code></p>
+    <p class="text-muted">
+        {{t "This is the only time it is shown. Only an imprint of it is stored, so not even this server can produce it again — if you lose it, revoke it and issue a new one."}}
+    </p>
+</div>
+{{end}}
+
+<div class="card">
+    <h2>{{t "Connect"}}</h2>
+    <p class="text-muted">
+        {{t "The assistant speaks MCP — the same protocol Claude, ChatGPT and the editors speak. It needs two things:"}}
+    </p>
+    <dl class="facts">
+        <dt>{{t "Address"}}</dt><dd><code>{{.Endpoint}}</code></dd>
+        <dt>{{t "Authentication"}}</dt><dd><code>Authorization: Bearer &lt;Schlüssel&gt;</code></dd>
+    </dl>
+    <p class="text-muted">
+        {{t "Claude and ChatGPT in the browser or the app need no key from here: enter only the address, leave client ID and secret empty, and they sign in themselves. You then agree on a page of this administration and choose what the connection may do."}}
+    </p>
+    <p class="text-muted">
+        {{t "New pages always start as drafts. Nothing is published unless you ask for it explicitly — and everything the assistant writes goes through the same checks as text written in the administration: the same address rules, the same versions, editable and revertible by hand afterwards."}}
+    </p>
+</div>
+
+<div class="card" style="margin-top: var(--space-3);">
+    <h2>{{t "New key"}}</h2>
+    <form method="POST" action="/admin/ai/keys">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+
+        <div class="form-group">
+            <label class="form-label" for="ai-name">{{t "Name"}}</label>
+            <input type="text" id="ai-name" name="name" class="form-input" required maxlength="80"
+                   placeholder="{{t "e.g. Claude on the laptop"}}">
+            <p class="form-hint text-muted">
+                {{t "For you only: how you will later tell which key belongs where."}}
+            </p>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="ai-website">{{t "Website"}}</label>
+            <select id="ai-website" name="website" class="form-input">
+                <option value="0">{{t "every website"}}</option>
+                {{range .Websites}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+            </select>
+            <p class="form-hint text-muted">
+                {{t "Somebody who looks after only one website should only be able to reach that one."}}
+            </p>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="ai-rechte">{{t "Rights"}}</label>
+            <select id="ai-rechte" name="rechte" class="form-input">
+                <option value="lesen">{{t "read only"}}</option>
+                <option value="schreiben">{{t "read and write"}}</option>
+            </select>
+            <p class="form-hint text-muted">
+                {{t "Start with “read only”. A key that cannot change anything never even sees the tools for changing things."}}
+                {{th "A key that may also manage users, plugins and further keys is only created on the server: <code>holzcloud ai key create -level admin</code>."}}
+            </p>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="ai-tage">{{t "Valid for"}}</label>
+            <input type="number" id="ai-tage" name="tage" class="form-input" min="0" max="3650" value="0">
+            <p class="form-hint text-muted">
+                {{t "days; 0 means unlimited. A key that stops working on a Tuesday morning is one whose failure nobody can explain afterwards."}}
+            </p>
+        </div>
+
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Issue a key"}}</button>
+    </form>
+</div>
+
+<div class="card" style="margin-top: var(--space-3);">
+    <h2>{{t "Issued keys"}}</h2>
+    {{if .Keys}}
+    <table class="table">
+        <thead>
+            <tr>
+                <th>{{t "Name"}}</th><th>{{t "Website"}}</th><th>{{t "Rights"}}</th>
+                <th>{{t "Last used"}}</th><th>{{t "Expires"}}</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{$data := .}}
+            {{range .Keys}}
+            <tr>
+                <td>{{.Name}}{{if .ViaOAuth}} <span class="badge badge--draft">{{t "signed in itself"}}</span>{{end}}</td>
+                <td>{{if .WebsiteID}}{{$data.WebsiteName .WebsiteID}}{{else}}<span class="text-muted">{{t "all"}}</span>{{end}}</td>
+                <td>{{if .Admin}}<span class="badge badge--warning">{{t "Admin"}}</span>{{else if .CanWrite}}<span class="badge badge--primary">{{t "read and write"}}</span>{{else}}<span class="badge badge--draft">{{t "read only"}}</span>{{end}}</td>
+                <td>{{if .LastUsedAt}}{{.LastUsedAt.Format "02.01.2006 15:04"}}{{else}}<span class="text-muted">{{t "never"}}</span>{{end}}</td>
+                <td>{{if .ViaOAuth}}<span class="text-muted">{{t "renews itself"}}</span>{{else if .ExpiresAt}}{{.ExpiresAt.Format "02.01.2006"}}{{else}}<span class="text-muted">–</span>{{end}}</td>
+                <td class="table-actions">
+                    <form method="POST" action="/admin/ai/keys/{{.ID}}/revoke">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$data.CSRFToken}}">
+                        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Unpublish"}}</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted">{{t "No key issued yet. Without a key nobody gets in here."}}</p>
+    {{end}}
+</div>
+{{end}}

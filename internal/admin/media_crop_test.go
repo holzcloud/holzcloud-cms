@@ -1,0 +1,253 @@
+package admin
+
+import (
+	"context"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/holzcloud/holzcloud-cms/internal/media"
+)
+
+// seedImage creates an image file together with its row, the way an upload would.
+func seedImage(t *testing.T, h *Handler, websiteID int64, name string, w, hgt int) *media.Media {
+	t.Helper()
+	dir := media.WebsiteDir(h.cfg.DataDir, websiteID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	img := image.NewRGBA(image.Rect(0, 0, w, hgt))
+	for y := 0; y < hgt; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, color.RGBA{120, 160, 90, 255})
+		}
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := jpeg.Encode(f, img, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	m, err := h.mediaStore.Create(context.Background(), websiteID, name, name, "image/jpeg", 1000, "hash-"+name)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := h.mediaStore.SaveVariants(context.Background(), dir, m.ID, w, hgt, nil); err != nil {
+		t.Fatalf("SaveVariants: %v", err)
+	}
+	m, _ = h.mediaStore.GetByID(context.Background(), m.ID)
+	return m
+}
+
+func cropRequest(t *testing.T, m *media.Media, values url.Values) *http.Request {
+	t.Helper()
+	return postForm("/admin/websites/1/media/1/zuschnitt", values, map[string]string{
+		"id": strconv.FormatInt(m.WebsiteID, 10), "mediaID": strconv.FormatInt(m.ID, 10),
+	})
+}
+
+// Der ganze Weg: zuschneiden, Datei auf der Platte, Eintrag in der Datenbank.
+func TestZuschnittSchneidetUndMerktEsSich(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form":           {"1-1"},
+		"naehe":          {"100"},
+		"drehung":        {"0"},
+		"fokus_x":        {"10"},
+		"fokus_y":        {"70"},
+		"gezeigt_breite": {"0"},
+	}))
+
+	nach, err := h.mediaStore.GetByID(context.Background(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nach.Width != nach.Height {
+		t.Errorf("kein Quadrat: %d × %d", nach.Width, nach.Height)
+	}
+	if nach.Width != 600 {
+		t.Errorf("the square is %d wide, want 600", nach.Width)
+	}
+	if nach.Crop.Ratio != "1-1" || nach.Crop.FocusX != 10 || nach.Crop.FocusY != 70 {
+		t.Errorf("the decision was not remembered: %+v", nach.Crop)
+	}
+	if !nach.IsCropped() {
+		t.Error("the image does not count as cropped")
+	}
+
+	// And the original lies beside it, untouched.
+	dir := media.WebsiteDir(h.cfg.DataDir, ws.ID)
+	ow, oh, err := media.Dimensions(filepath.Join(dir, media.SourceName("weide.jpg")))
+	if err != nil {
+		t.Fatalf("das Original fehlt: %v", err)
+	}
+	if ow != 1600 || oh != 600 {
+		t.Errorf("the original is %d × %d", ow, oh)
+	}
+}
+
+// Clicking the image is the actual way this is used. The browser sends it in
+// pixels of the display; that has to become a percentage.
+func TestAClickOnTheImageSetsTheFocus(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form":           {""},
+		"fokus_x":        {"50"},
+		"fokus_y":        {"50"},
+		"gezeigt_breite": {"640"},
+		"gezeigt_hoehe":  {"240"},
+		// A click on a quarter of the width and three quarters of the height.
+		"fokus.x": {"160"},
+		"fokus.y": {"180"},
+	}))
+
+	nach, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+	if nach.Crop.FocusX != 25 || nach.Crop.FocusY != 75 {
+		t.Errorf("Fokus = %d/%d, want 25/75", nach.Crop.FocusX, nach.Crop.FocusY)
+	}
+}
+
+// From the keyboard an <input type="image"> sends 0,0 — indistinguishable from
+// a click in the outermost corner. That must not shift anybody's subject to the
+// top left just because they pressed Enter.
+func TestTastaturVerschiebtDasMotivNicht(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form":           {""},
+		"fokus_x":        {"30"},
+		"fokus_y":        {"60"},
+		"gezeigt_breite": {"640"},
+		"gezeigt_hoehe":  {"240"},
+		"fokus.x":        {"0"},
+		"fokus.y":        {"0"},
+	}))
+
+	nach, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+	if nach.Crop.FocusX != 30 || nach.Crop.FocusY != 60 {
+		t.Errorf("focus = %d/%d — the typed values were overwritten",
+			nach.Crop.FocusX, nach.Crop.FocusY)
+	}
+}
+
+// A second crop starts from the original again. Otherwise an image would lose
+// area and quality every time somebody changed their mind.
+func TestZweiterZuschnittGehtWiederVomOriginalAus(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form": {"1-1"}, "naehe": {"200"}, "fokus_x": {"50"}, "fokus_y": {"50"},
+	}))
+	eng, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, eng, url.Values{
+		"form": {""}, "naehe": {"100"}, "fokus_x": {"50"}, "fokus_y": {"50"},
+	}))
+	weit, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+
+	if weit.Width != 1600 || weit.Height != 600 {
+		t.Errorf("der zweite Zuschnitt kam nur auf %d × %d", weit.Width, weit.Height)
+	}
+	if weit.Width <= eng.Width {
+		t.Errorf("the second crop is not larger than the first (%d vs %d)",
+			weit.Width, eng.Width)
+	}
+}
+
+// Resetting brings the uploaded image back — the point for the subject stays,
+// because it says where something is, and that holds for the whole image too.
+func TestZuruecksetzenBehaeltDenFokus(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form": {"1-1"}, "fokus_x": {"15"}, "fokus_y": {"80"},
+	}))
+	zugeschnitten, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, zugeschnitten, url.Values{
+		"zuruecksetzen": {"1"},
+	}))
+	nach, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+
+	if nach.Width != 1600 || nach.Height != 600 {
+		t.Errorf("nicht wiederhergestellt: %d × %d", nach.Width, nach.Height)
+	}
+	if nach.IsCropped() {
+		t.Errorf("gilt noch als zugeschnitten: %+v", nach.Crop)
+	}
+	if nach.Crop.FocusX != 15 || nach.Crop.FocusY != 80 {
+		t.Errorf("der Fokus ging verloren: %d/%d", nach.Crop.FocusX, nach.Crop.FocusY)
+	}
+}
+
+// The screen shows the image at a fixed width, because the click comes back in
+// pixels of that display — and it has to send the matching height along.
+func TestTheCropScreenNamesItsDisplaySize(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/websites/1/media/1/zuschnitt", nil)
+	req.SetPathValue("id", strconv.FormatInt(ws.ID, 10))
+	req.SetPathValue("mediaID", strconv.FormatInt(m.ID, 10))
+	body := serve(t, h, sm, h.HandleMediaCrop, req).Body.String()
+
+	// The figure has to match the drawn size, or the server converts the click
+	// wrongly — which is exactly what happened once, because the stylesheet had
+	// scaled the image down.
+	width := strconv.Itoa(previewWidth)
+	if !strings.Contains(body, `name="gezeigt_breite" value="`+width+`"`) {
+		t.Errorf("die Anzeigebreite fehlt:\n%s", body)
+	}
+	if !strings.Contains(body, `width="`+width+`"`) {
+		t.Errorf("the image is not drawn at the stated width:\n%s", body)
+	}
+	height := strconv.Itoa(600 * previewWidth / 1600)
+	if !strings.Contains(body, `name="gezeigt_hoehe" value="`+height+`"`) {
+		t.Errorf("the display height is wrong:\n%s", body)
+	}
+	if !strings.Contains(body, `type="image"`) {
+		t.Errorf("das anklickbare Bild fehlt:\n%s", body)
+	}
+}
+
+// What cannot be decoded gets an explanation instead of controls that would
+// fail on submitting.
+func TestNichtZuschneidbaresErklaertSichStattZuScheitern(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m, err := h.mediaStore.Create(context.Background(), ws.ID,
+		"plan.pdf", "plan.pdf", "application/pdf", 1000, "hash-pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/websites/1/media/1/zuschnitt", nil)
+	req.SetPathValue("id", strconv.FormatInt(ws.ID, 10))
+	req.SetPathValue("mediaID", strconv.FormatInt(m.ID, 10))
+	body := serve(t, h, sm, h.HandleMediaCrop, req).Body.String()
+
+	if !strings.Contains(body, "cannot be cropped") {
+		t.Errorf("no explanation:\n%s", body)
+	}
+	if strings.Contains(body, `type="image"`) {
+		t.Errorf("es werden trotzdem Bedienelemente angeboten:\n%s", body)
+	}
+}

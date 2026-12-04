@@ -1,0 +1,67 @@
+{{define "content"}}
+{{/* Der Aufmacher baut sich aus dem, was die Seite selbst hergibt: Name der
+     Website als Zeile darüber, Titel als Schlagzeile, Beschreibung der
+     Website als die eine Zeile in Messing. Jedes Stück ist einzeln
+     abgesichert — eine Seite, die nichts als einen Titel hat, rendert
+     trotzdem, und eine ganz leere zeigt nur die Zeichnung.
+
+     Hier stand einmal .Page.Excerpt als Vorspann. Das war falsch und sah
+     nur auf der Musterseite richtig aus: der Anriss wird in
+     internal/page/excerpt.go beim Speichern aus dem Markdown abgeleitet,
+     ist also der Anfang genau des Textes, der zwei Abschnitte weiter unten
+     als Inhalt noch einmal kommt. Im laufenden Programm stand die
+     Begrüssung der frischen Startseite deshalb zweimal untereinander.
+     loader.go sagt es beim Feld selbst: der Anriss ist für Listen und als
+     Rückfall für die Meta-Beschreibung da. Kein anderes eingebautes Theme
+     druckt ihn im Aufmacher. */}}
+<section class="site-hero">
+  <div class="hc-wide site-hero-grid">
+    <div>
+      {{with .Site.Name}}<p class="hc-eyebrow">{{.}}</p>{{end}}
+      {{if not .Page.HasOwnHeading}}{{with .Page.Title}}<h1 class="hc-display">{{.}}</h1>{{end}}{{end}}
+      {{with .Site.Description}}<p class="hc-claim">{{.}}</p>{{end}}
+
+      {{/* Die Knöpfe zeigen nur auf Orte, die es auf dieser Website wirklich
+           gibt. Der eigentliche Handlungsaufruf gehört in einen Baustein der
+           Art „aufruf" im Inhalt — dort schreibt ihn der Betrieb selbst, und
+           er ist schon gekleidet. */}}
+      <div class="site-actions">
+        {{if .Shop.Enabled}}<a class="hc-btn" href="{{.Shop.URL}}">{{t "To the shop"}}</a>{{end}}
+        {{with .Page.ArchiveURL}}<a class="hc-btn hc-btn--ghost" href="{{.}}">{{t "All posts"}}</a>{{end}}
+        {{if .Site.HasSearch}}<a class="hc-btn hc-btn--ghost" href="/suche">{{t "Find"}}</a>{{end}}
+      </div>
+    </div>
+
+    {{/* Der Wolkenbaum der Marke, gross, auf seinem Brett. Rein schmückend,
+         deshalb aria-hidden; der Baum kommt als currentColor aus .site-art,
+         das Brett behält seine Holzfarben. Die Jahresringe, die früher unter
+         dem Stamm lagen, sind gegangen: das Brett trägt den Baum jetzt. */}}
+    <div class="site-art" aria-hidden="true">
+      <svg viewBox="20 24 160 152" fill="none" role="presentation" focusable="false">
+        <g transform="translate(100 0) scale(.82) translate(-100 0)"><path d="M52 140 C30 140 18 124 22 108 C26 92 42 84 56 88 C60 64 80 50 102 52 C124 54 138 70 140 88 C156 82 176 92 178 110 C180 128 166 140 150 140 Z" transform="translate(0 -18)" fill="currentColor"/><g class="site-art__grain" stroke-width="3" stroke-linecap="round"><path d="M60 94 C80 88 120 88 150 94"/><path d="M78 74 C92 69 112 69 126 74"/></g></g><path d="M100 104 L100 148" stroke="currentColor" stroke-width="11" stroke-linecap="round"/><path d="M100 128 L86 114 M100 120 L113 109" stroke="currentColor" stroke-width="6.5" stroke-linecap="round"/><rect x="26" y="146" width="148" height="26" rx="9" fill="#C98B4F"/><rect x="26" y="146" width="148" height="6" rx="3" fill="#E0A869" opacity=".7"/><path d="M40 160 C70 156 108 165 160 159" stroke="#9B6534" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M58 166 C84 163 118 168 140 165" stroke="#9B6534" stroke-width="2" fill="none" stroke-linecap="round" opacity=".7"/><ellipse cx="120" cy="158" rx="6" ry="3" stroke="#9B6534" stroke-width="2" fill="none"/>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="hc-wide page-wrap">
+  <article class="page page--home">
+    {{if .Page.ContentHTML}}
+    {{/* Hier landen die Bausteine des Betriebs. Ein Wechsel aus Text und Bild
+         ist ein „bildtext", die Reihe darunter eine Kartenreihe, die Linie
+         dazwischen ein Trenner — alle drei sind schon gekleidet. */}}
+    <div class="page-content">
+      {{.Page.ContentHTML}}
+    </div>
+    {{else}}
+    <p class="welcome hc-lede">{{tf "Welcome to %s." .Site.Name}}</p>
+    {{end}}
+
+    {{if .Page.Terms}}
+    <ul class="term-list" aria-label="{{t "Tags"}}">
+      {{range .Page.Terms}}<li><a class="term" href="{{.URL}}">{{.Name}}</a></li>{{end}}
+    </ul>
+    {{end}}
+  </article>
+</section>
+{{end}}

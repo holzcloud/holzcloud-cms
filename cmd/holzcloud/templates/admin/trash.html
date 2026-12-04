@@ -1,0 +1,56 @@
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/pages" class="btn">{{t "Back to the pages"}}</a>{{end}}
+
+{{define "content"}}
+{{template "trash-content" .}}
+{{end}}
+
+{{define "trash-content"}}
+<div class="card">
+    <p class="text-muted">
+        {{tf "Deleted pages stay in the wastebasket for %d days and are then removed for good automatically. In the meantime they are not publicly reachable." .RetentionDays}}
+    </p>
+
+    {{if .Pages}}
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">{{t "Title"}}</th>
+                <th scope="col">{{t "Address"}}</th>
+                <th scope="col">{{t "Deleted on"}}</th>
+                <th scope="col"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Pages}}
+            <tr>
+                <td>{{.Title}}</td>
+                <td class="text-muted">/{{.Slug}}</td>
+                <td>{{if .DeletedAt}}{{.DeletedAt.Format "02.01.2006 15:04"}}{{end}}</td>
+                <td class="table-actions">
+                    {{/* Eine Seite, die beim Löschen online war, käme online
+                         zurück — ohne Veröffentlichungsrecht kein Knopf dafür. */}}
+                    {{if or $.MayPublish (ne .Status "published")}}
+                    <form method="POST"
+                          action="/admin/websites/{{$.WebsiteID}}/trash/{{.ID}}/restore"
+                          hx-post="/admin/websites/{{$.WebsiteID}}/trash/{{.ID}}/restore">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--sm" hx-disabled-elt="this">{{t "Restore"}}</button>
+                    </form>
+                    {{end}}
+                    <form method="POST"
+                          action="/admin/websites/{{$.WebsiteID}}/trash/{{.ID}}/purge"
+                          hx-post="/admin/websites/{{$.WebsiteID}}/trash/{{.ID}}/purge"
+                          hx-confirm="{{t "Delete this page for good? This cannot be undone."}}">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--sm btn--danger" hx-disabled-elt="this">{{t "Delete for good"}}</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted">{{t "The wastebasket is empty."}}</p>
+    {{end}}
+</div>
+{{end}}

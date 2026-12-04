@@ -1,0 +1,69 @@
+{{define "content"}}
+<section class="hc-wide page-wrap order">
+  <header class="page-header">
+    <p class="hc-eyebrow">{{t "Thank you"}}</p>
+    <h1>{{t "Order"}} <code>{{.Order.Number}}</code></h1>
+    {{/* Ohne den Zustand steht auf dieser Seite nur, dass bestellt wurde — nicht,
+         ob der Betrieb schon etwas getan hat. */}}
+    <p class="order__status">
+      {{if eq .Order.Status "paid"}}<span class="hc-status hc-status--ok">{{t "Paid"}}</span>
+      {{else if eq .Order.Status "shipped"}}<span class="hc-status hc-status--ok">{{t "Dispatched"}}</span>
+      {{else if eq .Order.Status "cancelled"}}<span class="hc-status hc-status--danger">{{t "Cancelled"}}</span>
+      {{else}}<span class="hc-status hc-status--info">{{t "Received"}}</span>{{end}}
+    </p>
+  </header>
+
+  <div class="order__body">
+    <div class="hc-pane hc-pane--pad">
+      <ul class="checkout__lines">
+        {{range .Order.Lines}}
+        <li>
+          <span class="checkout__line-qty">{{.Quantity}} ×</span>
+          <span class="checkout__line-title">{{.Title}}</span>
+          <span class="checkout__line-price">{{.LinePrice}}</span>
+        </li>
+        {{end}}
+      </ul>
+
+      <dl class="cart-totals">
+        <dt>{{t "Subtotal"}}</dt><dd>{{.Order.Totals.Items}}</dd>
+        <dt>{{t "Shipping"}}</dt>
+        <dd>{{if .Order.Totals.ShippingFree}}{{t "free"}}{{else}}{{.Order.Totals.Shipping}}{{end}}</dd>
+        {{range .Order.Totals.TaxLines}}
+        <dt class="cart-totals__tax">{{.Label}}</dt><dd class="cart-totals__tax">{{.Tax}}</dd>
+        {{end}}
+        <dt class="cart-totals__sum">{{t "Total"}}</dt><dd class="cart-totals__sum">{{.Order.Totals.Total}}</dd>
+      </dl>
+      {{with .Order.Totals.TaxNote}}<p class="cart-totals__note">{{.}}</p>{{end}}
+    </div>
+
+    {{/* .Order.PaymentNote ist das Einzige auf dieser Seite, das sagt, ob noch
+         etwas offen ist, und es ist auf die gewählte Zahlungsart gemünzt. Es
+         steht deshalb dort, wo die Zahlung genannt wird. */}}
+    <dl class="hc-defs order__facts">
+      <div>
+        <dt>{{t "Delivery to"}}</dt>
+        <dd>{{with .Order.Company}}{{.}}, {{end}}{{.Order.Name}}<br>{{.Order.Address}}</dd>
+      </div>
+      <div>
+        <dt>{{t "Confirmation to"}}</dt>
+        <dd>{{.Order.Email}}</dd>
+      </div>
+      <div>
+        <dt>{{t "Payment"}}</dt>
+        <dd>{{.Order.PaymentLabel}}{{with .Order.PaymentNote}}<br><span class="order__payment-note">{{.}}</span>{{end}}</dd>
+      </div>
+      {{with .Order.Note}}
+      <div>
+        <dt>{{t "Your remark"}}</dt>
+        <dd>{{.}}</dd>
+      </div>
+      {{end}}
+    </dl>
+
+    {{with .Order.ReturnPolicy}}<p class="order__policy hc-dim">{{.}}</p>{{end}}
+
+    {{with .Shop.URL}}<div class="site-actions"><a class="hc-btn hc-btn--ghost" href="{{.}}">{{t "Carry on shopping"}}</a></div>{{end}}
+  </div>
+</section>
+{{end}}

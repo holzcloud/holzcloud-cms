@@ -1,0 +1,29 @@
+{{define "content"}}
+{{template "confirm-content" .}}
+{{end}}
+
+{{define "confirm-content"}}
+<div class="card" style="max-width:32rem">
+    <p>
+        {{t "What you are about to do cannot be undone. Please enter your password once more."}}
+    </p>
+    <p class="text-muted">
+        {{t "You are then confirmed for 15 minutes and land back where you were — the button will work."}}
+    </p>
+
+    <form method="POST" action="/admin/bestaetigen">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <input type="hidden" name="weiter" value="{{.Back}}">
+
+        <div class="form-group">
+            <label class="form-label" for="password">{{t "Password"}}</label>
+            <input type="password" id="password" name="password" class="form-input" required autofocus
+                   {{with .Errors.password}}aria-invalid="true" aria-describedby="password-error"{{end}}>
+            {{with .Errors.password}}<p class="form-error" id="password-error">{{t .}}</p>{{end}}
+        </div>
+
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Confirm"}}</button>
+        <a href="{{.Back}}" class="btn">{{t "Cancel"}}</a>
+    </form>
+</div>
+{{end}}

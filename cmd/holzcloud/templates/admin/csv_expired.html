@@ -1,0 +1,17 @@
+{{define "actions"}}<a href="/admin/websites" class="btn">{{t "To the websites"}}</a>{{end}}
+
+{{define "content"}}
+{{template "csv_expired-content" .}}
+{{end}}
+
+{{define "csv_expired-content"}}
+<div class="card">
+    <p class="alert alert--warning">
+        {{t "An uploaded spreadsheet is cleared away again after a day. This one is no longer there — nothing was written, and the website is unchanged."}}
+    </p>
+    <p class="text-muted">
+        {{t "Just upload the file again. The next screen suggests the column mapping by itself once more."}}
+    </p>
+    <a href="/admin/websites" class="btn btn--primary">{{t "Start again"}}</a>
+</div>
+{{end}}

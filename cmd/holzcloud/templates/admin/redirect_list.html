@@ -1,0 +1,120 @@
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/pages" class="btn">{{t "Back to the pages"}}</a>{{end}}
+
+{{define "content"}}
+{{template "redirect_list-content" .}}
+{{end}}
+
+{{define "redirect_list-content"}}
+{{if .ReadOnly}}{{template "read_only_notice" .}}{{end}}
+<div class="card" style="margin-bottom: var(--space-3);">
+    <p class="text-muted">
+        {{t "Redirects keep old addresses alive. Renaming a page creates one automatically. You can also enter the addresses of an old website here so its links keep working."}}
+    </p>
+</div>
+
+{{if not .ReadOnly}}
+<div class="card" style="margin-bottom: var(--space-3);">
+    <h2>{{t "Add a redirect"}}</h2>
+    <form method="POST" action="/admin/websites/{{.WebsiteID}}/redirects">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label" for="from_path">{{t "Old address"}}</label>
+                <input type="text" id="from_path" name="from_path" class="form-input" required
+                       value="{{.From}}" placeholder="{{t "/old-page.html"}}"
+                       {{with .Errors.from_path}}aria-invalid="true" aria-describedby="from-error"{{end}}>
+                {{with .Errors.from_path}}<p class="form-error" id="from-error">{{t .}}</p>{{end}}
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="to_path">{{t "New target"}}</label>
+                <input type="text" id="to_path" name="to_path" class="form-input" required
+                       value="{{.To}}" placeholder="{{t "/contact"}}"
+                       {{with .Errors.to_path}}aria-invalid="true" aria-describedby="to-error"{{end}}>
+                {{with .Errors.to_path}}<p class="form-error" id="to-error">{{t .}}</p>{{end}}
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="code">{{t "Kind"}}</label>
+                <select id="code" name="code" class="form-input form-select">
+                    <option value="301">{{t "Permanent (301)"}}</option>
+                    <option value="302">{{t "Temporary (302)"}}</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Add"}}</button>
+    </form>
+</div>
+{{end}}
+
+<div class="card">
+    {{if .OffsiteAny}}<p class="alert alert--warning">{{t "Some redirects lead to another server and are not followed. They are marked in the list; correct or delete them."}}</p>{{end}}
+    {{if .Redirects}}
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">{{t "Old address"}}</th>
+                <th scope="col">{{t "Target"}}</th>
+                <th scope="col">{{t "Kind"}}</th>
+                <th scope="col">{{t "Views"}}</th>
+                <th scope="col">{{t "Created"}}</th>
+                <th scope="col"><span class="sr-only">{{t "Actions"}}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Redirects}}
+            <tr>
+                <td><code>{{.FromPath}}</code></td>
+                <td><code>{{.ToPath}}</code>{{if index $.Offsite .ID}} <span class="badge badge--warning">{{t "not followed"}}</span>{{end}}</td>
+                <td class="text-muted">{{.Code}}{{if eq .Source "auto"}} {{t "· automatic"}}{{end}}</td>
+                <td>{{.Hits}}</td>
+                <td class="text-muted">{{.CreatedAt.Format "02.01.2006"}}</td>
+                <td class="table-actions">
+                    {{if not $.ReadOnly}}
+                    <form method="POST" action="/admin/websites/{{$.WebsiteID}}/redirects/{{.ID}}/delete"
+                          hx-post="/admin/websites/{{$.WebsiteID}}/redirects/{{.ID}}/delete"
+                          hx-confirm="{{t "Delete this redirect?"}}">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Delete"}}</button>
+                    </form>
+                    {{end}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted">{{t "No redirects yet."}}</p>
+    {{end}}
+</div>
+
+<div class="card" style="margin-top: var(--space-3);">
+    <h2>{{t "Internal links that lead nowhere"}}</h2>
+    <p class="text-muted">
+        {{t "Every link in the text of your own pages is checked. A link to a deleted or renamed page otherwise goes unnoticed until a visitor clicks it."}}
+    </p>
+    {{if .Broken}}
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">{{t "On page"}}</th>
+                <th scope="col">{{t "Link points to"}}</th>
+                <th scope="col"><span class="sr-only">{{t "Actions"}}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Broken}}
+            <tr>
+                <td>{{.OnPage}} <span class="text-muted">/{{.OnPageSlug}}</span></td>
+                <td><code>{{.Target}}</code></td>
+                <td class="table-actions">
+                    <a href="/admin/websites/{{$.WebsiteID}}/pages/{{.OnPageID}}/edit" class="btn btn--sm">{{t "Edit page"}}</a>
+                    {{if not $.ReadOnly}}<a href="/admin/websites/{{$.WebsiteID}}/redirects?from={{.Target}}#from_path" class="btn btn--sm">{{t "Redirect"}}</a>{{end}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted">{{t "Every internal link leads somewhere."}}</p>
+    {{end}}
+</div>
+{{end}}
