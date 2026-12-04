@@ -129,6 +129,7 @@ Caddyfile for automatic HTTPS and a WAL-safe backup script are in
 - [AI access](docs/ai-access.md): the MCP endpoint, key levels, tools
 - [Architecture](docs/architecture.md) and [deployment and versioning](docs/deployment.md)
 - [Changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md), [security policy](SECURITY.md)
+- Questions and ideas: the [forum](https://github.com/holzcloud/holzcloud-cms/discussions)
 
 ## Licence
 
