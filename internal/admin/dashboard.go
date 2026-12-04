@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
 
@@ -143,7 +144,7 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) error 
 
 	// Recent activity — last 5 page edits
 	actRows, err := h.db.Read.QueryContext(ctx,
-		`SELECT p.id, p.title, p.updated_at, w.name, w.id
+		`SELECT p.id, p.title, p.updated_at, w.name, w.id, w.timezone
 		FROM pages p JOIN websites w ON p.website_id = w.id
 		WHERE p.deleted_at IS NULL
 		ORDER BY p.updated_at DESC LIMIT 25`)
@@ -155,14 +156,16 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) error 
 	var recentPages []recentPage
 	for actRows.Next() {
 		var rp recentPage
-		var updatedAt string
-		if err := actRows.Scan(&rp.ID, &rp.Title, &updatedAt, &rp.WebsiteName, &rp.WebsiteID); err != nil {
+		var updatedAt, zone string
+		if err := actRows.Scan(&rp.ID, &rp.Title, &updatedAt, &rp.WebsiteName, &rp.WebsiteID, &zone); err != nil {
 			return err
 		}
 		if !rights.MayUse(rp.WebsiteID) {
 			continue
 		}
 		rp.UpdatedAt, _ = time.Parse("2006-01-02T15:04:05Z", updatedAt)
+		// Each page in the zone of its own website.
+		rp.UpdatedAt = rp.UpdatedAt.In(tmpl.LoadLocation(zone))
 		recentPages = append(recentPages, rp)
 		// Five, but five of their own: the filtering happens here and not in
 		// SQL, so the query fetches more and the cut is made here.

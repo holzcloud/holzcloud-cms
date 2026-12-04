@@ -3287,6 +3287,7 @@ body.is-fullscreen .content-body {
     .whatsnew-dot--new { background: var(--color-success); }
     .whatsnew-dot--improved { background: var(--color-accent); }
     .whatsnew-dot--fixed { background: var(--color-warning); }
+    .whatsnew-dot--good { background: var(--color-text-muted); }
 
     .whatsnew-card__body {
         display: grid;
@@ -3799,6 +3800,13 @@ body.is-fullscreen .content-body {
         border-right: 1px solid var(--color-border);
         background: var(--color-surface);
         align-self: stretch;
+    }
+
+    /* Ist das Fenster niedriger als die Liste, scrollt die Liste. Ohne das
+       schrumpften die Einträge auf die Fensterhöhe, und die Gruppentitel
+       (overflow: hidden) wurden auf wenige Pixel abgeschnitten. */
+    .settings-nav > * {
+        flex-shrink: 0;
     }
 
     .settings-nav__group {

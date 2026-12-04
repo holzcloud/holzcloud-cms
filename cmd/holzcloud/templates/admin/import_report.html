@@ -3,16 +3,16 @@
 {{define "content"}}
 <div class="card" style="margin-bottom: var(--space-3);">
     <ul class="import-summary">
-        <li>{{tf "%d pages and posts" .Report.Pages}}</li>
-        <li>{{tf "%d files" .Report.Media}}</li>
-        <li>{{tf "%d menus" .Report.Menus}}</li>
-        <li>{{tf "%d snippets" .Report.Snippets}}</li>
-        <li>{{tf "%d values" .Report.Values}}</li>
-        <li>{{tf "%d albums" .Report.Albums}}</li>
-        {{if .Report.Requests}}<li>{{tf "%d privacy requests" .Report.Requests}}</li>{{end}}
+        <li>{{if eq .Report.Pages 1}}{{t "one page or post"}}{{else}}{{tf "%d pages and posts" .Report.Pages}}{{end}}</li>
+        <li>{{if eq .Report.Media 1}}{{t "one file"}}{{else}}{{tf "%d files" .Report.Media}}{{end}}</li>
+        <li>{{if eq .Report.Menus 1}}{{t "one menu"}}{{else}}{{tf "%d menus" .Report.Menus}}{{end}}</li>
+        <li>{{if eq .Report.Snippets 1}}{{t "one snippet"}}{{else}}{{tf "%d snippets" .Report.Snippets}}{{end}}</li>
+        <li>{{if eq .Report.Values 1}}{{t "one value"}}{{else}}{{tf "%d values" .Report.Values}}{{end}}</li>
+        <li>{{if eq .Report.Albums 1}}{{t "one album"}}{{else}}{{tf "%d albums" .Report.Albums}}{{end}}</li>
+        {{if .Report.Requests}}<li>{{if eq .Report.Requests 1}}{{t "one privacy request"}}{{else}}{{tf "%d privacy requests" .Report.Requests}}{{end}}</li>{{end}}
         {{/* Die Fristen, die die Website selbst gewählt hatte. Eine unter der
              Mindestfrist ist angehoben und steht unten bei den Hinweisen. */}}
-        {{if .Report.Periods}}<li>{{tf "%d retention periods" .Report.Periods}}</li>{{end}}
+        {{if .Report.Periods}}<li>{{if eq .Report.Periods 1}}{{t "one retention period"}}{{else}}{{tf "%d retention periods" .Report.Periods}}{{end}}</li>{{end}}
     </ul>
 
     <p class="callout callout--warning">

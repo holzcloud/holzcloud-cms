@@ -62,7 +62,7 @@ type Release struct {
 	Lead template.HTML
 	// Groups are the "### " parts, in the order the screen shows them and not
 	// the order the file has them: new things first, then what was improved,
-	// then what was fixed, then everything else.
+	// then what was fixed, then what is good to know, then everything else.
 	Groups []Group
 }
 
@@ -74,8 +74,11 @@ const (
 	KindNew      Kind = "new"
 	KindImproved Kind = "improved"
 	KindFixed    Kind = "fixed"
-	// KindNote is every other heading (for example a "good to know" part): it
-	// keeps the heading it was written with.
+	// KindGood is "Gut zu wissen", the fourth heading the file's opening
+	// names: what an operator has to do or watch out for.
+	KindGood Kind = "good"
+	// KindNote is every other heading: it keeps the heading it was written
+	// with.
 	KindNote Kind = "note"
 )
 
@@ -88,7 +91,7 @@ type Group struct {
 	HTML  template.HTML
 }
 
-// KindOf reads a heading. The three headings the file's opening promises are
+// KindOf reads a heading. The four headings the file's opening promises are
 // matched without regard to case; anything else is a note.
 func KindOf(heading string) Kind {
 	switch strings.ToLower(strings.TrimSpace(heading)) {
@@ -98,12 +101,14 @@ func KindOf(heading string) Kind {
 		return KindImproved
 	case "behoben":
 		return KindFixed
+	case "gut zu wissen":
+		return KindGood
 	}
 	return KindNote
 }
 
 // kindOrder is the order of the groups on the screen.
-var kindOrder = []Kind{KindNew, KindImproved, KindFixed, KindNote}
+var kindOrder = []Kind{KindNew, KindImproved, KindFixed, KindGood, KindNote}
 
 // Major is the first number of the version, for grouping a long list.
 //
