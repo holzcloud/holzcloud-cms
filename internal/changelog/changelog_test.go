@@ -113,8 +113,8 @@ func TestSeriesLabel(t *testing.T) {
 
 // The groups come out in the screen's order whatever the file's was, and what
 // stands before the first heading is the opening.
-func TestGroupsAreOrderedNewImprovedFixedNote(t *testing.T) {
-	body := strings.Split("Opening.\n\n### Behoben\n\nA fix.\n\n### Gut zu wissen\n\nA note.\n\n### Neu\n\nA feature.\n\n### Verbessert\n\nBetter.", "\n")
+func TestGroupsAreOrderedNewImprovedFixedGoodNote(t *testing.T) {
+	body := strings.Split("Opening.\n\n### Upgrade\n\nA note.\n\n### Behoben\n\nA fix.\n\n### Gut zu wissen\n\nWatch out.\n\n### Neu\n\nA feature.\n\n### Verbessert\n\nBetter.", "\n")
 	lead, groups := splitGroups(body, func(lines []string) template.HTML {
 		return template.HTML(strings.TrimSpace(strings.Join(lines, "\n")))
 	})
@@ -125,7 +125,7 @@ func TestGroupsAreOrderedNewImprovedFixedNote(t *testing.T) {
 	for _, g := range groups {
 		kinds = append(kinds, g.Kind)
 	}
-	want := []Kind{KindNew, KindImproved, KindFixed, KindNote}
+	want := []Kind{KindNew, KindImproved, KindFixed, KindGood, KindNote}
 	if len(kinds) != len(want) {
 		t.Fatalf("kinds = %v, want %v", kinds, want)
 	}
@@ -135,8 +135,8 @@ func TestGroupsAreOrderedNewImprovedFixedNote(t *testing.T) {
 			break
 		}
 	}
-	if groups[3].Title != "Gut zu wissen" {
-		t.Errorf("a note lost its heading: %q", groups[3].Title)
+	if groups[4].Title != "Upgrade" {
+		t.Errorf("a note lost its heading: %q", groups[4].Title)
 	}
 }
 

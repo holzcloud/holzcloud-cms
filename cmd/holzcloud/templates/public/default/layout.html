@@ -104,7 +104,9 @@
 
       <div class="site-footer__links">
         <h2 class="site-footer__heading">{{t "Pages"}}</h2>
-        <nav class="footer-nav" aria-label="{{t "Legal"}}">{{menuFor .Menus "footer" .Page.Slug}}</nav>
+        {{with menuFor .Menus "footer" .Page.Slug}}
+        <nav class="footer-nav" aria-label="{{t "Legal"}}">{{.}}</nav>
+        {{end}}
       </div>
 
       {{if .Site.Terms}}

@@ -55,7 +55,7 @@
             {{if .Running}}<span class="whatsnew-chip whatsnew-chip--running">{{t "This is the version running here."}}</span>{{end}}
             {{if .New}}<span class="whatsnew-chip whatsnew-chip--new">{{t "new"}}</span>{{end}}
             <span class="whatsnew-card__kinds">
-                {{range .Release.Groups}}{{if eq (printf "%s" .Kind) "new"}}<span class="whatsnew-dot whatsnew-dot--new" title="{{t "New"}}"></span>{{else if eq (printf "%s" .Kind) "improved"}}<span class="whatsnew-dot whatsnew-dot--improved" title="{{t "Improved"}}"></span>{{else if eq (printf "%s" .Kind) "fixed"}}<span class="whatsnew-dot whatsnew-dot--fixed" title="{{t "Fixed"}}"></span>{{end}}{{end}}
+                {{range .Release.Groups}}{{if eq (printf "%s" .Kind) "new"}}<span class="whatsnew-dot whatsnew-dot--new" title="{{t "New"}}"></span>{{else if eq (printf "%s" .Kind) "improved"}}<span class="whatsnew-dot whatsnew-dot--improved" title="{{t "Improved"}}"></span>{{else if eq (printf "%s" .Kind) "fixed"}}<span class="whatsnew-dot whatsnew-dot--fixed" title="{{t "Fixed"}}"></span>{{else if eq (printf "%s" .Kind) "good"}}<span class="whatsnew-dot whatsnew-dot--good" title="{{t "Good to know"}}"></span>{{end}}{{end}}
             </span>
         </summary>
 
@@ -67,7 +67,7 @@
             {{range .Release.Groups}}
             <section class="whatsnew-group whatsnew-group--{{.Kind}}">
                 <h3 class="whatsnew-group__title">
-                    {{if eq (printf "%s" .Kind) "new"}}{{t "New"}}{{else if eq (printf "%s" .Kind) "improved"}}{{t "Improved"}}{{else if eq (printf "%s" .Kind) "fixed"}}{{t "Fixed"}}{{else}}{{.Title}}{{end}}
+                    {{if eq (printf "%s" .Kind) "new"}}{{t "New"}}{{else if eq (printf "%s" .Kind) "improved"}}{{t "Improved"}}{{else if eq (printf "%s" .Kind) "fixed"}}{{t "Fixed"}}{{else if eq (printf "%s" .Kind) "good"}}{{t "Good to know"}}{{else}}{{.Title}}{{end}}
                 </h3>
                 <div class="prose">{{.HTML}}</div>
             </section>

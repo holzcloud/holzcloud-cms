@@ -77,7 +77,7 @@ func (h *Handler) HandleTwoFactorVerify(w http.ResponseWriter, r *http.Request) 
 	recovery := r.URL.Query().Get("wiederherstellung") != ""
 	if r.Method != http.MethodPost {
 		data := twoFactorVerifyData{
-			LayoutData: web.NewLayoutData(r, h.sm, "Confirmation"),
+			LayoutData: web.NewLayoutData(r, h.sm, "Two-step verification"),
 			Recovery:   recovery,
 		}
 		return web.RenderAdmin(w, h.templates, r, "two_factor_verify", data)
@@ -238,7 +238,7 @@ func (h *Handler) HandleTwoFactorSetup(w http.ResponseWriter, r *http.Request) e
 	uri := totp.URI(secret, email, h.issuerName(r))
 
 	data := twoFactorSetupData{
-		LayoutData:    web.NewLayoutData(r, h.sm, "Set up two-factor"),
+		LayoutData:    web.NewLayoutData(r, h.sm, "Set up two-step verification"),
 		SecretGrouped: totp.FormatSecret(secret),
 		URI:           uri,
 		QR:            qrOrNothing(r, uri),
@@ -268,7 +268,7 @@ func (h *Handler) confirmTwoFactor(w http.ResponseWriter, r *http.Request, userI
 		}
 		retryURI := totp.URI(tf.PendingSecret, email, h.issuerName(r))
 		data := twoFactorSetupData{
-			LayoutData:    web.NewLayoutData(r, h.sm, "Set up two-factor"),
+			LayoutData:    web.NewLayoutData(r, h.sm, "Set up two-step verification"),
 			SecretGrouped: totp.FormatSecret(tf.PendingSecret),
 			URI:           retryURI,
 			QR:            qrOrNothing(r, retryURI),
