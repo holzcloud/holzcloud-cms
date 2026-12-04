@@ -80,7 +80,7 @@ func TestAnOversizePartIsRefusedBeforeItIsHeld(t *testing.T) {
 	}
 }
 
-// At most one part of a submission may use the video limit (owner decision D2):
+// At most one part of a submission may use the video limit:
 // every part after the first video is held to the image limit.
 func TestOnlyOneVideoSizedPartPerSubmission(t *testing.T) {
 	h, ws := boundsCase(t, 5<<20, 50<<20)
