@@ -94,7 +94,8 @@ fictional site; a complete one to import is in [`sites/`](sites/README.md).
 
 Download `holzcloud-linux-amd64` from the
 [newest release](https://github.com/holzcloud/holzcloud-cms/releases), check it
-against the `.sha256` file beside it, then:
+against the `.sha256` file beside it (and, if you like, its signed provenance:
+[Verifying a release](SECURITY.md#verifying-a-release)), then:
 
 ```sh
 chmod +x holzcloud-linux-amd64
