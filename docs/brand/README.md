@@ -4,7 +4,7 @@
 holzcloud projects share the plank and differ in what stands on it. For this
 CMS it is a mint cloud with round annual rings cut into it, the cloud and the wood
 of the name in one figure, standing on the plank that ties it to its siblings
-(the cloud-crowned tree of holzcloud itself, the cube of holzkube-manager).
+(holzcloud itself carries a cloud-crowned tree).
 
 | File | Use |
 |---|---|
@@ -40,9 +40,8 @@ the tokens in `admin.css`.
   edge and thickens at small sizes.
 - **Clear space** of half the mark's height on every side.
 - **The banner and the social card are the mark on ink**, the name in Manrope,
-  the typeface the shipped themes carry, and a row of what the program is. The
-  same arrangement as the holzkube-manager's, in this program's colours, so the
-  repositories read as one family. Both are rendered from the HTML in `src/` (`banner.html`, `social.html`, shared
+  the typeface the shipped themes carry, and a row of what the program is. The arrangement
+  is shared with the sibling projects, so the repositories read as one family. Both are rendered from the HTML in `src/` (`banner.html`, `social.html`, shared
   `common.css`) with the
   theme's own `manrope-latin.woff2` embedded and screenshotted at twice the
   size GitHub shows them; they are pictures in the repository, never something
