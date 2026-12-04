@@ -181,19 +181,17 @@ Authentik without a second factor is a holzcloud-CMS without one.
 
 ## Versioning
 
-holzcloud-CMS is in **beta** from 0.1.0, and the tags count from **`v0.0.1`**.
+holzcloud-CMS is in **beta** from 0.1.0. The first tag and release in this
+repository is **`v0.1.6`**.
 Until 1.0 a release may break what the one before it did: back up before every
 update and read the changelog first.
 Every 0.x release is published as a pre-release. What 0.1.x promises and what it
 does not is written in [beta.md](beta.md). The admin screen names the stage of
 the running version: alpha below 0.1, beta from 0.1, nothing from 1.0.
 
-The code is older than the count. It was released as `v1.4` to `v2.9.1` first;
-those releases and tags were deleted when the count started again, and their
-entries remain in `CHANGELOG.md`, below 0.0.1. The repository's own history
-begins further back still: it was developed in a private repository before
-`v1.4`, and the single commit at the bottom is the beginning of the public
-record, not of the project.
+The code is older than this repository. It was developed elsewhere first and the
+repository was set up anew with 0.1.6, as a single commit. Releases and tags
+before `v0.1.6` are not available here; their entries remain in `CHANGELOG.md`.
 
 That a tag has to be there at all has a practical reason. The version is written
 into the binary at build time:
@@ -204,7 +202,7 @@ into the binary at build time:
 
 `git describe` only finds tags reachable from `HEAD`. With none there, `--always`
 takes over and a bare commit hash ends up in the binary instead of a version. With
-`v0.0.1` there is one.
+a release tag there is one.
 
 What a running binary thinks of itself, ask it directly:
 
