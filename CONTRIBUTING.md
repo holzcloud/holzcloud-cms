@@ -113,6 +113,9 @@ done
 For a larger change: please open an issue first. It is more pleasant for
 everybody to agree on the direction before somebody has spent an evening on it.
 
+A question, or an idea that is not a plan yet, is welcome in the
+[forum](https://github.com/holzcloud/holzcloud-cms/discussions).
+
 ## Language
 
 **German is the source language of everything a user sees.** The admin is

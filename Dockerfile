@@ -30,9 +30,17 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
     -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" \
     -o /holzcloud ./cmd/holzcloud
 
+RUN mkdir -p /out/data
+
 FROM gcr.io/distroless/static-debian12:nonroot
 
 COPY --from=build /holzcloud /holzcloud
+
+# An empty /data that belongs to nonroot. Docker fills a fresh named volume
+# from the image's directory, owner included, so `docker run -v holzcloud:/data`
+# hands the process a directory it can write. Without it the volume belonged to
+# root and the first start ended with "unable to open database file".
+COPY --from=build --chown=65532:65532 /out/data /data
 
 # The data directory is mounted at run time and deliberately not declared as a
 # VOLUME here: a VOLUME with no mount point silently creates a nameless volume
