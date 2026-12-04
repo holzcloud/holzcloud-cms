@@ -70,6 +70,10 @@ jobs:
       contents: write
       # For the last step: starting image.yml on the tag this job mints.
       actions: write
+      # For the attestations: the OIDC token Sigstore signs with, and the
+      # attestations API that stores the result. Only this job has them.
+      id-token: write
+      attestations: write
 
     steps:
     # The checkout comes first, because the decision below reads CHANGELOG.md
@@ -237,6 +241,36 @@ jobs:
         sha256sum holzcloud-linux-amd64 > holzcloud-linux-amd64.sha256
         cat holzcloud-linux-amd64.sha256
 
+    # What the binary contains, as SPDX 2.3 JSON, read from the binary itself:
+    # the modules and the Go version the linker wrote into it, the licences
+    # from the notices checked two steps up. The creation time is the commit's,
+    # so the same commit gives the same file.
+    - name: Write the SBOM
+      if: steps.what.outputs.existing != 'yes'
+      env:
+        TAG: ${{ steps.what.outputs.tag }}
+      run: go run ./tools/sbom -version "$TAG" -o holzcloud-linux-amd64.spdx.json holzcloud-linux-amd64
+
+    # Signed statements, kept by GitHub and checkable by anybody with
+    # `gh attestation verify`: that this workflow, at this commit, built the
+    # binary (SLSA build provenance), and what the binary contains (the SBOM).
+    # Before the publish step on purpose: a release whose binary cannot be
+    # attested does not go out.
+    - name: Attest the build provenance
+      if: steps.what.outputs.existing != 'yes'
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: |
+          holzcloud-linux-amd64
+          holzcloud-linux-amd64.spdx.json
+
+    - name: Attest the SBOM
+      if: steps.what.outputs.existing != 'yes'
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: holzcloud-linux-amd64
+        sbom-path: holzcloud-linux-amd64.spdx.json
+
     # What is new, for the release page: the CHANGELOG's own section for this
     # version, from its heading to the next one. Until v2.9 the page carried
     # only GitHub's generated "Full Changelog" link, which says which commits
@@ -289,6 +323,7 @@ jobs:
           --generate-notes \
           holzcloud-linux-amd64 \
           holzcloud-linux-amd64.sha256 \
+          holzcloud-linux-amd64.spdx.json \
           internal/licenses/THIRD-PARTY-NOTICES.txt
 
     # The version is out already: its page gets the CHANGELOG's text and
