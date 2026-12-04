@@ -241,6 +241,18 @@ jobs:
         sha256sum holzcloud-linux-amd64 > holzcloud-linux-amd64.sha256
         cat holzcloud-linux-amd64.sha256
 
+    # The plugins that ship with the source, so that installing one needs no
+    # clone. The committed archives are the ones attached: `tools/wasm -check`
+    # above has compared them with their source.
+    - name: Collect the plugin archives
+      if: steps.what.outputs.existing != 'yes'
+      run: |
+        set -euo pipefail
+        mkdir plugin-zips
+        cp plugins/*/*.zip plugin-zips/
+        (cd plugin-zips && sha256sum ./*.zip | sed 's|  \./|  |') > holzcloud-plugins.sha256
+        cat holzcloud-plugins.sha256
+
     # What the binary contains, as SPDX 2.3 JSON, read from the binary itself:
     # the modules and the Go version the linker wrote into it, the licences
     # from the notices checked two steps up. The creation time is the commit's,
@@ -264,6 +276,7 @@ jobs:
         subject-path: |
           holzcloud-linux-amd64
           holzcloud-linux-amd64.spdx.json
+          plugin-zips/*.zip
 
     - name: Attest the SBOM
       id: sbom
@@ -353,7 +366,9 @@ jobs:
           holzcloud-linux-amd64.sha256 \
           holzcloud-linux-amd64.spdx.json \
           holzcloud-linux-amd64.intoto.jsonl \
-          internal/licenses/THIRD-PARTY-NOTICES.txt
+          internal/licenses/THIRD-PARTY-NOTICES.txt \
+          holzcloud-plugins.sha256 \
+          plugin-zips/*.zip
 
     # The version is out already: its page gets the CHANGELOG's text and
     # nothing else changes — not the tag, not the files attached to it.
