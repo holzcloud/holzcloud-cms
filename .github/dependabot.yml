@@ -12,3 +12,15 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+
+  # The two base images of the root Dockerfile, which names them by digest.
+  # A new digest under the same tag is the usual case (a rebuilt distroless,
+  # a patched golang image). The Go minor and major version stay with go.mod
+  # and its toolchain line, so those bumps are not proposed here.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: golang
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

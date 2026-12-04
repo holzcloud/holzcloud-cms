@@ -1,0 +1,12 @@
+# Advisories that do not apply to this program, for OSV-Scanner and for the
+# OpenSSF Scorecard check that runs it. An entry here needs a reason a reader
+# can check in the code; "no fix yet" is not one.
+
+[[IgnoredVulns]]
+id = "GO-2025-3884"
+# Also CVE-2025-47909, GHSA-82ff-hg59-8x73. The flaw is in how gorilla/csrf
+# validates the origins given to csrf.TrustedOrigins. This program never calls
+# TrustedOrigins (grep finds it nowhere), so the code path does not run;
+# govulncheck, which follows calls, does not report it either. The Dependabot
+# alert was closed as "not used" on 2026-12-04.
+reason = "csrf.TrustedOrigins is never called; the vulnerable path is unreachable"
