@@ -159,9 +159,12 @@ jobs:
     # happened every week from 2026-09-13 to 2026-11-08. If it goes red for a
     # dependency rather than the standard library, that is the step working,
     # and it earns a fix rather than a suppression. The scanner is a CI tool
-    # installed outside the module, so @latest never touches go.mod or go.sum
-    # and nothing about it reaches the shipped binary.
+    # installed outside the module, so installing it never touches go.mod or go.sum
+    # and nothing about it reaches the shipped binary. A fixed version rather
+    # than @latest, so the tool that runs is the one the checksum database
+    # vouches for at that version; the vulnerability data it reads is fetched
+    # fresh on every run either way. Bump it by hand from time to time.
     - name: Scan for known vulnerabilities
       run: |
-        go install golang.org/x/vuln/cmd/govulncheck@latest
+        go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
         govulncheck ./...

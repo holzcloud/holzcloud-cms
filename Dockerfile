@@ -7,8 +7,13 @@
 # brings both.
 #
 # It is built for linux/amd64, like the rest of the project since 1.4.
+#
+# Both base images are named by digest as well as by tag: the tag says what it
+# is, the digest says which bytes, so a tag moved upstream cannot change the
+# build unnoticed. Dependabot (the docker entry in .github/dependabot.yml)
+# proposes the new digest as a pull request.
 
-FROM golang:1.26.11 AS build
+FROM golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 AS build
 
 WORKDIR /src
 
@@ -32,7 +37,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
 
 RUN mkdir -p /out/data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 COPY --from=build /holzcloud /holzcloud
 
