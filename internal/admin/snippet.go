@@ -209,7 +209,9 @@ func (h *Handler) snippetListData(r *http.Request, websiteID int64, websiteName 
 	if err != nil {
 		return data, err
 	}
+	loc := h.websiteLocation(r, websiteID)
 	for _, sn := range list {
+		sn.UpdatedAt = sn.UpdatedAt.In(loc)
 		used, err := h.snippets.CountUsage(r.Context(), websiteID, sn.Key)
 		if err != nil {
 			return data, err

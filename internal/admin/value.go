@@ -219,7 +219,11 @@ func (h *Handler) screenValueListData(r *http.Request, websiteID int64, websiteN
 	if err != nil {
 		return data, err
 	}
+	// Stored in UTC, shown in the website's own zone, like every other time
+	// on its screens.
+	loc := h.websiteLocation(r, websiteID)
 	for _, v := range list {
+		v.UpdatedAt = v.UpdatedAt.In(loc)
 		row := screenValueRow{Value: v}
 		for _, u := range report.Used[v.Key] {
 			switch u.Kind {

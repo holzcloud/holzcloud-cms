@@ -155,10 +155,12 @@
       </div>
       {{end}}{{end}}
 
+      {{with menuFor .Menus "footer" .Page.Slug}}
       <nav class="footer-nav" aria-label="{{t "Legal"}}">
         <h2 class="site-footer__heading">{{t "Legal"}}</h2>
-        {{menuFor .Menus "footer" .Page.Slug}}
+        {{.}}
       </nav>
+      {{end}}
 
       <!-- Die Schwesterseite ist ein Textbaustein und keine feste Adresse in
            der Vorlage: ob ein Haus überhaupt einen zweiten Auftritt hat und

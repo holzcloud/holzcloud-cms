@@ -140,7 +140,9 @@
   <footer class="site-footer" role="contentinfo">
     <div class="hc-wide">
       <div class="site-frow">
-        <nav class="site-fnav" aria-label="{{t "Legal"}}">{{menuFor .Menus "footer" .Page.Slug}}</nav>
+        {{with menuFor .Menus "footer" .Page.Slug}}
+        <nav class="site-fnav" aria-label="{{t "Legal"}}">{{.}}</nav>
+        {{end}}
         {{if .Shop.Enabled}}{{if .Shop.TaxNote}}<p>{{.Shop.TaxNote}}</p>{{end}}{{end}}
         <p>&copy; {{.Site.Name}}</p>
       </div>

@@ -1,7 +1,6 @@
 {{define "content"}}
 <div class="card">
-    <h1>{{t "Set up two-step verification"}}</h1>
-
+    {{/* The heading is the layout's: base.html prints .Title as the h1. */}}
     {{if .Required}}
     <p class="callout callout--warning">
         {{t "For administrators this step is compulsory. Without it a guessed password is enough to take over the whole installation."}}

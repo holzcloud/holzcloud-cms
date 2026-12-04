@@ -75,7 +75,9 @@
 
   <footer class="site-footer" role="contentinfo">
     <div class="container">
-      <nav class="footer-nav" aria-label="{{t "Legal"}}">{{menuFor .Menus "footer" .Page.Slug}}</nav>
+      {{with menuFor .Menus "footer" .Page.Slug}}
+      <nav class="footer-nav" aria-label="{{t "Legal"}}">{{.}}</nav>
+      {{end}}
       <p>&copy; {{.Site.Name}}</p>
     </div>
   </footer>
