@@ -11,12 +11,14 @@
 # The root .dockerignore excludes deploy/ and *.md, which this build needs;
 # deploy/test/Dockerfile.dockerignore takes precedence over it for this file.
 
-ARG GO_VERSION=1.26.11
-ARG BASE_IMAGE=debian:bookworm-slim
+# Named by digest as well as by tag, like the root Dockerfile. BASE_IMAGE can
+# still be overridden (debian:trixie-slim, see README.md).
+ARG GO_IMAGE=golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
+ARG BASE_IMAGE=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 # Stage build: cross-compiled on the native builder, so an amd64 image on an
 # arm64 host does not compile under emulation.
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION} AS build
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 
 # Filled in by BuildKit from --platform. They must NOT carry a default in the ARG
 # line: a default here wins over --platform, and `--platform linux/arm64` then
@@ -42,7 +44,7 @@ RUN mkdir /plugin-zips && cp plugins/*/*.zip /plugin-zips/
 # Stage canary: the enforcement probe (deploy/test/canary, stdlib only, its own
 # module). A static binary per architecture; run.sh starts it under the unit's
 # sandbox properties to learn whether this platform enforces seccomp at all.
-FROM --platform=$BUILDPLATFORM golang:${GO_VERSION} AS canary
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS canary
 
 # Filled in by BuildKit from --platform, without defaults (see stage build).
 ARG TARGETOS
