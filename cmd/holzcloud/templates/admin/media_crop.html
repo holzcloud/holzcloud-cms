@@ -1,0 +1,151 @@
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/media" class="btn">{{t "Back to the media library"}}</a>{{end}}
+
+{{define "content"}}
+{{template "media_crop-content" .}}
+{{end}}
+
+{{define "media_crop-content"}}
+{{if .Locked}}
+{{/* A file in use, for somebody without the publishing right: the picture
+     stays visible, the forms go, because their save would be refused. The
+     sentence is the same literal as mediaInUseSentence in
+     internal/admin/rights.go, so the two are one catalogue key. */}}
+<div class="alert alert--warning" role="status">
+    <p>{{t "This file is in use on the website. Changing or deleting it is not part of your account – ask somebody who may publish."}}</p>
+</div>
+<div class="card">
+    <img src="{{.Media.URL}}" width="{{.PreviewWidth}}" alt="{{if .Media.AltText}}{{.Media.AltText}}{{else}}{{.Media.OriginalName}}{{end}}">
+    <dl class="facts">
+        <dt>{{t "Now"}}</dt><dd>{{tf "%d × %d pixels" .Media.Width .Media.Height}}</dd>
+        {{if .Cropped}}<dt>{{t "State"}}</dt><dd><span class="badge">{{t "cropped"}}</span></dd>{{end}}
+    </dl>
+</div>
+{{else if not .Croppable}}
+<div class="card">
+    <p>
+        <strong>{{.Media.OriginalName}}</strong> {{t "cannot be cropped — that works for JPEG, PNG and WebP images only."}}
+    </p>
+</div>
+{{else}}
+
+<form method="POST" action="/admin/websites/{{.WebsiteID}}/media/{{.Media.ID}}/zuschnitt">
+    <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+
+    <div class="crop-layout">
+        <div class="card">
+            <h2>{{t "Where is the subject?"}}</h2>
+            <p class="text-muted">
+                {{t "Click the spot that must be visible whatever happens. The crop is laid around that point, and when a theme has to press the image into a fixed shape, that spot stays in it."}}
+            </p>
+
+            <!-- Ein <input type="image"> schickt die Koordinaten des Klicks als
+                 ganz gewöhnliche Formularfelder mit. Deshalb braucht das Zeigen
+                 auf das Motiv kein einziges Skript.
+
+                 Die Masse, mit denen es gezeichnet wird, gehen als verstecktes
+                 Feld mit: aus Pixeln der Anzeige wird sonst kein Prozentwert. -->
+            <div class="crop-scroll">
+              <div class="crop-canvas">
+                <input type="image" name="fokus" class="crop-canvas__img"
+                       src="{{.Media.URL}}" width="{{.PreviewWidth}}"
+                       alt="{{tf "%s – click on the subject" .Media.OriginalName}}">
+                <span class="crop-marker" aria-hidden="true"
+                      style="left: {{.Media.Crop.FocusX}}%; top: {{.Media.Crop.FocusY}}%"></span>
+              </div>
+            </div>
+            <input type="hidden" name="gezeigt_breite" value="{{.PreviewWidth}}">
+            <input type="hidden" name="gezeigt_hoehe" value="{{.ShownHeight}}">
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="fokus_x">{{t "Subject from the left (%)"}}</label>
+                    <input type="number" id="fokus_x" name="fokus_x" class="form-input"
+                           min="0" max="100" value="{{.Media.Crop.FocusX}}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="fokus_y">{{t "Subject from the top (%)"}}</label>
+                    <input type="number" id="fokus_y" name="fokus_y" class="form-input"
+                           min="0" max="100" value="{{.Media.Crop.FocusY}}">
+                </div>
+            </div>
+            <p class="form-hint text-muted">
+                {{t "The fields are the way in from the keyboard, and the most precise one on a very wide image. A click on the image overwrites them."}}
+            </p>
+        </div>
+
+        <div class="card">
+            <h2>{{t "Crop"}}</h2>
+
+            <div class="form-group">
+                <label class="form-label" for="form">{{t "Shape"}}</label>
+                <select id="form" name="form" class="form-input form-select">
+                    {{$gewaehlt := .Media.Crop.Ratio}}
+                    {{range .Ratios}}
+                    <option value="{{.Key}}"{{if eq .Key $gewaehlt}} selected{{end}}>{{.Label}}</option>
+                    {{end}}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="naehe">{{t "Zoom"}}</label>
+                <select id="naehe" name="naehe" class="form-input form-select">
+                    {{$n := .Media.Crop.Zoom}}
+                    <option value="100"{{if le $n 100}} selected{{end}}>{{t "Show everything"}}</option>
+                    <option value="125"{{if eq $n 125}} selected{{end}}>{{t "A little closer (1.25×)"}}</option>
+                    <option value="150"{{if eq $n 150}} selected{{end}}>{{t "Closer (1.5×)"}}</option>
+                    <option value="200"{{if eq $n 200}} selected{{end}}>{{t "Much closer (2×)"}}</option>
+                    <option value="300"{{if ge $n 300}} selected{{end}}>{{t "Very close (3×)"}}</option>
+                </select>
+                <p class="form-hint text-muted">
+                    {{t "The closer in, the fewer pixels are left. On a phone photo there is not much to gain beyond about 2×."}}
+                </p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="drehung">{{t "Rotation"}}</label>
+                <select id="drehung" name="drehung" class="form-input form-select">
+                    {{$d := .Media.Crop.Rotation}}
+                    <option value="0"{{if eq $d 0}} selected{{end}}>{{t "None"}}</option>
+                    <option value="90"{{if eq $d 90}} selected{{end}}>{{t "90° right"}}</option>
+                    <option value="180"{{if eq $d 180}} selected{{end}}>{{t "Upside down"}}</option>
+                    <option value="270"{{if eq $d 270}} selected{{end}}>{{t "90° left"}}</option>
+                </select>
+                <p class="form-hint text-muted">
+                    {{t "A quarter turn moves pixels, it does not recompute them — the image stays exactly as sharp."}}
+                </p>
+            </div>
+
+            <dl class="facts">
+                <dt>{{t "Now"}}</dt><dd>{{tf "%d × %d pixels" .Media.Width .Media.Height}}</dd>
+                {{if .Cropped}}<dt>{{t "State"}}</dt><dd><span class="badge">{{t "cropped"}}</span></dd>{{end}}
+            </dl>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn--primary" hx-disabled-elt="this">
+                    {{t "Apply crop"}}
+                </button>
+            </div>
+
+            <p class="text-muted">
+                {{t "The uploaded image is kept. Every crop starts from it again, not from the previous result — so an image loses no quality even on the fifth attempt."}}
+            </p>
+        </div>
+    </div>
+</form>
+
+{{if .Cropped}}
+<div class="card" style="margin-top: var(--space-3);">
+    <form method="POST" action="/admin/websites/{{.WebsiteID}}/media/{{.Media.ID}}/zuschnitt">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <input type="hidden" name="zuruecksetzen" value="1">
+        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">
+            {{t "Restore the uploaded image"}}
+        </button>
+        <p class="form-hint text-muted">
+            {{t "Resets the crop. The subject point stays — it says where something is, and that holds for the uncropped image too."}}
+        </p>
+    </form>
+</div>
+{{end}}
+{{end}}
+{{end}}

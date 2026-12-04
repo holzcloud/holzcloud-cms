@@ -1,0 +1,43 @@
+{{define "content"}}
+<section class="archive">
+  <div class="page-hero">
+    {{if .Archive.Term}}<h1>{{tf "Tag: %s" .Archive.Term}}</h1>{{else}}<h1>{{.Page.Title}}</h1>{{end}}
+  </div>
+
+  {{if .Archive.Entries}}
+  <ol class="archive-grid">
+    {{range .Archive.Entries}}
+    <li class="archive-card">
+      {{if .ImageURL}}
+      <a class="archive-card__image" href="{{.URL}}" tabindex="-1" aria-hidden="true">
+        <img src="{{.ImageURL}}" alt="" loading="lazy" decoding="async">
+      </a>
+      {{end}}
+      <div class="archive-card__body">
+        <h2 class="archive-card__title"><a href="{{.URL}}">{{.Title}}</a></h2>
+        {{if .PublishedAt}}
+        <time class="archive-card__date" datetime="{{formatDateISO .PublishedAt}}">{{formatDate .PublishedAt}}</time>
+        {{end}}
+        {{if .Excerpt}}<p class="archive-card__excerpt">{{.Excerpt}}</p>{{end}}
+        {{if .Terms}}
+        <ul class="term-list" aria-label="{{t "Tags"}}">
+          {{range .Terms}}<li><a class="term" href="{{.URL}}">{{.Name}}</a></li>{{end}}
+        </ul>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ol>
+
+  {{if gt .Archive.TotalPages 1}}
+  <nav class="archive-pager container-narrow" aria-label="{{t "Pages of the archive"}}">
+    {{if .Archive.PrevURL}}<a href="{{.Archive.PrevURL}}" rel="prev">{{t "Newer posts"}}</a>{{end}}
+    <span class="archive-pager__position">{{tf "Page %d of %d" .Archive.Page .Archive.TotalPages}}</span>
+    {{if .Archive.NextURL}}<a href="{{.Archive.NextURL}}" rel="next">{{t "Older posts"}}</a>{{end}}
+  </nav>
+  {{end}}
+  {{else}}
+  <p class="archive-empty container-narrow">{{t "There is nothing here yet."}}</p>
+  {{end}}
+</section>
+{{end}}

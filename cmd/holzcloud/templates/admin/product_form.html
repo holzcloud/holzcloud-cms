@@ -1,0 +1,134 @@
+{{define "content"}}
+{{template "product_form-content" .}}
+{{end}}
+
+{{define "product_form-content"}}
+{{if .Locked}}{{template "read_only_notice" .}}{{end}}
+<form method="POST" class="card" style="max-width:720px">
+    <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+
+    <fieldset class="read-only-fields"{{if .Locked}} disabled{{end}}>
+    <div class="form-group">
+        <label class="form-label" for="title">{{t "Title"}}</label>
+        <input type="text" id="title" name="title" class="form-input" required
+               value="{{.Values.Title}}" placeholder="Esstisch Adlisberg">
+        {{with .Errors.title}}<p class="form-error">{{.}}</p>{{end}}
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="subtitle">{{t "Subtitle"}}</label>
+        <input type="text" id="subtitle" name="subtitle" class="form-input"
+               value="{{.Values.Subtitle}}" placeholder="Eiche massiv, geölt">
+        <p class="form-hint">{{t "One line to place it, directly under the title."}}</p>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="slug">{{t "Address"}}</label>
+        <input type="text" id="slug" name="slug" class="form-input"
+               value="{{.Values.Slug}}" placeholder="esstisch-adlisberg">
+        <p class="form-hint">
+            {{t "Leave it empty and it is built from the title."}}
+            {{if .Website.ShopBase}}{{thf "Reachable under <code>/%s/…</code>" .Website.ShopBase}}{{end}}
+        </p>
+        {{with .Errors.slug}}<p class="form-error">{{.}}</p>{{end}}
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="price">{{t "Price (gross, VAT included)"}}</label>
+        <input type="text" id="price" name="price" class="form-input" required
+               value="{{.Values.Price}}" inputmode="decimal" placeholder="4900.00">
+        <p class="form-hint">
+            {{t "The price an end customer pays — as the price disclosure rules demand. The net price for trade customers is calculated from it. Spelling is free: 4900, 4'900.00 or 4900,–"}}
+        </p>
+        {{with .Errors.price}}<p class="form-error">{{.}}</p>{{end}}
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="tax_bp">{{t "Tax rate"}}</label>
+        <select id="tax_bp" name="tax_bp" class="form-input form-select">
+            {{range .Rates}}
+            <option value="{{.Value}}" {{if eq .Value $.Values.TaxBP}}selected{{end}}>{{t .Label}}</option>
+            {{end}}
+        </select>
+        {{with .Errors.tax}}<p class="form-error">{{.}}</p>{{end}}
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="stock">{{t "Stock level"}}</label>
+        <input type="text" id="stock" name="stock" class="form-input"
+               value="{{.Values.StockText}}" inputmode="numeric" placeholder="{{t "empty = no stock control"}}">
+        <p class="form-hint">
+            {{th "Leave it empty when the item is made to order — then it can always be ordered. A <strong>0</strong> means sold out."}}
+        </p>
+        {{with .Errors.stock}}<p class="form-error">{{.}}</p>{{end}}
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="delivery_note">{{t "Delivery time"}}</label>
+        <input type="text" id="delivery_note" name="delivery_note" class="form-input"
+               value="{{.Values.DeliveryNote}}" placeholder="{{t "Delivery time 3–4 weeks"}}">
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="sku">{{t "Item number"}}</label>
+        <input type="text" id="sku" name="sku" class="form-input" value="{{.Values.SKU}}">
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="weight_grams">{{t "Weight in grams"}}</label>
+        <input type="number" id="weight_grams" name="weight_grams" class="form-input"
+               value="{{.Values.WeightGrams}}" min="0" step="1">
+        <p class="form-hint">{{t "For the shipping. 0 when it does not matter."}}</p>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="featured_media_id">{{t "Image"}}</label>
+        <select id="featured_media_id" name="featured_media_id" class="form-input form-select">
+            <option value="0">{{t "No image"}}</option>
+            {{range .Media}}
+            <option value="{{.ID}}" {{if eq .ID $.Values.FeaturedID}}selected{{end}}>{{.OriginalName}}</option>
+            {{end}}
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="terms">{{t "Categories"}}</label>
+        <input type="text" id="terms" name="terms" class="form-input"
+               value="{{.Values.Terms}}" placeholder="Tische, Eiche">
+        <p class="form-hint">
+            {{t "Separated by commas. They are the same terms as on pages and posts — one vocabulary for the whole website."}}
+        </p>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="description_markdown">{{t "Description"}}</label>
+        <textarea id="description_markdown" name="description_markdown" class="form-input"
+                  rows="10">{{.Values.Markdown}}</textarea>
+        <p class="form-hint">{{t "Markdown, as on pages."}}</p>
+    </div>
+
+    {{/* Without the publishing right there is no status to choose: what such
+         a person saves is stored as a draft (handleProductSave), and the form
+         posts exactly that, so form and handler agree without the server's
+         override. A published product they open keeps its status shown,
+         disabled with the rest. */}}
+    {{if or .MayPublish .Locked}}
+    <div class="form-group">
+        <label class="form-label" for="status">{{t "Status"}}</label>
+        <select id="status" name="status" class="form-input form-select">
+            <option value="draft" {{if eq .Values.Status "draft"}}selected{{end}}>{{t "Draft"}}</option>
+            <option value="published" {{if eq .Values.Status "published"}}selected{{end}}>{{t "Published"}}</option>
+        </select>
+    </div>
+    {{else}}
+    <input type="hidden" name="status" value="draft">
+    <p class="form-hint text-muted">{{t "Publishing is not part of your account: the product stays a draft until somebody who may publish puts it online."}}</p>
+    {{end}}
+    </fieldset>
+
+    {{if not .Locked}}
+    <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>
+    {{end}}
+    <a href="/admin/websites/{{.CurrentWebsite.ID}}/produkte" class="btn" style="margin-left:var(--space-1)">{{t "Cancel"}}</a>
+</form>
+{{end}}

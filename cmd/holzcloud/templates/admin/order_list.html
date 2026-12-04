@@ -1,0 +1,39 @@
+{{define "content"}}
+{{template "order_list-content" .}}
+{{end}}
+
+{{define "order_list-content"}}
+{{if .Orders}}
+<div class="card">
+    <table class="table">
+        <thead>
+            <tr><th>{{t "Number"}}</th><th>{{t "Date"}}</th><th>{{t "Customer"}}</th><th>{{t "Total"}}</th><th>{{t "Status"}}</th><th>{{t "Payment"}}</th></tr>
+        </thead>
+        <tbody>
+            {{range .Orders}}
+            <tr>
+                <td><a href="/admin/websites/{{$.CurrentWebsite.ID}}/bestellungen/{{.Number}}">{{.Number}}</a>{{if .ErasedAt}} <span class="badge badge--draft">{{t "Erased"}}</span>{{end}}</td>
+                <td style="white-space:nowrap">{{.CreatedAt.Format "02.01.2006"}}</td>
+                <td>
+                    {{.Customer.Name}}
+                    {{if .Customer.Company}}<br><span class="text-muted" style="font-size:var(--text-sm)">{{.Customer.Company}}</span>{{end}}
+                </td>
+                <td style="white-space:nowrap">{{$.Currency.Format .Totals.TotalGross}}</td>
+                <td>
+                    {{if eq .Status "new"}}<span class="badge">{{t "New"}}</span>
+                    {{else if eq .Status "paid"}}<span class="badge badge--primary">{{t "Paid"}}</span>
+                    {{else if eq .Status "shipped"}}<span class="badge badge--primary">{{t "Dispatched"}}</span>
+                    {{else}}<span class="badge">{{t "Cancelled"}}</span>{{end}}
+                </td>
+                <td class="text-muted" style="font-size:var(--text-sm)">
+                    {{if eq .PaymentStatus "paid"}}{{t "paid"}}{{else if eq .PaymentStatus "failed"}}{{t "failed"}}{{else}}{{t "open"}}{{end}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+{{else}}
+<div class="card"><p class="text-muted">{{t "No orders yet."}}</p></div>
+{{end}}
+{{end}}

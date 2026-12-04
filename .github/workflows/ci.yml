@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  # Without a manual trigger the only way to get a check is a fresh push, which
+  # is a bad corner to be in when a workflow has just been re-enabled.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pure-Go SQLite driver: the binary must build without a C toolchain.
+  CGO_ENABLED: "0"
+  # A test that skips itself reports green and checks nothing. On a runner a
+  # missing plugin module is therefore a fault; on a development machine it
+  # stays one of several good reasons to have checked out only part of the
+  # tree.
+  HOLZCLOUD_TEST_REQUIRE_WASM: "1"
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+    # Actions are pinned to a commit, not a tag: a tag can be moved to point at
+    # different code, a commit cannot. The version in the comment is what keeps
+    # the pin readable, and Dependabot bumps it together with the hash monthly.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # git describe needs history; the default shallow clone has none.
+        fetch-depth: 0
+
+    - name: Set up Go
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Verify formatting
+      run: |
+        unformatted=$(gofmt -l .)
+        if [ -n "$unformatted" ]; then
+          echo "These files are not gofmt-formatted:"
+          echo "$unformatted"
+          exit 1
+        fi
+
+    - name: Verify go.mod is tidy
+      run: |
+        go mod tidy
+        git diff --exit-code -- go.mod go.sum
+
+    - name: Vet
+      run: go vet ./...
+
+    # The source of this program is English since 2.0, and a rule that
+    # nothing enforces is a rule the next change writes around without noticing.
+    # This one blocks, unlike the catalogue step below: a German comment is not
+    # a translation in progress, it is a regression, and it costs one line to
+    # fix at the moment it is written and an afternoon to find six months later.
+    #
+    # The tool's own package comment carries the exceptions and the reason for
+    # each; it is deliberately a program and not a grep, because a grep with no
+    # locale set confuses Ü with a typographic quotation mark and miscounts.
+    - name: No German in the Go source
+      run: go run ./tools/english
+
+    # A committed .wasm in the tree is a promise only if somebody recomputes it.
+    # Without this step an SDK change is checked against a module built before
+    # it — a green that means nothing. The step therefore stands BEFORE
+    # `go test ./...` and not after: otherwise the test run would already have
+    # been reported green before anybody recomputed the modules.
+    - name: Verify the committed plugin modules are current
+      run: go run ./tools/wasm -check
+
+    # This repository puts its reasoning in comments rather than in a wiki, and
+    # the comments cite each other. They used to cite a LINE, and a line number
+    # is a fact about a file at one moment: 45 of 108 citations had drifted onto
+    # a blank line, a closing brace or an unrelated comment while every one of
+    # them still read as though it were true. They name a declaration now, and
+    # this step is what stops the old form coming back one comment at a time.
+    - name: No comment cites a line number
+      run: go run ./tools/cites -check
+
+    # The collector reads call sites, so a sentence handed to a flash as the
+    # RESULT of fmt.Sprintf is not merely untranslated — it is unreported, and
+    # `tools/i18n` goes on saying 0 open about it. Seven of these were in the
+    # tree on 2026-09-17, two of them still German.
+    - name: No operator sentence is assembled in Go
+      run: go run ./tools/assembled -check
+
+    # The eight shipped themes mint the same words, so their catalogues are
+    # generated from one source rather than kept eight times by hand. Without
+    # this step a correction to the French for one word lands in words.json and
+    # in none of the eight files a visitor actually reads.
+    - name: Verify the shipped themes' catalogues are current
+      run: go run ./tools/themewords -check
+
+    # The binary ships the licence texts of everything it links, and a
+    # dependency bump (Dependabot's too) changes that set. Without this step a
+    # new module lands without its text in internal/licenses/THIRD-PARTY-NOTICES.txt
+    # and nothing says so; with it, the stale file is red.
+    - name: Verify the third-party notices are current
+      run: go run ./tools/licenses -check
+
+    # Twin of "Verify go.mod is tidy" above: what is generated has to keep step
+    # with the source, or the catalogue describes a surface that no longer
+    # exists. The step does NOT prove that every string is translated — -write
+    # creates a missing key with an empty value, after which the diff is clean
+    # and the translation is still missing. Counting the open translations stays
+    # the business of the standing gate a person checks with
+    # `go run ./tools/i18n`: as a blocking check, a translation legitimately in
+    # progress would turn the build red.
+    - name: Verify the message catalogues are in step
+      run: |
+        go run ./tools/i18n -write
+        go run ./tools/i18n -schweiz
+        git diff --exit-code -- internal/i18n/locales/
+
+    # The runner is linux/amd64 and so is the deployment target, so this is the
+    # shippable binary, not a test build. Everything (templates, assets,
+    # migrations) is embedded, so the single file is the whole application.
+    - name: Build
+      run: |
+        go build -trimpath \
+          -ldflags="-s -w -X main.Version=$(git describe --tags --always) -X main.Commit=$(git rev-parse --short HEAD)" \
+          -o holzcloud-linux-amd64 ./cmd/holzcloud
+        sha256sum holzcloud-linux-amd64 > holzcloud-linux-amd64.sha256
+        cat holzcloud-linux-amd64.sha256
+
+    - name: Test
+      # internal/admin alone takes about ten minutes on a hosted runner, which
+      # is exactly go test's default limit; on 2026-10-01 it ran out at 600 s
+      # with every test passing. Under -race it needs far longer, which is why security.yml runs it as a job of its own.
+      # By 2026-11-14 it took 1063 s and once ran out at 20 m; the privacy
+      # tests pushed it over every time, hence 40 m. Since 2026-11-26 the
+      # tests copy one migrated template database per test binary instead of
+      # migrating each time: locally on 2026-11-26 the plain run of internal/admin
+      # went from 1274 s to 40 s (a loaded machine). The limit stays at 40 m until
+      # a hosted runner has run the new suite.
+      run: go test -timeout 40m ./...
+
+    # Without this the job built the binary and threw it away, so there was
+    # nothing to roll back to when an upgrade went wrong.
+    - name: Upload the binary
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: holzcloud-linux-amd64
+        path: |
+          holzcloud-linux-amd64
+          holzcloud-linux-amd64.sha256
+        retention-days: 30

@@ -1,0 +1,56 @@
+{{define "content"}}
+{{template "branding-content" .}}
+{{end}}
+
+{{define "branding-content"}}
+<div class="card" style="margin-bottom:var(--space-3)">
+    <p class="text-muted">
+        {{t "What this administration calls itself. It appears in the corner, in the window title and on the sign-in screen — everywhere that otherwise says “holzcloud-CMS”."}}
+    </p>
+    <p class="text-muted">
+        {{t "Applies to the administration only. How the websites themselves look is under Design."}}
+    </p>
+</div>
+
+<div class="card">
+    <form method="POST" action="/admin/marke" enctype="multipart/form-data">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label" for="name">{{t "Name"}}</label>
+                <input type="text" id="name" name="name" class="form-input" maxlength="40"
+                       value="{{.Brand.Name}}" placeholder="holzcloud-CMS">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="zeichen">{{t "Mark"}}</label>
+                <input type="text" id="zeichen" name="zeichen" class="form-input" maxlength="2"
+                       value="{{.Brand.Mark}}" placeholder="H" style="max-width:6rem">
+                <p class="form-hint text-muted">{{t "One or two letters for the square in the corner. Without a logo it is what one sees."}}</p>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="logo">{{t "Logo"}}</label>
+            {{if .Brand.LogoURL}}
+            <p><img src="{{.Brand.LogoURL}}" alt="{{.Brand.Name}}" style="max-height:3rem"></p>
+            {{end}}
+            <input type="file" id="logo" name="logo" class="form-input" accept=".png,.webp,.svg,image/png,image/webp,image/svg+xml">
+            <p class="form-hint text-muted">
+                {{t "PNG, WebP or SVG, at most 512 KB. Replaces the square with the letter. An SVG is checked: script inside it is refused, not defused."}}
+            </p>
+        </div>
+
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>
+    </form>
+
+    {{if .HasLogo}}
+    <form method="POST" action="/admin/marke" enctype="multipart/form-data" style="margin-top:var(--space-2)">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <input type="hidden" name="logo_entfernen" value="1">
+        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Remove the logo"}}</button>
+    </form>
+    {{end}}
+</div>
+{{end}}

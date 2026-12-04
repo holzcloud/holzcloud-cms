@@ -1,0 +1,131 @@
+{{define "content"}}
+{{template "order_detail-content" .}}
+{{end}}
+
+{{define "order_detail-content"}}
+<div class="card" style="max-width:760px">
+    <h2>{{tf "Order %s" .Order.Number}}</h2>
+    <p class="text-muted" style="font-size:var(--text-sm)">
+        {{.Order.CreatedAt.Format "02.01.2006, 15:04"}} Uhr ·
+        {{if eq .Order.Audience "business"}}{{t "Trade customer (net prices)"}}{{else}}{{t "Private customer (gross prices)"}}{{end}}
+    </p>
+
+    <table class="table" style="margin-block:var(--space-3)">
+        <thead><tr><th>{{t "Item"}}</th><th>{{t "Quantity"}}</th><th>{{t "Unit price"}}</th><th>{{t "Line"}}</th></tr></thead>
+        <tbody>
+            {{range .Order.Items}}
+            <tr>
+                <td>{{.Title}}{{if .SKU}}<br><span class="text-muted" style="font-size:var(--text-sm)">{{.SKU}}</span>{{end}}</td>
+                <td>{{.Quantity}}</td>
+                <td style="white-space:nowrap">{{$.Currency.Format .UnitGross}}</td>
+                <td style="white-space:nowrap">{{$.Currency.Format .LineGross}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+
+    <dl class="detail-list">
+        <dt>{{t "Subtotal"}}</dt><dd>{{.Currency.Format .Order.Totals.ItemsGross}}</dd>
+        <dt>{{t "Shipping"}}</dt><dd>{{.Currency.Format .Order.Totals.ShippingGross}}</dd>
+        {{if .Order.VATExempt}}
+        <dt>{{t "VAT"}}</dt><dd>{{t "none (small business)"}}</dd>
+        {{else}}
+        <dt>{{t "of which VAT"}}</dt><dd>{{.Currency.Format .Order.Totals.TotalTax}}</dd>
+        {{end}}
+        <dt><strong>{{t "Total"}}</strong></dt><dd><strong>{{.Currency.Format .Order.Totals.TotalGross}}</strong></dd>
+    </dl>
+
+    <h3 style="margin-block-start:var(--space-4)">{{t "Customer"}}</h3>
+    {{with .Order.ErasedAt}}
+    {{/* Die Kontaktdaten wurden auf Wunsch der Person gelöscht: die Bestellung bleibt als Rechnungsbeleg bis zum Datum
+         darunter, ohne E-Mail und Telefon, und bekommt keine E-Mails mehr. */}}
+    <div class="alert" role="status" id="order-erased">
+        <p><span class="badge badge--draft">{{t "Erased"}}</span> {{tf "Personal contact data erased on %s" (.UTC.Format "02.01.2006")}}</p>
+        {{with $.Order.RetainUntil}}<p>{{tf "Kept until %s" (.UTC.Format "02.01.2006")}}</p>{{end}}
+    </div>
+    {{end}}
+    <dl class="detail-list">
+        <dt>{{t "Name"}}</dt><dd>{{.Order.Customer.Name}}</dd>
+        {{if .Order.Customer.Company}}<dt>{{t "Company"}}</dt><dd>{{.Order.Customer.Company}}</dd>{{end}}
+        {{if .Order.Customer.VATNumber}}<dt>{{t "VAT number"}}</dt><dd>{{.Order.Customer.VATNumber}}</dd>{{end}}
+        {{if .Order.Customer.Email}}<dt>{{t "E-mail"}}</dt><dd><a href="mailto:{{.Order.Customer.Email}}">{{.Order.Customer.Email}}</a></dd>{{end}}
+        {{if .Order.Customer.Phone}}<dt>{{t "Phone"}}</dt><dd>{{.Order.Customer.Phone}}</dd>{{end}}
+        <dt>{{t "Address"}}</dt>
+        <dd>{{.Order.Customer.Street}}<br>{{.Order.Customer.PostalCode}} {{.Order.Customer.City}}<br>{{.Order.Customer.Country}}</dd>
+        <dt>{{t "Payment method"}}</dt>
+        <dd>{{t .PaymentMethod}} — {{t .PaymentState}}
+            {{if .Order.PaymentReference}}<br><span class="text-muted" style="font-size:var(--text-sm)">{{tf "Reference %s" .Order.PaymentReference}}</span>{{end}}
+        </dd>
+        {{if .Order.Customer.Note}}<dt>{{t "Remark"}}</dt><dd>{{.Order.Customer.Note}}</dd>{{end}}
+        {{if .Order.ReturnPolicy}}<dt>{{t "Promised returns policy"}}</dt><dd>{{.Order.ReturnPolicy}}</dd>{{end}}
+    </dl>
+
+    <h3 style="margin-block-start:var(--space-4)">{{t "Papers"}}</h3>
+    <p>
+        <a class="btn" href="/admin/websites/{{.CurrentWebsite.ID}}/bestellungen/{{.Order.Number}}/rechnung">{{t "Invoice"}}</a>
+        <a class="btn" style="margin-left:var(--space-1)"
+           href="/admin/websites/{{.CurrentWebsite.ID}}/bestellungen/{{.Order.Number}}/lieferschein">{{t "Delivery note"}}</a>
+    </p>
+    <p class="text-muted" style="font-size:var(--text-sm);margin-block-start:var(--space-1)">
+        {{t "Both open a sheet to print or to save as a PDF. The delivery note is the same sheet without prices — the one to put in the parcel."}}
+    </p>
+
+    <h3 style="margin-block-start:var(--space-4)">{{t "Notifications"}}</h3>
+    {{if .Mails}}
+    <table class="table">
+        <thead><tr><th>{{t "Message"}}</th><th>{{t "To"}}</th><th>{{t "State"}}</th><th></th></tr></thead>
+        <tbody>
+            {{range .Mails}}
+            <tr>
+                <td>{{t .What}}</td>
+                <td>{{.Recipient}}</td>
+                <td>
+                    {{t .State}}{{if .When}}<br><span class="text-muted" style="font-size:var(--text-sm)">{{.When}}</span>{{end}}
+                    {{if .Detail}}<br><span class="text-muted" style="font-size:var(--text-sm)">{{.Detail}}</span>{{end}}
+                </td>
+                <td>
+                    {{if .CanRetry}}
+                    <form method="POST">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <input type="hidden" name="aktion" value="mail-erneut">
+                        <input type="hidden" name="mail_id" value="{{.ID}}">
+                        <button type="submit" class="btn btn--sm" hx-disabled-elt="this">{{t "Try again"}}</button>
+                    </form>
+                    {{end}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted" style="font-size:var(--text-sm)">
+        {{t "Nothing was sent for this order. That is the case when no mail sending is set up for this installation — the order then stands only here."}}
+    </p>
+    {{end}}
+
+    {{if .CanRecheck}}
+    <form method="POST" style="margin-block-start:var(--space-4)">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <input type="hidden" name="aktion" value="zahlung-pruefen">
+        <p class="text-muted" style="font-size:var(--text-sm)">
+            {{t "The payment is still open. If the customer closed the window too early, ask the provider here."}}
+        </p>
+        <button type="submit" class="btn" hx-disabled-elt="this">{{t "Check the payment with the provider"}}</button>
+    </form>
+    {{end}}
+
+    <form method="POST" style="margin-block-start:var(--space-4)">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <div class="form-group">
+            <label class="form-label" for="status">{{t "Status"}}</label>
+            <select id="status" name="status" class="form-input form-select">
+                {{range .Statuses}}
+                <option value="{{.Value}}" {{if eq .Value $.Order.Status}}selected{{end}}>{{t .Label}}</option>
+                {{end}}
+            </select>
+        </div>
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>
+        <a href="/admin/websites/{{.CurrentWebsite.ID}}/bestellungen" class="btn" style="margin-left:var(--space-1)">{{t "Back"}}</a>
+    </form>
+</div>
+{{end}}

@@ -1,0 +1,68 @@
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/pages" class="btn btn--primary">{{t "To the pages"}}</a>{{end}}
+
+{{define "content"}}
+{{template "csv_report-content" .}}
+{{end}}
+
+{{define "csv_report-content"}}
+<div class="card" style="margin-bottom: var(--space-3);">
+    <p class="text-muted">
+        {{tf "File “%s”, %d rows read, website “%s”." .Filename .Report.Total .WebsiteName}}
+    </p>
+
+    <p>
+        <span class="badge badge--published">{{tf "%d created" .Report.Created}}</span>
+        <span class="badge badge--primary">{{tf "%d updated" .Report.Updated}}</span>
+        <span class="badge badge--draft">{{tf "%d skipped" .Report.Skipped}}</span>
+    </p>
+
+    {{/* Die Zahl allein nützt niemandem: sie steht neben dem Weg, dort
+         nachzusehen. */}}
+    <p>
+        <a href="/admin/websites/{{.WebsiteID}}/pages">{{t "View all pages of this website"}}</a>
+    </p>
+
+    {{if .Report.Renamed}}
+    <p class="text-muted">
+        {{tf "%d addresses were already taken and were renamed. Which ones is written below." .Report.Renamed}}
+    </p>
+    {{end}}
+
+    {{if .Report.Truncated}}
+    <p class="alert alert--warning">
+        {{t "The file had more rows than can be imported in one go. The rest was not read and not written."}}
+    </p>
+    {{end}}
+</div>
+
+<div class="card">
+    <h2>{{t "What there is to report"}}</h2>
+    {{if .Report.Groups}}
+    <p class="text-muted">
+        {{t "The same causes stand together on one line, with the row numbers of your spreadsheet beside them. What was skipped has not been written — change the rows named and upload the file again."}}
+    </p>
+    <div class="csv-scroll">
+        <table class="table csv-groups">
+            <thead>
+                <tr>
+                    <th scope="col">{{t "Outcome"}}</th>
+                    <th scope="col">{{t "Reason"}}</th>
+                    <th scope="col">{{t "Rows"}}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Report.Groups}}
+                <tr class="csv-row--{{.Outcome}}">
+                    <td>{{template "csv-outcome" .}}</td>
+                    <td>{{template "csv-reason" .}}</td>
+                    {{template "csv-rows" .}}
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <p class="text-muted">{{t "Nothing to report: every row of the file went through."}}</p>
+    {{end}}
+</div>
+{{end}}

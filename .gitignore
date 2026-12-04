@@ -1,0 +1,73 @@
+/vendor/
+/node_modules/
+/.env
+/.env.*.local
+/.phpunit.result.cache
+/.vite/
+
+# Laravel specific
+/storage/*.key
+/storage/debugbar/
+/storage/framework/views/
+/storage/framework/cache/
+/storage/framework/sessions/
+/storage/framework/testing/
+/storage/logs/
+
+# IDE specific
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Build files
+/build/
+/dist/
+
+# Database
+*.sqlite
+
+# holzcloud-CMS minimal runtime data
+/data/
+# Scratch output of deploy/test/run.sh, never committed
+/deploy/test/out/
+
+# Logs
+*.log
+
+# OS generated files
+.DS_Store
+Thumbs.db
+# Gebaute Website-Bundles (aus sites/<name>/ mit tools/mkbundle erzeugt)
+/sites/*.zip
+
+# Ein natives Programm, das beim Bauen eines Plugins entsteht, wenn man GOOS
+# vergisst. Es ist kein Plugin — das Modul heisst plugin.wasm — und gehört
+# nicht ins Repository.
+plugins/*/bestellung
+plugins/*/kontaktformular
+plugins/*/jahreszahl
+plugins/*/suche
+plugins/*/nicht-gefunden
+
+# Stray build artifacts. `go build ./tools/i18n` with no -o drops the binary in
+# the working directory, named after the package — five of them were committed
+# that way before anyone noticed, 19 MB in total. The tools are run with
+# `go run`; nothing here is ever meant to be a file.
+/wasm
+/english
+/flip
+/i18n
+/rename
+/mkbundle
+/totpcode
+/kontaktformular
+/bestellung
+/suche
+
+# The binary that `go build ./cmd/holzcloud` leaves in the repository root.
+/holzcloud
+
+# Python
+__pycache__/
+*.pyc

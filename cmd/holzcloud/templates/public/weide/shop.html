@@ -1,0 +1,79 @@
+{{define "content"}}
+<section class="hc-wide page-wrap shop">
+  <header class="page-header">
+    {{/* Ein gefilterter Katalog nennt die Kategorie, nach der er filtert. */}}
+    {{if .Catalogue.Term}}
+    <p class="hc-eyebrow">{{t "Category"}}</p>
+    <h1>{{.Catalogue.Term}}</h1>
+    {{else}}
+    <h1>{{.Page.Title}}</h1>
+    {{end}}
+    {{if .Catalogue.Total}}<p class="archive-count">{{tf "%d items" .Catalogue.Total}}</p>{{end}}
+  </header>
+
+  {{/* Der Umschalter erscheint nur, wo der Betrieb wirklich beides bedient.
+       Ein Hofladen für Private darf keine Nettopreise anbieten — die
+       Preisbekanntgabeverordnung verlangt den Betrag, der zu zahlen ist. */}}
+  {{if .Shop.CanSwitchAudience}}
+  <form class="price-switch" method="POST" action="/preise" aria-label="{{t "Price display"}}">
+    <input type="hidden" name="zurueck" value="{{.Shop.URL}}">
+    <button type="submit" name="ansicht" value="private"
+            class="price-switch__option{{if eq .Shop.Audience "private"}} is-active{{end}}">{{t "incl. VAT"}}</button>
+    <button type="submit" name="ansicht" value="business"
+            class="price-switch__option{{if eq .Shop.Audience "business"}} is-active{{end}}">{{t "excl. VAT"}}</button>
+  </form>
+  {{end}}
+
+  {{if .Shop.Categories}}
+  <nav class="shop-categories" aria-label="{{t "Categories"}}">
+    <ul class="term-list">
+      {{with .Shop.URL}}<li><a class="term" href="{{.}}">{{t "All"}}</a></li>{{end}}
+      {{range .Shop.Categories}}<li><a class="term" href="{{.URL}}">{{.Name}}</a></li>{{end}}
+    </ul>
+  </nav>
+  {{end}}
+
+  {{if .Catalogue.Products}}
+  <ol class="product-grid">
+    {{range .Catalogue.Products}}
+    <li>
+      <article class="hc-pane hc-pane--tight product-card{{if not .Available}} product-card--gone{{end}}">
+        {{if .ImageURL}}
+        <a class="product-card__media" href="{{.URL}}" tabindex="-1" aria-hidden="true">
+          <img src="{{.ImageURL}}" alt="" loading="lazy" decoding="async">
+        </a>
+        {{end}}
+        <h2 class="product-card__title"><a href="{{.URL}}">{{.Title}}</a></h2>
+        {{if .Subtitle}}<p class="product-card__subtitle">{{.Subtitle}}</p>{{end}}
+        {{if .Excerpt}}<p class="product-card__excerpt">{{.Excerpt}}</p>{{end}}
+        {{/* Der Preis ist eine fertige Zeichenkette mit geschütztem
+             Leerzeichen. Drucken, nie formatieren, nie rechnen. */}}
+        <p class="price">
+          <span class="price__amount">{{.Price}}</span>
+          {{if .PriceNote}}<span class="price__note">{{.PriceNote}}</span>{{end}}
+        </p>
+        {{if not .Available}}<p class="hc-status hc-status--warn product-card__gone">{{.SoldOutLabel}}</p>{{end}}
+        {{if .Terms}}
+        <ul class="term-list" aria-label="{{t "Categories"}}">
+          {{range .Terms}}<li><a class="term" href="{{.URL}}">{{.Name}}</a></li>{{end}}
+        </ul>
+        {{end}}
+      </article>
+    </li>
+    {{end}}
+  </ol>
+
+  {{if gt .Catalogue.TotalPages 1}}
+  <nav class="archive-pager" aria-label="{{t "Pages of the catalogue"}}">
+    {{with .Catalogue.PrevURL}}<a class="hc-btn hc-btn--ghost hc-btn--sm" href="{{.}}" rel="prev">{{t "Back"}}</a>{{end}}
+    <span class="archive-pager__position">{{tf "Page %d of %d" .Catalogue.Page .Catalogue.TotalPages}}</span>
+    {{with .Catalogue.NextURL}}<a class="hc-btn hc-btn--ghost hc-btn--sm" href="{{.}}" rel="next">{{t "Continue"}}</a>{{end}}
+  </nav>
+  {{end}}
+  {{else}}
+  <p class="archive-empty hc-lede">{{t "There is nothing for sale here yet."}}</p>
+  {{end}}
+
+  {{with .Shop.ShippingNote}}<p class="shop-note hc-dim">{{.}}</p>{{end}}
+</section>
+{{end}}

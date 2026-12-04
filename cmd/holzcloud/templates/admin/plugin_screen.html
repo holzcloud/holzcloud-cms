@@ -1,0 +1,33 @@
+<!-- Die Ueberschrift kommt aus base.html (.Title), und der Rueckweg gehoert in
+     den Platz, den base dafuer hat. Vorher stand beides hier: die Ueberschrift
+     ein zweites Mal, und der Verweis daneben statt dort, wo er auf jedem
+     anderen Bildschirm steht. -->
+{{define "actions"}}
+<a class="btn btn--sm" href="/admin/plugins">{{t "To the plugins"}}</a>
+{{end}}
+
+{{define "content"}}
+{{template "plugin_screen-content" .}}
+{{end}}
+
+{{define "plugin_screen-content"}}
+<!-- Was hier steht, kommt aus dem Plugin und ist vorher durch dieselbe
+     Bereinigung gegangen wie der Text eines Besuchers. Ein Plugin läuft auf
+     dem Server des Betreibers und ist damit schon viel anvertraut — nur nicht
+     dessen Anmeldung: ein Skript an dieser Stelle liefe in der Herkunft, die
+     das Sitzungsplätzchen hält. -->
+<!-- Locked: ein Plugin, das nicht erklaert hat, die Leseregel selbst
+     einzuhalten, fuer jemanden ohne Veroeffentlichungsrecht. Der Host weist
+     jeden POST dieser Person ab; das deaktivierte fieldset sagt es vor dem
+     Klick. Links darin bleiben benutzbar, denn Lesen bleibt offen — aber ein
+     GET laeuft dann schreibgeschuetzt (plugin.ReadOnly), so dass auch ein
+     Loeschen-Link nichts aendert. -->
+{{if .Locked}}{{template "read_only_notice" .}}{{end}}
+<div class="plugin-screen">
+    {{if .Locked}}<fieldset class="read-only-fields" disabled>{{.Screen}}</fieldset>{{else}}{{.Screen}}{{end}}
+</div>
+
+<p class="hint">
+    {{t "This screen comes from the plugin"}} <code>{{.PluginID}}</code>{{t ". Forms inside it post back to this address; the CMS checks the session token, not the plugin."}}
+</p>
+{{end}}

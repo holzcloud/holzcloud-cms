@@ -1,0 +1,109 @@
+{{define "content"}}
+{{template "blocktype_list-content" .}}
+{{end}}
+
+{{define "blocktype_list-content"}}
+<div class="card" style="margin-bottom:var(--space-3)">
+    <p class="text-muted">
+        {{th "The block editor comes with nine kinds — text, picture, gallery, cards and so on. Whatever this website needs beyond those you create here: a <strong>recipe step</strong>, an <strong>opening-hours box</strong>, a <strong>price line</strong>. What such a block is made of you then decide with the same fields as on a page."}}
+    </p>
+    <p class="text-muted">
+        {{th "In the theme every block carries the class <code>hc-eigen--key</code>, and every filled-in field inside it one of its own. The looks come from the theme's stylesheet — what is made here is the structure, not the picture."}}
+    </p>
+    <p class="text-muted">
+        {{t "Built in and always there:"}}
+        {{range $i, $k := .Builtin}}{{if $i}}, {{end}}{{t $k.Name}}{{end}}.
+    </p>
+</div>
+
+{{if .Rows}}
+<div class="card" style="margin-bottom:var(--space-3)">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">{{t "Name"}}</th>
+                <th scope="col">{{t "Key"}}</th>
+                <th scope="col">{{t "Fields"}}</th>
+                <th scope="col">{{t "Used on"}}</th>
+                <th scope="col"><span class="sr-only">{{t "Actions"}}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Rows}}
+            <tr>
+                <td style="font-weight:500">
+                    {{.Name}}
+                    {{if .Hint}}<span class="page-slug text-muted">{{.Hint}}</span>{{end}}
+                </td>
+                <td><code>{{.Key}}</code></td>
+                <td>
+                    <a href="/admin/websites/{{$.WebsiteID}}/felder?baustein={{.ID}}">
+                        {{if .Fields}}{{if eq (len .Fields) 1}}{{t "one field"}}{{else}}{{tf "%d fields" (len .Fields)}}{{end}}{{else}}{{t "none yet"}}{{end}}
+                    </a>
+                </td>
+                <td class="text-muted">{{if eq .Used 1}}{{t "one page"}}{{else}}{{tf "%d pages" .Used}}{{end}}</td>
+                <td class="table-actions">
+                    <form method="POST" action="/admin/websites/{{$.WebsiteID}}/bausteinarten/{{.ID}}/verschieben" style="display:inline">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <input type="hidden" name="richtung" value="hoch">
+                        <button type="submit" class="reorder-btn" {{if .First}}disabled{{end}}
+                                aria-label="{{t "Up"}}" hx-disabled-elt="this">↑</button>
+                    </form>
+                    <form method="POST" action="/admin/websites/{{$.WebsiteID}}/bausteinarten/{{.ID}}/verschieben" style="display:inline">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <input type="hidden" name="richtung" value="runter">
+                        <button type="submit" class="reorder-btn" {{if .Last}}disabled{{end}}
+                                aria-label="{{t "Down"}}" hx-disabled-elt="this">↓</button>
+                    </form>
+                    <a class="btn btn--sm" href="/admin/websites/{{$.WebsiteID}}/felder?baustein={{.ID}}">{{t "Fields"}}</a>
+                    <a class="btn btn--sm" href="/admin/websites/{{$.WebsiteID}}/bausteinarten?aendern={{.ID}}">{{t "Change"}}</a>
+                    <form method="POST" action="/admin/websites/{{$.WebsiteID}}/bausteinarten/{{.ID}}/loeschen" hx-post="/admin/websites/{{$.WebsiteID}}/bausteinarten/{{.ID}}/loeschen" style="display:inline"
+                          hx-confirm="{{tf "Remove the block kind “%s”? Blocks of this kind disappear from the pages the next time each one is saved." .Name}}">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Remove"}}</button>
+                    </form>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}
+
+<div class="card">
+    <h2>{{if .Edit}}{{t "Change block kind"}}{{else}}{{t "New block kind"}}{{end}}</h2>
+    <form method="POST" action="/admin/websites/{{.WebsiteID}}/bausteinarten">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        {{if .Edit}}<input type="hidden" name="id" value="{{.Edit.ID}}">{{end}}
+
+        <div class="form-group">
+            <label class="form-label" for="art-name">{{t "Name"}}</label>
+            <input type="text" id="art-name" name="name" class="form-input" required maxlength="40"
+                   value="{{if .Edit}}{{.Edit.Name}}{{end}}" placeholder="{{t "Recipe step"}}">
+            <p class="form-hint text-muted">{{t "That is what the button in the editor says."}}</p>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="art-hinweis">{{t "Hint in the editor"}}</label>
+            <input type="text" id="art-hinweis" name="hinweis" class="form-input" maxlength="200"
+                   value="{{if .Edit}}{{.Edit.Hint}}{{end}}"
+                   placeholder="{{t "e.g. One step of the instructions, with a picture."}}">
+        </div>
+
+        {{if .Edit}}
+        <p class="form-hint text-muted">
+            {{tf "The key “%s” is fixed: it sits in every block of this kind and in the CSS class the theme addresses." .Edit.Key}}
+        </p>
+        {{else}}
+        <p class="form-hint text-muted">
+            {{t "The key is derived from the name and is fixed afterwards — it sits in every block of this kind and in the theme's CSS class."}}
+        </p>
+        {{end}}
+
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this">
+            {{if .Edit}}{{t "Save changes"}}{{else}}{{t "Create block kind"}}{{end}}
+        </button>
+        {{if .Edit}}<a href="/admin/websites/{{.WebsiteID}}/bausteinarten" class="btn">{{t "Cancel"}}</a>{{end}}
+    </form>
+</div>
+{{end}}

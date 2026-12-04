@@ -1,0 +1,87 @@
+{{/* One album: the name, the pictures in their order, and the add form.
+
+     The picture row is {{template "block_bild"}} — the block editor's own
+     chooser, reached from here because block_list.html is registered as a
+     shared partial in internal/web/render.go. That reuse is the point in the
+     editor: one picture chooser, not two that agree until one of them is
+     changed. */}}
+
+{{define "actions"}}<a href="/admin/websites/{{.WebsiteID}}/albums" class="btn btn--sm">{{t "Back to the albums"}}</a>{{end}}
+
+{{define "content"}}
+<div class="library">
+{{template "library_nav" .Library}}
+<div class="library__main">{{template "album_edit-content" .}}</div>
+</div>
+{{end}}
+
+{{define "album_edit-content"}}
+{{if .ReadOnly}}{{template "read_only_notice" .}}{{end}}
+<div class="card" style="margin-bottom:var(--space-3)">
+    <h2 style="margin-bottom:var(--space-2)">{{t "Name of the album"}}</h2>
+    <form method="POST" action="/admin/websites/{{.WebsiteID}}/albums/{{.Album.ID}}/update">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        <fieldset class="read-only-fields" style="display:flex;gap:var(--space-1);align-items:flex-end;flex-wrap:wrap"{{if .ReadOnly}} disabled{{end}}>
+        <div class="form-group" style="margin-bottom:0;flex:1;min-width:200px">
+            <label class="form-label" for="album-name">{{t "Name"}}</label>
+            <input type="text" id="album-name" name="name" class="form-input"
+                   value="{{.Album.Name}}" required maxlength="60">
+        </div>
+        {{if not .ReadOnly}}<button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>{{end}}
+        </fieldset>
+    </form>
+    <p class="form-hint text-muted" style="margin-top:var(--space-1)">
+        {{t "The album’s address stays"}} <code>{{.Album.Slug}}</code>{{t ". Pages carrying it do not lose it when it is renamed."}}
+    </p>
+</div>
+
+<div class="card" style="margin-bottom:var(--space-3)">
+    <h2 style="margin-bottom:var(--space-2)">{{t "Images"}}</h2>
+    {{if .Pictures}}
+    {{range .Pictures}}
+    <fieldset class="album-picture"{{if $.ReadOnly}} disabled{{end}}>
+        <legend>{{t "Image"}} {{.Number}}</legend>
+        {{if not $.ReadOnly}}
+        <div class="album-picture__order">
+            <form method="POST" action="{{.Up}}" style="display:inline">
+                <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                <button type="submit" class="reorder-btn" hx-post="{{.Up}}" hx-disabled-elt="this"{{if .First}} disabled{{end}}>
+                    <span aria-hidden="true">&#8593;</span><span class="sr-only">{{t "Move up"}}</span>
+                </button>
+            </form>
+            <form method="POST" action="{{.Down}}" style="display:inline">
+                <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                <button type="submit" class="reorder-btn" hx-post="{{.Down}}" hx-disabled-elt="this"{{if .Last}} disabled{{end}}>
+                    <span aria-hidden="true">&#8595;</span><span class="sr-only">{{t "Move down"}}</span>
+                </button>
+            </form>
+            <form method="POST" action="{{.Remove}}" hx-post="{{.Remove}}" style="display:inline"
+                  hx-confirm="{{t "Take this image out of the album? The file stays in the media library."}}">
+                <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Remove"}}</button>
+            </form>
+        </div>
+        {{end}}
+        <form method="POST" action="{{.Update}}">
+            <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+            {{template "block_bild" .Image}}
+            {{if not $.ReadOnly}}<button type="submit" class="btn btn--sm" hx-disabled-elt="this">{{t "Save image"}}</button>{{end}}
+        </form>
+    </fieldset>
+    {{end}}
+    {{else}}
+    <p class="text-muted">{{t "No images yet. Add the first one below."}}</p>
+    {{end}}
+</div>
+
+{{if not .ReadOnly}}
+<div class="card">
+    <h2 style="margin-bottom:var(--space-2)">{{t "Add image"}}</h2>
+    <form method="POST" action="/admin/websites/{{.WebsiteID}}/albums/{{.Album.ID}}/pictures">
+        <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+        {{template "block_bild" .NewPicture}}
+        <button type="submit" class="btn btn--primary" hx-disabled-elt="this" style="margin-top:var(--space-1)">{{t "Add image"}}</button>
+    </form>
+</div>
+{{end}}
+{{end}}

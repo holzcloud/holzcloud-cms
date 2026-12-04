@@ -1,0 +1,42 @@
+{{define "actions"}}<a href="/admin/users" class="btn">{{t "Back to the users"}}</a>{{end}}
+
+{{define "content"}}
+{{template "user_link-content" .}}
+{{end}}
+
+{{define "user_link-content"}}
+<div class="card">
+    <h2>{{if eq .Purpose "invite"}}{{t "Invitation link"}}{{else}}{{t "Reset link"}}{{end}} {{tf "for %s" .User.Email}}</h2>
+
+    <div class="alert alert--warning" role="alert">
+        <p>
+            {{th "<strong>This link is shown exactly once.</strong> It is stored nowhere — only its checksum is kept. Copy it now; if it gets lost, simply generate a new one."}}
+        </p>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="link">{{t "Link"}}</label>
+        <input type="text" id="link" class="form-input" readonly value="{{.URL}}">
+    </div>
+
+    <p class="text-muted">
+        {{tf "Valid until %s UTC, after that it stops working. It can be used only once." (.Expires.Format "02.01.2006 15:04")}}
+        {{if eq .Purpose "reset"}}{{t "All open sessions of this user have already been ended."}}{{end}}
+    </p>
+
+    {{if .Sent}}
+    <p class="text-muted">
+        {{t "The link is also on its way to"}} <strong>{{.User.Email}}</strong> {{t "as well. It is shown here anyway: email can be delayed or land in spam, and then this is the way that certainly works."}}
+    </p>
+    {{else if .SendError}}
+    <div class="alert alert--warning" role="alert">
+        <p>{{tf "The email could not be queued: %s" .SendError}}</p>
+        <p>{{t "Pass the link on by hand."}}</p>
+    </div>
+    {{else}}
+    <p class="text-muted">
+        {{t "No mail server is set up, so nothing is sent. Pass the link on the way you normally would. Unlike a password read out loud, it expires and works exactly once."}}
+    </p>
+    {{end}}
+</div>
+{{end}}

@@ -1,0 +1,74 @@
+{{define "actions"}}
+<a href="/admin/websites/{{.CurrentWebsite.ID}}/produkte/neu" class="btn btn--primary">{{t "New product"}}</a>
+{{end}}
+
+{{define "content"}}
+{{template "product_list-content" .}}
+{{end}}
+
+{{define "product_list-content"}}
+{{if not .ShopBase}}
+<div class="card">
+    <p class="text-muted">
+        {{th "The shop is not switched on for this website yet. Enter an address under"}}
+        <a href="/admin/websites/{{.CurrentWebsite.ID}}/shop">{{t "Shop settings"}}</a>
+        {{th "— <code>shop</code> for instance — and the catalogue is reachable under <code>/shop</code>."}}
+    </p>
+</div>
+{{end}}
+
+{{if .Products}}
+<div class="card">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>{{t "Title"}}</th>
+                <th>{{t "Price"}}</th>
+                <th>{{t "Stock"}}</th>
+                <th>{{t "Status"}}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Products}}
+            <tr>
+                <td>
+                    <a href="/admin/websites/{{$.CurrentWebsite.ID}}/produkte/{{.ID}}">{{.Title}}</a>
+                    {{if .Subtitle}}<br><span class="text-muted" style="font-size:var(--text-sm)">{{.Subtitle}}</span>{{end}}
+                </td>
+                <td style="white-space:nowrap">{{$.Currency.Format .PriceGross}}</td>
+                <td>
+                    {{/* A pointer: nil means "no stock control", a 0 means sold
+                         out. The dash tells the two apart. */}}
+                    {{if .Stock}}{{.Stock}}{{else}}<span class="text-muted" title="{{t "no stock control"}}">—</span>{{end}}
+                </td>
+                <td>
+                    {{if eq .Status "published"}}<span class="badge badge--primary">{{t "published"}}</span>
+                    {{else}}<span class="badge">{{t "Draft"}}</span>{{end}}
+                </td>
+                <td style="text-align:right;white-space:nowrap">
+                    {{if and (eq .Status "published") $.ShopBase}}
+                    <a href="/{{$.ShopBase}}/{{.Slug}}" class="btn btn--sm">{{t "View"}}</a>
+                    {{end}}
+                    {{/* As page_row.html: without the publishing right a draft
+                         may be deleted and a published product may not. */}}
+                    {{$mayChange := or $.MayPublish (ne .Status "published")}}
+                    {{if $mayChange}}
+                    <form method="POST" action="/admin/websites/{{$.CurrentWebsite.ID}}/produkte/{{.ID}}/delete" hx-post="/admin/websites/{{$.CurrentWebsite.ID}}/produkte/{{.ID}}/delete"
+                          style="display:inline" hx-confirm="{{t "Delete this product?"}}">
+                        <input type="hidden" name="gorilla.csrf.Token" value="{{$.CSRFToken}}">
+                        <button type="submit" class="btn btn--danger btn--sm" hx-disabled-elt="this">{{t "Delete"}}</button>
+                    </form>
+                    {{end}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+{{else}}
+<div class="card">
+    <p class="text-muted">{{t "No products yet. Create the first one."}}</p>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,165 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.Title}} — {{.Brand.Name}}</title>
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/admin.css">
+    <script src="/assets/htmx.min.js" defer></script>
+</head>
+<body{{if .Fullscreen}} class="is-fullscreen"{{end}} hx-headers='{"X-CSRF-Token": "{{.CSRFToken}}"}'>
+    <a href="#main-content" class="skip-link">{{t "Skip to content"}}</a>
+    <div class="global-progress" aria-hidden="true"></div>
+
+    <div class="admin-layout">
+        <header class="topbar">
+            <a href="/admin/" class="topbar-brand">
+                {{if .Brand.LogoURL}}
+                <img class="topbar-logo" src="{{.Brand.LogoURL}}" alt="">
+                {{else if .Brand.IsDefault}}
+                {{template "brand-mark"}}
+                {{else}}
+                <span class="topbar-mark" aria-hidden="true">{{.Brand.Mark}}</span>
+                {{end}}
+                <span class="topbar-name">{{.Brand.Name}}</span>
+            </a>
+
+            {{if .NavWebsite}}
+            <span class="topbar-sep" aria-hidden="true">/</span>
+            <!-- Der Wechsler. <details> statt eines Skripts: aufklappen,
+                 zuklappen und die Tastatur kann der Browser von sich aus, und
+                 htmx ist hier nicht das richtige Werkzeug. -->
+            <details class="switcher">
+                <summary class="switcher-current">
+                    <span>{{.NavWebsite.Name}}</span>
+                    {{template "icon-updown"}}
+                </summary>
+                <div class="switcher-menu">
+                    <p class="switcher-label">{{t "Switch website"}}</p>
+                    {{range .NavWebsites}}
+                    <a href="/admin/websites/{{.ID}}/pages"
+                       class="switcher-item{{if eq .ID $.NavWebsite.ID}} is-current{{end}}">
+                        <span>{{.Name}}</span>
+                        {{if not .Active}}<span class="badge badge--draft">{{t "off"}}</span>{{end}}
+                    </a>
+                    {{end}}
+                    <a href="/admin/websites" class="switcher-item switcher-item--all">{{t "All websites …"}}</a>
+                </div>
+            </details>
+            {{end}}
+
+            <div class="topbar-right">
+                <details class="switcher switcher--right">
+                    <summary class="topbar-user">
+                        <span class="topbar-avatar" aria-hidden="true">{{.UserInitial}}</span>
+                        <span class="topbar-email">{{.UserEmail}}</span>
+                    </summary>
+                    <div class="switcher-menu">
+                        <p class="switcher-label">{{.UserEmail}}</p>
+                        <a href="/admin/konto" class="switcher-item">{{t "My account"}}</a>
+                        <form method="POST" action="/admin/logout" class="switcher-form">
+                            <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+                            <button type="submit" class="switcher-item switcher-item--danger">{{t "Sign out"}}</button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </header>
+
+        {{$sec := .NavSection}}
+        <!-- Sieben Orte statt siebenundzwanzig Einträge. Jeder Bildschirm nennt
+             weiter seinen eigenen ActiveNav; NavSection faltet ihn auf den Ort,
+             den die Leiste markiert. Die Zahl an einem Ort sagt, was dort
+             wartet — keine Zahl, wenn nichts wartet. -->
+        <aside class="sidebar rail">
+            <nav class="rail-nav" aria-label="{{t "Main menu"}}">
+                <a href="/admin/" class="rail-item{{if eq $sec "start"}} is-active{{end}}"{{if eq $sec "start"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-home"}}</span><span class="rail-label">{{t "Start"}}</span>
+                </a>
+                {{if .NavWebsite}}
+                <a href="/admin/websites/{{.NavWebsite.ID}}/pages" class="rail-item{{if eq $sec "pages"}} is-active{{end}}"{{if eq $sec "pages"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-pages"}}{{if .Counts.Review}}<span class="rail-badge" title="{{t "Awaiting review"}}">{{.Counts.Review}}<span class="sr-only"> {{t "awaiting review"}}</span></span>{{end}}</span><span class="rail-label">{{t "Pages"}}</span>
+                </a>
+                <a href="/admin/websites/{{.NavWebsite.ID}}/media" class="rail-item{{if eq $sec "media"}} is-active{{end}}"{{if eq $sec "media"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-media"}}{{if .Counts.MissingAlt}}<span class="rail-badge rail-badge--warn" title="{{t "Images without a description"}}">{{.Counts.MissingAlt}}<span class="sr-only"> {{t "images without a description"}}</span></span>{{end}}</span><span class="rail-label">{{t "Media"}}</span>
+                </a>
+                {{if .NavWebsite.HasShop}}
+                <a href="/admin/websites/{{.NavWebsite.ID}}/shop/uebersicht" class="rail-item{{if eq $sec "shop"}} is-active{{end}}"{{if eq $sec "shop"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-shop"}}{{if .Counts.NewOrders}}<span class="rail-badge" title="{{t "New orders"}}">{{.Counts.NewOrders}}<span class="sr-only"> {{t "new orders"}}</span></span>{{end}}</span><span class="rail-label">{{t "Shop"}}</span>
+                </a>
+                {{end}}
+                {{/* Was ein Plugin mitbringt, steht in der Leiste neben dem
+                     Übrigen: wer Anfragen liest, sucht sie beim Inhalt und
+                     nicht unter „Plugins“. */}}
+                {{range .PluginScreens}}{{if or (not .AdminOnly) $.IsAdmin}}
+                <a href="{{.URL}}" class="rail-item{{if eq $.ActiveNav (print "plugin:" .URL)}} is-active{{end}}">
+                    <span class="rail-pill">{{template "icon-plugin"}}</span><span class="rail-label">{{.Label}}</span>
+                </a>
+                {{end}}{{end}}
+                <a href="/admin/websites/{{.NavWebsite.ID}}/menus" class="rail-item{{if eq $sec "menus"}} is-active{{end}}"{{if eq $sec "menus"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-menus"}}</span><span class="rail-label">{{t "Menus"}}</span>
+                </a>
+                <a href="/admin/websites/{{.NavWebsite.ID}}/design" class="rail-item{{if eq $sec "design"}} is-active{{end}}"{{if eq $sec "design"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-design"}}</span><span class="rail-label">{{t "Design"}}</span>
+                </a>
+                <a href="/admin/websites/{{.NavWebsite.ID}}" class="rail-item{{if eq $sec "settings"}} is-active{{end}}"{{if eq $sec "settings"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-settings"}}</span><span class="rail-label">{{t "Settings"}}</span>
+                </a>
+                {{else}}
+                <a href="/admin/websites" class="rail-item{{if eq $sec "settings"}} is-active{{end}}"{{if eq $sec "settings"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-settings"}}</span><span class="rail-label">{{t "Settings"}}</span>
+                </a>
+                {{end}}
+                <a href="/admin/konto" class="rail-item rail-item--end{{if eq $sec "account"}} is-active{{end}}"{{if eq $sec "account"}} aria-current="page"{{end}}>
+                    <span class="rail-pill">{{template "icon-account"}}</span><span class="rail-label">{{t "Account"}}</span>
+                </a>
+            </nav>
+
+            <!-- Programm, Fassung, Lizenz und Quelle. Abschnitt 13 der AGPL
+                 verlangt, dass wer eine veränderte Fassung als Netzdienst
+                 betreibt, den Benutzenden den Quelltext anbietet; ein Verweis,
+                 der ohnehin dasteht, erledigt das von selbst. „holzcloud-CMS“
+                 steht hier wörtlich und nicht als .Brand.Name: die Marke ist,
+                 wie die Installation sich nennt, die Lizenz meint das
+                 Programm. In der schmalen Leiste bleibt davon die Fassung,
+                 die zu den Neuerungen führt; Lizenz und Quelle stehen im Titel
+                 des Verweises und ausgeschrieben auf dem Bildschirm
+                 Einstellungen → Über. Die Neuerungen selbst zeigt das
+                 Programm nach einer Aktualisierung einmal von sich aus
+                 (WhatsNewOnUpdate); über diesen Verweis und über „Über“
+                 sind sie jederzeit wieder da. -->
+            <p class="sidebar-build">
+                <a href="/admin/neuerungen" class="sidebar-build__version" title="holzcloud-CMS {{.Version}}">{{.Version}}</a>
+                {{if eq .Stage "alpha"}}<span class="alpha-tag" title="{{t "Alpha software: updates can still bring breaking changes."}}">{{t "alpha"}}</span>{{else if eq .Stage "beta"}}<span class="alpha-tag is-beta" title="{{t "Beta software: usable, but an update can still change things."}}">{{t "beta"}}</span>{{end}}
+                <a href="{{.SourceURL}}" target="_blank" rel="noopener" title="{{t "Free software under the AGPL-3.0."}} {{t "Source code"}}">AGPL</a>
+            </p>
+        </aside>
+
+        <main class="main-content{{if eq $sec "settings"}} has-settings-nav{{end}}" id="main-content" tabindex="-1">
+            {{if eq $sec "settings"}}{{template "settings_nav" .}}{{end}}
+            <div class="main-column">
+            <header class="content-header">
+                <h1>{{.Title}}</h1>
+                <div class="content-header-actions">{{block "actions" .}}{{end}}</div>
+            </header>
+            {{template "section_tabs" .}}
+            <!-- Flashes are announced rather than only shown: after an htmx swap
+                 nothing else tells a screen-reader user the save succeeded. -->
+            <div id="flash-area" role="status" aria-live="polite">
+                {{if .Flash.Error}}<div class="flash flash--error">{{.Flash.Error}}</div>{{end}}
+                {{if .Flash.Success}}<div class="flash flash--success">{{.Flash.Success}}</div>{{end}}
+                {{if .Flash.Warning}}<div class="flash flash--warning">{{.Flash.Warning}}</div>{{end}}
+            </div>
+            <div class="content-body">
+                {{block "content" .}}{{end}}
+            </div>
+            </div>
+        </main>
+    </div>
+</body>
+</html>{{end}}
+
+{{define "actions"}}{{end}}
+{{define "content"}}{{end}}

@@ -1,0 +1,72 @@
+{{define "actions"}}
+<a href="/admin/websites/{{.WebsiteID}}/pages" class="btn">{{t "To the pages"}}</a>
+{{end}}
+
+{{define "content"}}
+{{template "translation_matrix-content" .}}
+{{end}}
+
+{{define "translation_matrix-content"}}
+<div class="card">
+    {{if le (len .Columns) 1}}
+    <p class="text-muted">
+        {{t "This website has only one language. Further languages are entered in the website's settings; after that this screen shows what is translated and what is not."}}
+    </p>
+    <p><a class="btn" href="/admin/websites/{{.WebsiteID}}">{{t "To the settings"}}</a></p>
+
+    {{else if not .Rows}}
+    <p class="text-muted">{{t "This website has no pages yet."}}</p>
+
+    {{else}}
+    <p class="text-muted" style="margin-bottom:var(--space-3)">
+        {{if .Complete}}
+        {{t "Every page exists in every language."}}
+        {{else}}
+        {{t "An empty square is a page that does not yet exist in that language. The button creates it — with the original's title and address as a start."}}
+        {{end}}
+    </p>
+
+    {{/* Das Raster rollt in seinem eigenen Kasten. Sechs Sprachen passen auf
+         keinen Telefonbildschirm, und eine Seite, die als Ganzes seitwärts
+         rollt, verliert dabei die Navigation. */}}
+    <div class="matrix-scroll">
+        <table class="table matrix">
+            <thead>
+                <tr>
+                    <th scope="col">{{t "Page"}}</th>
+                    {{range .Columns}}
+                    <th scope="col" lang="{{.Tag}}">
+                        {{.Name}}
+                        {{if .Primary}}<span class="text-muted">{{t "(main language)"}}</span>{{end}}
+                        {{if .Missing}}<br><span class="badge badge--draft">{{tf "%d missing" .Missing}}</span>{{end}}
+                    </th>
+                    {{end}}
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Rows}}
+                <tr>
+                    <th scope="row">
+                        {{.Title}}<br>
+                        <span class="text-muted">/{{.Slug}}</span>
+                    </th>
+                    {{range .Cells}}
+                    {{if .Exists}}
+                    <td class="matrix-cell matrix-cell--there">
+                        <a href="{{.EditURL}}">{{.Title}}</a>
+                        {{if ne .Status "published"}}<br><span class="badge badge--draft">{{t "Draft"}}</span>{{end}}
+                    </td>
+                    {{else}}
+                    <td class="matrix-cell matrix-cell--missing">
+                        <a class="btn btn--sm" href="{{.NewURL}}">{{t "Create"}}</a>
+                    </td>
+                    {{end}}
+                    {{end}}
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{end}}
+</div>
+{{end}}

@@ -1,0 +1,67 @@
+{{/* Die beiden Bausteine, die der Probelauf und der Bericht gemeinsam haben.
+
+     Warum sie hier stehen und nicht in csv_report.html: render.go setzt jede
+     Seite aus base.html, ihrer eigenen Datei und den Teilstücken zusammen. Ein
+     Block, der in csv_report.html definiert wäre, gäbe es im Satz von
+     csv_dryrun.html nicht — der Aufruf schlüge zur Laufzeit fehl. Als Teilstück
+     steht er beiden zur Verfügung, und es gibt ihn genau einmal: zwei
+     Ausfertigungen würden auseinanderlaufen, und die, die auseinandergelaufen
+     ist, ist immer die, die der Bediener zuerst gesehen hat.
+
+     Jeder Satz ist ein {{t}}- oder {{tf}}-Literal, ausgewählt über einen Code.
+     Das ist die ganze Regel: tools/i18n liest die Literale aus den Vorlagen und
+     das erste Zeichenkettenargument von acht benannten Go-Funktionen. Ein mit
+     fmt.Sprintf gebauter Satz wäre für beide unsichtbar, und die
+     Übersetzungsprüfung meldete „0 offen“ über einem Bildschirm, den es nur auf
+     Deutsch gibt. */}}
+
+{{define "csv-reason"}}
+{{- if eq .Reason "row_unreadable"}}{{tf "This row could not be read: %s" (index .Args 0)}}
+{{- else if eq .Reason "row_too_wide"}}{{tf "This row has %s cells, the header row has %s columns. One separator too many shifts the values, so the row was not taken over." (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "cell_too_long"}}{{tf "Column %s has a cell of %s bytes — more than a cell may carry." (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "no_title"}}{{t "This row has no title. Without a title nobody will find the page again later."}}
+{{- else if eq .Reason "slug_invalid"}}{{tf "“%s” is not a valid address." (index .Args 0)}}
+{{- else if eq .Reason "status_unknown"}}{{tf "“%s” is neither a draft nor published." (index .Args 0)}}
+{{- else if eq .Reason "bool_unreadable"}}{{tf "“%s”: “%s” is neither a yes nor a no." (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "field_rejected"}}{{tf "“%s”: %s" (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "field_missing"}}{{tf "The field “%s” no longer exists. This column was left without a target." (index .Args 0)}}
+{{- else if eq .Reason "terms_truncated"}}{{tf "Only the first %s terms were taken over." (index .Args 0)}}
+{{- else if eq .Reason "renamed"}}{{tf "The address “%s” was already taken. The page got “%s”." (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "existing_skipped"}}{{tf "The page already exists at “%s”. It was not touched." (index .Args 0)}}
+{{- else if eq .Reason "not_rolled_back"}}{{tf "“%s” was only half written and stands that way: %s" (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "not_written"}}{{tf "“%s” was not written: %s" (index .Args 0) (index .Args 1)}}
+{{- else if eq .Reason "body_unreadable"}}{{tf "The text of this row could not be converted: %s" (index .Args 0)}}
+{{- else if eq .Reason "column_taken"}}{{tf "The same heading already stands over column %s. This one stays without a target until you choose one." (index .Args 0)}}
+{{- else if eq .Reason "empty_header"}}{{t "This column has no heading and was therefore not mapped by itself."}}
+{{- else}}{{t "This row could not be taken over."}}
+{{- end}}
+{{- end}}
+
+{{/* Die Zeilennummern einer Gruppe, für beide Bildschirme.
+
+     Sie stand zweimal da, wortgleich, in csv_dryrun.html und csv_report.html —
+     genau die zwei Ausfertigungen, vor denen der Kopf dieser Datei warnt. Ein
+     Browser-Durchgang hat gezeigt, wozu das führt: „1 Zeilen: 4" stand auf
+     beiden Bildschirmen und in allen fünf Sprachen.
+
+     Die Einzahl ist eine eigene Zeichenkette und keine Regel im Code. Das ist
+     die Form, die dieses Verwaltungswerkzeug an sechs anderen Stellen schon
+     benutzt — blocktype_list.html:41 und :44, dashboard.html:31,
+     media_list.html:43, snippet_list.html:94, website_list.html:152 —, und
+     eine siebte Stelle, die es anders macht, wäre die, die auffällt. */}}
+{{define "csv-rows"}}
+<td class="csv-rows">
+    {{if eq .Total 1}}{{t "One row"}}{{else}}{{tf "%d rows" .Total}}{{end}}:
+    {{range $i, $n := .Rows}}{{if $i}}, {{end}}{{$n}}{{end}}{{if .More}}, {{tf "and %d more" .More}}{{end}}
+</td>
+{{end}}
+
+{{/* Der Ausgang als Abzeichen. Dieselben drei Wörter auf beiden Bildschirmen:
+     im Probelauf gelesen als Absicht, im Bericht als Tatsache. Keine neue
+     badge--Abart — es gibt drei, und sie reichen. */}}
+{{define "csv-outcome"}}
+{{- if eq .Outcome "create"}}<span class="badge badge--published">{{t "create"}}</span>
+{{- else if eq .Outcome "update"}}<span class="badge badge--primary">{{t "update"}}</span>
+{{- else}}<span class="badge badge--draft">{{t "skip"}}</span>
+{{- end}}
+{{- end}}

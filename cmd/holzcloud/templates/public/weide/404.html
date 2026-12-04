@@ -1,0 +1,16 @@
+{{define "content"}}
+<section class="hc-wide page-wrap page--kurz">
+  <p class="hc-eyebrow">404</p>
+  <h1 class="hc-title">{{.Page.Title}}</h1>
+  {{/* Diese Ansicht ist auch die Antwort auf einen abgelaufenen Vorschaulink.
+       Steht die Erklärung dazu in .Meta.Message und wird sie hier nicht
+       ausgegeben, erfährt der Empfänger nie, dass er nur einen neuen Link
+       braucht. */}}
+  {{with .Meta.Message}}<p class="hc-lede">{{.}}</p>
+  {{else}}<p class="hc-lede">{{t "This page is gone."}}</p>{{end}}
+  <div class="site-actions">
+    <a class="hc-btn" href="/">{{t "To the home page"}}</a>
+    {{if .Site.HasSearch}}<a class="hc-btn hc-btn--ghost" href="/suche">{{t "Find"}}</a>{{end}}
+  </div>
+</section>
+{{end}}

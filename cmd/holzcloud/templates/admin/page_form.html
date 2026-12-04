@@ -1,0 +1,492 @@
+{{define "content"}}
+{{template "page_form-content" .}}
+{{end}}
+
+{{define "page_form-content"}}
+<!-- Der Editor in zwei Spalten: links wird geschrieben, rechts stehen Vorschau,
+     Einstellungen und Versionen als Reiter. Die Reiter sind Auswahlknöpfe und
+     CSS, kein Skript; sie gehören zu einem leeren Formular ausserhalb, damit sie
+     beim Speichern nicht mitgeschickt werden. Alles Übrige ist ein einziges
+     Formular — wer den Reiter wechselt, verliert nichts. -->
+    {{if .Conflict}}
+    <div class="alert alert--warning" role="alert">
+        <p>{{.Conflict}}</p>
+        <p>
+            <a href="/admin/websites/{{.WebsiteID}}/pages/{{.PageID}}/edit" target="_blank" rel="noopener">{{t "View the current version"}}</a>
+            {{if .RevisionCount}}
+            &middot; <a href="/admin/websites/{{.WebsiteID}}/pages/{{.PageID}}/revisions" target="_blank" rel="noopener">{{t "Version history"}}</a>
+            {{end}}
+        </p>
+    </div>
+    {{end}}
+    {{with .LockedNotice}}
+    <div class="alert alert--warning" role="status">
+        <p>{{.}}</p>
+    </div>
+    {{end}}
+
+
+<form id="editor-panels" class="sr-only" aria-hidden="true"></form>
+{{if .IsEdit}}
+<!-- Die Freigabe hat ihr eigenes Formular, ausserhalb des Speicherformulars:
+     sie darf den ungespeicherten Text nicht mitnehmen, und ein Formular in
+     einem Formular ist kein HTML. Ihr Knopf steht rechts unter „Versionen“ und
+     gehört über sein form-Attribut hierher. -->
+<form method="POST" action="/admin/websites/{{.WebsiteID}}/pages/{{.PageID}}/review" id="review-form">
+    <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+    {{if .ReviewPending}}<input type="hidden" name="clear" value="1">{{end}}
+</form>
+{{end}}
+
+<form method="POST"
+      action="{{.BlockAction}}{{if .Fullscreen}}?vollbild=1{{end}}" class="editor">
+    <input type="hidden" name="gorilla.csrf.Token" value="{{.CSRFToken}}">
+    {{if .IsEdit}}<input type="hidden" name="version" value="{{.Values.Version}}">{{end}}
+    <!-- Enter in einem Feld schickt das Formular mit dem ERSTEN Absende-Knopf
+         ab. Ohne diesen hier wäre das ein „+ Element“ oder ein Pfeil des
+         Baustein-Editors, und Enter im Titel verwandelte die Seite. -->
+    <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"{{if .LockedNotice}} disabled{{end}}>{{if .IsEdit}}{{t "Save changes"}}{{else}}{{t "Create page"}}{{end}}</button>
+
+    <div class="editor-main card">
+        <div class="editor-toolbar">
+            {{if eq .Values.Status "published"}}<span class="badge badge--published">{{t "Published"}}</span>{{else}}<span class="badge badge--draft">{{t "Draft"}}</span>{{end}}
+            {{if .ReviewPending}}<span class="badge badge--warning">{{t "awaiting review"}}</span>{{end}}
+            <span class="editor-toolbar__spacer"></span>
+    {{/* Vollbild ist eine Adresse, keine Einstellung: es gilt, solange man auf
+         diesem Bildschirm ist. Ein Link, kein Schalter — und kein JavaScript. */}}
+            <p class="fullscreen-toggle">
+        {{if .Fullscreen}}
+        <a href="{{.BlockAction}}" class="btn btn--sm">{{t "Leave full screen"}}</a>
+        {{else}}
+        <a href="{{.BlockAction}}?vollbild=1" class="btn btn--sm">{{t "Full screen"}}</a>
+        {{end}}
+    </p>
+
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="title">{{t "Title"}}</label>
+            <input type="text" id="title" name="title" class="form-input" required
+                   value="{{.Values.Title}}"
+                   placeholder="{{t "Title of the page"}}"
+                   {{with .Errors.title}}aria-invalid="true" aria-describedby="title-error"{{end}}>
+            {{with .Errors.title}}<p class="form-error" id="title-error">{{t .}}</p>{{end}}
+        </div>
+
+        {{if .Values.UsesBlocks}}
+        <!-- Der Baustein-Editor. Die Liste wird von htmx an Ort und Stelle
+             ersetzt; ohne htmx lädt der Browser das ganze Formular neu. -->
+        <div class="form-group">
+            <span class="form-label">{{t "Content"}}</span>
+            {{template "block_list" .}}
+        </div>
+        {{else}}
+        <div class="form-group">
+            <label class="form-label" for="content_markdown">{{t "Content (Markdown)"}}</label>
+            <!-- Die Vorschau steht rechts im Reiter „Vorschau“. Ohne htmx bleibt
+                 sie auf ihrem ersten Stand; der Editor arbeitet trotzdem. -->
+            <textarea id="content_markdown" name="content_markdown"
+                      class="form-input form-textarea form-textarea--tall"
+                      rows="22" placeholder="{{t "Write the content in Markdown …"}}"
+                      hx-post="/admin/websites/{{.WebsiteID}}/pages/preview"
+                      hx-trigger="input changed delay:600ms"
+                      hx-target="#preview-pane"
+                      hx-swap="innerHTML">{{.Values.Markdown}}</textarea>
+
+            <!-- „+ Element“: ein Bild, eine Galerie, ein Formular, Karten … Der
+                 Text bis hierher wird der erste Abschnitt, das Element folgt
+                 ihm. Bewusst ohne htmx: das ganze Formular wird neu gezeichnet,
+                 nicht ein Ausschnitt davon. -->
+            <details class="element-insert element-insert--open-below">
+                <summary class="element-insert__summary"><span>{{t "+ Element"}}</span></summary>
+                <div class="element-insert__menu">
+                    {{range .Values.BlockKinds}}{{if ne .Type "text"}}
+                    <button type="submit" class="btn btn--sm" name="editorwechsel" value="zu-bausteinen:{{.Type}}"
+                            title="{{t .Hint}}">{{t .Name}}</button>
+                    {{end}}{{end}}
+                </div>
+                <p class="form-hint text-muted">{{t "Your text so far becomes the first section and the element follows it. Below it you write on, and between any two parts another element can go."}}</p>
+            </details>
+
+            {{template "markdown_help" .}}
+            {{if .Snippets}}
+            <details class="snippet-help">
+                <summary>{{t "Insert a snippet"}}</summary>
+                <ul class="snippet-help__list">
+                    {{range .Snippets}}
+                    <li><code>[[snippet:{{.Key}}]]</code> — {{.Name}}</li>
+                    {{end}}
+                </ul>
+                <p class="form-hint text-muted">
+                    <a href="/admin/websites/{{.WebsiteID}}/snippets">{{t "Manage snippets"}}</a>
+                </p>
+            </details>
+            {{end}}
+            {{if .SiteValues}}
+            <details class="snippet-help">
+                <summary>{{t "Insert a value"}}</summary>
+                <ul class="snippet-help__list">
+                    {{range .SiteValues}}
+                    <li><code>[[wert:{{.Key}}]]</code> — {{.Text}}</li>
+                    {{end}}
+                </ul>
+                <p class="form-hint text-muted">{{t "Values work in the text of a page: in a sentence, a heading, a list or a link address. Page titles, descriptions for search engines, the page's own fields and menu entries show the placeholder as it is written."}}</p>
+                <p class="form-hint text-muted">{{t "Put a space after a placeholder when a bracket follows it, otherwise the text becomes a link."}}</p>
+                <p class="form-hint text-muted">
+                    <a href="/admin/websites/{{.WebsiteID}}/werte">{{t "Manage values"}}</a>
+                </p>
+            </details>
+            {{end}}
+        </div>
+        {{end}}
+        {{if .FieldViews}}
+        {{/* Die eigenen Felder dieser Website. Sie stehen offen da und nicht in
+             einem Aufklapper: sie gehören zum Inhalt, nicht zu den Einstellungen.
+             Eine Überschrift teilt sie in Abschnitte; der erste hat keine, weil
+             die Felder von vor der Einteilung irgendwo stehen müssen. */}}
+        <fieldset class="own-fields">
+            <legend>{{t "Details about this page"}}</legend>
+            {{range .FieldViews}}
+            {{if .Title}}
+            <h3 class="own-fields__abschnitt">{{.Title}}</h3>
+            {{if .Hint}}<p class="form-hint text-muted">{{.Hint}}</p>{{end}}
+            {{end}}
+            {{range .Fields}}{{template "field_top" .}}{{end}}
+            {{end}}
+        </fieldset>
+        {{end}}
+
+
+        <div class="editor-actions">
+            <button type="submit" class="btn btn--primary" hx-disabled-elt="this"{{if .LockedNotice}} disabled{{end}}>
+                {{if .IsEdit}}{{t "Save changes"}}{{else}}{{t "Create page"}}{{end}}
+            </button>
+            <a href="/admin/websites/{{.WebsiteID}}/pages" class="btn">{{t "Cancel"}}</a>
+        </div>
+    </div>
+
+    {{$settingsFirst := or .Errors.slug .Errors.publish_at .Errors.unpublish_at .Errors.page_password}}
+    <aside class="editor-side" aria-label="{{t "About this page"}}">
+        <div class="editor-tabs">
+            <input type="radio" name="panel" id="panel-preview" form="editor-panels" class="sr-only"{{if not $settingsFirst}} checked{{end}}>
+            <label for="panel-preview" class="editor-tab">{{t "Preview"}}</label>
+            <input type="radio" name="panel" id="panel-settings" form="editor-panels" class="sr-only"{{if $settingsFirst}} checked{{end}}>
+            <label for="panel-settings" class="editor-tab">{{t "Settings"}}</label>
+            {{if .IsEdit}}
+            <input type="radio" name="panel" id="panel-seo" form="editor-panels" class="sr-only">
+            <label for="panel-seo" class="editor-tab">{{t "SEO"}}</label>
+            {{end}}
+            <input type="radio" name="panel" id="panel-versions" form="editor-panels" class="sr-only">
+            <label for="panel-versions" class="editor-tab">{{t "Versions"}}{{if .RevisionCount}} <span class="editor-tab__count">{{.RevisionCount}}</span>{{end}}</label>
+        </div>
+
+        <section class="editor-panel editor-panel--preview" aria-label="{{t "Preview"}}">
+            {{if .Values.UsesBlocks}}
+            {{if .IsEdit}}
+            <p class="form-hint text-muted">{{t "Shows the saved version. Save to see your latest changes here."}}</p>
+            <iframe class="editor-preview-frame" src="/admin/websites/{{.WebsiteID}}/preview/{{.Values.Slug}}" title="{{t "Preview of the page"}}" loading="lazy"></iframe>
+            {{else}}
+            <p class="text-muted">{{t "Save the page once and it appears here."}}</p>
+            {{end}}
+            {{else}}
+            <div id="preview-pane" class="editor-preview__body prose" aria-live="polite">
+                {{template "preview_pane" .PreviewHTML}}
+            </div>
+            {{end}}
+            {{if .IsEdit}}
+            <p><a href="/admin/websites/{{.WebsiteID}}/preview/{{.Values.Slug}}" target="_blank" rel="noopener" class="btn btn--sm">{{t "Open the preview in a new tab"}}</a></p>
+            {{end}}
+        </section>
+
+        <section class="editor-panel editor-panel--settings" aria-label="{{t "Settings"}}">
+        <div class="form-group">
+            <label class="form-label" for="status">{{t "Status"}}</label>
+            {{if .MayPublish}}
+            <select id="status" name="status" class="form-input form-select">
+                <option value="draft" {{if eq .Values.Status "draft"}}selected{{end}}>{{t "Draft"}}</option>
+                <option value="published" {{if eq .Values.Status "published"}}selected{{end}}>{{t "Published"}}</option>
+            </select>
+            {{else}}
+            <p>
+                <span class="badge">{{if eq .Values.Status "published"}}{{t "Published"}}{{else}}{{t "Draft"}}{{end}}</span>
+            </p>
+            {{if not .LockedNotice}}
+            <p class="form-hint text-muted">
+                {{t "Publishing is not part of your account. Save and submit the page for review — somebody with the right will put it online."}}
+            </p>
+            {{end}}
+            {{end}}
+        </div>
+
+        {{if .PublishedAt}}
+        <div class="form-group">
+            <span class="form-label">{{t "Published on"}}</span>
+            <span class="text-muted">{{.PublishedAt.Format "02.01.2006 15:04"}}</span>
+        </div>
+        {{end}}
+
+        <div class="form-group">
+            <label class="form-label" for="slug">{{t "Address"}}</label>
+            <input type="text" id="slug" name="slug" class="form-input"
+                   value="{{.Values.Slug}}"
+                   placeholder="{{t "built-from-the-title"}}"
+                   aria-describedby="slug-hint{{with .Errors.slug}} slug-error{{end}}"
+                   {{with .Errors.slug}}aria-invalid="true"{{end}}>
+            {{with .Errors.slug}}<p class="form-error" id="slug-error">{{t .}}</p>{{end}}
+            <p class="form-hint text-muted" id="slug-hint">
+                {{t "Leave empty to build the address from the title."}}
+                {{if .IsEdit}}{{t "Changing it creates a redirect from the old address automatically."}}{{end}}
+            </p>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="kind">{{t "Kind"}}</label>
+            <select id="kind" name="kind" class="form-input form-select">
+                {{range .KindChoices}}
+                <option value="{{.Key}}"{{if .Selected}} selected{{end}}>{{t .Name}}</option>
+                {{end}}
+            </select>
+            <p class="form-hint text-muted">
+                {{t "A post also appears in the archive, sorted by date. A page stands on its own and usually belongs in a menu. You create your own kinds under “Content kinds”."}}
+            </p>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="tags">{{t "Terms"}}</label>
+            <input type="text" id="tags" name="tags" class="form-input"
+                   value="{{.Values.Tags}}" placeholder="{{t "furniture, oak, workshop"}}">
+            <p class="form-hint text-muted">
+                {{th "Separated by commas. Every term gets its own overview page under <code>/tag/…</code>. At most twelve per entry."}}
+            </p>
+        </div>
+
+        {{if .Languages}}
+        <input type="hidden" name="uebersetzung_von" value="{{.Values.TranslationOf}}">
+        <div class="form-group">
+            <label class="form-label" for="sprache">{{t "Language"}}</label>
+            <select id="sprache" name="sprache" class="form-input form-select">
+                {{range .Languages}}
+                <option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{t .Name}}{{if .Primary}} {{t "(main language)"}}{{end}}</option>
+                {{end}}
+            </select>
+            <p class="form-hint text-muted">
+                {{th "The main language keeps its address; every further language sits under its tag — <code>/fr/…</code>."}}
+            </p>
+        </div>
+        {{end}}
+
+        {{if .Translations}}
+        <div class="form-group">
+            <span class="form-label">{{t "Versions in other languages"}}</span>
+            <ul class="translations">
+                {{range .Translations}}
+                <li class="translations-row">
+                    <span class="translations-lang">{{t .Name}}</span>
+                    {{if .Missing}}
+                    <span class="text-muted">{{t "– not translated yet –"}}</span>
+                    <button type="submit" class="btn btn-sm" hx-disabled-elt="this"
+                            formmethod="POST"
+                            formaction="/admin/websites/{{$.WebsiteID}}/pages/{{$.PageID}}/uebersetzen?sprache={{.Code}}"
+                            formnovalidate>{{t "Create version"}}</button>
+                    {{else if .Self}}
+                    <span>{{.Title}}</span>
+                    <span class="badge">{{t "this page"}}</span>
+                    {{else}}
+                    <a href="/admin/websites/{{$.WebsiteID}}/pages/{{.PageID}}/edit">{{.Title}}</a>
+                    {{if .Draft}}<span class="badge badge-draft">{{t "Draft"}}</span>{{end}}
+                    {{end}}
+                </li>
+                {{end}}
+            </ul>
+            <p class="form-hint text-muted">
+                {{t "“Create version” copies this page into the other language as a draft — text and address are translated there."}}
+            </p>
+        </div>
+        {{end}}
+
+        <details class="schedule-fields"{{if or .Values.PublishAt .Values.UnpublishAt}} open{{end}}>
+            <summary>{{t "Scheduling"}}</summary>
+            <p class="form-hint text-muted">
+                {{t "All times in UTC. A page with a start time stays invisible until then, even when it is set to “Published” — nothing has to run in the background and no moment can be missed."}}
+            </p>
+            {{if not .MayPublish}}
+            <p class="form-hint text-muted">{{t "Scheduling belongs to publishing and is not part of your account."}}</p>
+            {{end}}
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="publish_at">{{t "Visible from"}}</label>
+                    <input type="datetime-local" id="publish_at" name="publish_at" class="form-input"
+                           value="{{.Values.PublishAt}}"{{if not .MayPublish}} disabled{{end}}
+                           {{with .Errors.publish_at}}aria-invalid="true" aria-describedby="publish-at-error"{{end}}>
+                    {{with .Errors.publish_at}}<p class="form-error" id="publish-at-error">{{t .}}</p>{{end}}
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="unpublish_at">{{t "Visible until"}}</label>
+                    <input type="datetime-local" id="unpublish_at" name="unpublish_at" class="form-input"
+                           value="{{.Values.UnpublishAt}}"{{if not .MayPublish}} disabled{{end}}
+                           {{with .Errors.unpublish_at}}aria-invalid="true" aria-describedby="unpublish-at-error"{{end}}>
+                    {{with .Errors.unpublish_at}}<p class="form-error" id="unpublish-at-error">{{t .}}</p>{{end}}
+                </div>
+            </div>
+        </details>
+
+        <details class="access-fields"{{if .Values.Protected}} open{{end}}>
+            <summary>{{t "Access protection"}}</summary>
+            <p class="form-hint text-muted">
+                {{t "A protected page asks for a password and appears neither in search nor in a menu, the archive, the sitemap or the feed. It is no substitute for user accounts: whoever passes the password on passes the access on, and there is no way to trace it."}}
+            </p>
+
+            <div class="form-group">
+                <label class="form-check">
+                    <input type="checkbox" name="protected" {{if .Values.Protected}}checked{{end}}>
+                    <span class="form-check-label">{{t "Protect the page with a password"}}</span>
+                </label>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="page_password">{{t "Password"}}</label>
+                <input type="password" id="page_password" name="page_password" class="form-input"
+                       autocomplete="new-password"
+                       placeholder="{{if .Values.HasPassword}}{{t "leave unchanged"}}{{else}}{{t "at least 6 characters"}}{{end}}"
+                       {{with .Errors.page_password}}aria-invalid="true" aria-describedby="page-password-error"{{end}}>
+                {{with .Errors.page_password}}<p class="form-error" id="page-password-error">{{t .}}</p>{{end}}
+                {{if .Values.HasPassword}}
+                <input type="hidden" name="has_password" value="1">
+                <p class="form-hint text-muted">
+                    {{t "Leave empty to keep the existing password. It is never shown here — only its checksum is stored."}}
+                </p>
+                {{end}}
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="access_hint">{{t "Hint above the field"}}</label>
+                <input type="text" id="access_hint" name="access_hint" class="form-input"
+                       value="{{.Values.AccessHint}}"
+                       placeholder="{{t "The password is in our letter."}}">
+            </div>
+        </details>
+
+        <details class="seo-fields"{{if .Values.MetaDescription}} open{{end}}>
+            <summary>{{t "Search engines and preview"}}</summary>
+
+            <div class="form-group">
+                <label class="form-label" for="excerpt">{{t "Excerpt"}}</label>
+                <textarea id="excerpt" name="excerpt" class="form-input form-textarea" rows="2"
+                          maxlength="300"
+                          placeholder="{{t "Otherwise built from the first sentences of the content"}}">{{.Values.Excerpt}}</textarea>
+                <p class="form-hint text-muted">{{t "Leave empty to build it from the text automatically."}}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="meta_description">{{t "Description for search engines"}}</label>
+                <textarea id="meta_description" name="meta_description" class="form-input form-textarea" rows="2"
+                          maxlength="300"
+                          placeholder="{{t "Overrides the excerpt in the results list"}}">{{.Values.MetaDescription}}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="featured_media_id">{{t "Preview image"}}</label>
+                <select id="featured_media_id" name="featured_media_id" class="form-input form-select">
+                    <option value="">{{t "– none –"}}</option>
+                    {{range .Media}}
+                    <option value="{{.ID}}"{{if eq (printf "%d" .ID) $.Values.FeaturedMediaID}} selected{{end}}>{{.OriginalName}}</option>
+                    {{end}}
+                </select>
+                <p class="form-hint text-muted">{{t "Shown when somebody shares the link in a messenger or a social network."}}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-check">
+                    <input type="checkbox" name="noindex" value="1" {{if .Values.NoIndex}}checked{{end}}>
+                    <span class="form-check-label">{{t "Keep out of search engines"}}</span>
+                </label>
+                <p class="form-hint text-muted">{{t "The page stays publicly reachable but does not show up in search."}}</p>
+            </div>
+        </details>
+
+        </section>
+
+        {{if .IsEdit}}
+        <section class="editor-panel editor-panel--seo" aria-label="{{t "SEO"}}">
+            {{with .SEO}}
+            <p class="seo-status seo-status--{{.Status}}">
+                <span class="seo-status__mark" aria-hidden="true">{{if eq .Status "ok"}}&#10003;{{else if eq .Status "warn"}}!{{else}}&times;{{end}}</span>
+                <span>{{if eq .Status "ok"}}{{t "Nothing to fix"}}{{else if eq .Status "warn"}}{{t "Could be better"}}{{else}}{{t "Needs attention"}}{{end}}</span>
+            </p>
+            <p class="form-hint text-muted">{{t "This checks the saved version of the page. Save first to check what you have just written."}}</p>
+            {{if .Findings}}
+            <ul class="seo-findings">
+                {{range .Findings}}
+                <li class="seo-finding seo-finding--{{.Severity}}">
+                    <strong class="seo-finding__label">{{template "seo_label" .}}</strong>
+                    <span class="seo-finding__hint">{{template "seo_hint" .}}</span>
+                </li>
+                {{end}}
+            </ul>
+            {{end}}
+            {{else}}
+            <p class="text-muted">{{t "The check could not be made right now."}}</p>
+            {{end}}
+            <p><a href="/admin/websites/{{.WebsiteID}}/seo" class="btn btn--sm">{{t "SEO report of the website"}}</a></p>
+        </section>
+        {{end}}
+
+        <section class="editor-panel editor-panel--versions" aria-label="{{t "Versions"}}">
+            {{if .IsEdit}}
+            {{if .RevisionCount}}
+            <p><a href="/admin/websites/{{.WebsiteID}}/pages/{{.PageID}}/revisions" class="btn">{{tf "History (%d)" .RevisionCount}}</a></p>
+            <p class="form-hint text-muted">{{t "Every save keeps the previous state. Compare two versions or bring an older one back."}}</p>
+            {{else}}
+            <p class="text-muted">{{t "No earlier version yet. Every save keeps the previous state from now on."}}</p>
+            {{end}}
+
+            <div class="form-group">
+                <span class="form-label">{{t "Review"}}</span>
+                <button type="submit" form="review-form" class="btn btn--sm" hx-disabled-elt="this">
+                    {{if .ReviewPending}}{{t "Remove the review mark"}}{{else}}{{t "Submit for review"}}{{end}}
+                </button>
+                <p class="form-hint text-muted">
+                    {{if .ReviewPending}}{{t "This page is marked “awaiting review”."}}{{else}}{{t "Marks the page as awaiting review in the page list."}}{{end}}
+                </p>
+            </div>
+        <div class="form-group">
+            <span class="form-label">{{t "Preview link"}}</span>
+            <p class="form-hint text-muted">
+                {{t "Shows the page to somebody without an account — even as a draft. So nothing has to be published “briefly” for a client to take a look."}}
+            </p>
+            <button type="submit" class="btn" hx-disabled-elt="this"
+                    formmethod="POST" formaction="/admin/websites/{{.WebsiteID}}/pages/{{.PageID}}/share"
+                    formnovalidate>{{t "Generate a preview link"}}</button>
+        </div>
+                    {{else}}
+            <p class="text-muted">{{t "Versions start with the first save."}}</p>
+            {{end}}
+        </section>
+    </aside>
+</form>
+
+{{if and .IsEdit (not .Values.UsesBlocks) (not .LockedNotice)}}
+<!-- A <details>, not a <dialog>: opening a dialog needs showModal(), which from
+     a template means an inline handler, which means loosening script-src away
+     from 'self'. <details> opens with no script at all, and htmx loads the
+     content on the toggle event.
+
+     It sits outside the save form because each tile is its own form post. -->
+<details class="card media-picker"
+         hx-get="/admin/websites/{{.WebsiteID}}/media/picker?page_id={{.PageID}}"
+         hx-target="#media-picker-body" hx-swap="innerHTML"
+         hx-trigger="toggle once">
+    <summary>{{t "Insert an image from the media library"}}</summary>
+    <p class="form-hint text-muted">
+        {{t "The image is inserted at the end of the text and can be moved from there. Unsaved changes in the editor are lost — save first."}}
+    </p>
+    <div id="media-picker-body">
+        <!-- Without htmx the picker cannot load itself; the library is one click away. -->
+        <p><a href="/admin/websites/{{.WebsiteID}}/media">{{t "To the media library"}}</a></p>
+    </div>
+</details>
+
+{{end}}
+{{end}}
