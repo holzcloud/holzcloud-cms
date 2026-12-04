@@ -7,6 +7,7 @@
   <a href="https://github.com/holzcloud/holzcloud-cms/releases"><img src="https://img.shields.io/github/v/release/holzcloud/holzcloud-cms?include_prereleases&style=flat-square&color=8fd0ba&labelColor=14201c" alt="Latest release"></a>
   <a href="https://github.com/holzcloud/holzcloud-cms/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/holzcloud/holzcloud-cms/ci.yml?branch=main&style=flat-square&labelColor=14201c&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/holzcloud/holzcloud-cms?style=flat-square&color=8fd0ba&labelColor=14201c" alt="AGPL-3.0"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/holzcloud/holzcloud-cms"><img src="https://api.scorecard.dev/projects/github.com/holzcloud/holzcloud-cms/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 **holzcloud-CMS** is a self-hosted CMS written in Go that runs many websites
@@ -93,7 +94,8 @@ fictional site; a complete one to import is in [`sites/`](sites/README.md).
 
 Download `holzcloud-linux-amd64` from the
 [newest release](https://github.com/holzcloud/holzcloud-cms/releases), check it
-against the `.sha256` file beside it, then:
+against the `.sha256` file beside it (and, if you like, its signed provenance:
+[Verifying a release](SECURITY.md#verifying-a-release)), then:
 
 ```sh
 chmod +x holzcloud-linux-amd64
