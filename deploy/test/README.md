@@ -94,7 +94,7 @@ All are optional.
 | Variable | Default and meaning |
 |---|---|
 | `PLATFORM` | `linux/amd64`. Also `linux/arm64`. Passed to `docker build` and `docker run`. |
-| `BASE_IMAGE` | `debian:bookworm-slim`. `debian:trixie-slim` gives systemd 257. |
+| `BASE_IMAGE` | `debian:bookworm-slim`, named by digest; the image tag leaves the digest out. `debian:trixie-slim` gives systemd 257. |
 | `TARGET` | `unit-test`. Also `systemd-base`, see Images and targets. |
 | `IMAGE` | `holzcloud-unit-test:ARCH-BASETAG`, with `-TARGET` appended when `TARGET` is not `unit-test` (for example `holzcloud-unit-test:amd64-debian-bookworm-slim`). |
 | `NAME` | `holzcloud-unit-test-ARCH`. One container per architecture; a second `up` with the same name is refused. |

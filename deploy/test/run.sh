@@ -34,7 +34,7 @@
 #
 # Environment (all optional):
 #   PLATFORM         linux/amd64 (default) or linux/arm64
-#   BASE_IMAGE       debian:bookworm-slim
+#   BASE_IMAGE       debian:bookworm-slim (by digest)
 #   TARGET           unit-test (default) or systemd-base
 #   IMAGE            holzcloud-unit-test:ARCH-BASETAG[-TARGET]
 #   NAME             holzcloud-unit-test-ARCH
@@ -73,14 +73,14 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"
 
 PLATFORM=${PLATFORM:-linux/amd64}
-BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
+BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e}
 TARGET=${TARGET:-unit-test}
 KEEP=${KEEP:-0}
 READY_TIMEOUT=${READY_TIMEOUT:-120}
 DOCKER_RUN_ARGS=${DOCKER_RUN_ARGS:-}
 
 ARCH=${PLATFORM#*/}
-BASE_TAG=$(printf '%s' "$BASE_IMAGE" | tr ':/' '--')
+BASE_TAG=$(printf '%s' "${BASE_IMAGE%%@*}" | tr ':/' '--')
 NAME=${NAME:-holzcloud-unit-test-$ARCH}
 if [ -z "${IMAGE:-}" ]; then
   IMAGE=holzcloud-unit-test:$ARCH-$BASE_TAG

@@ -91,7 +91,8 @@ Every release carries, beside `holzcloud-linux-amd64`, its checksum
 htmx and the theme fonts the binary contains, with versions and licences) and
 `THIRD-PARTY-NOTICES.txt`. The release workflow also signs attestations through
 GitHub: build provenance for the binary and the SBOM, and the SBOM itself as an
-attestation of the binary.
+attestation of the binary. Both signed attestations are attached to the release
+as well, as `holzcloud-linux-amd64.intoto.jsonl` (one Sigstore bundle per line).
 
 That the download is intact:
 
@@ -104,6 +105,15 @@ release names (needs the [GitHub CLI](https://cli.github.com/)):
 
 ```sh
 gh attestation verify holzcloud-linux-amd64 --repo holzcloud/holzcloud-cms
+```
+
+The same check against the attached bundle file, without asking GitHub for the
+attestations (gh still fetches Sigstore's trusted root):
+
+```sh
+gh attestation verify holzcloud-linux-amd64 \
+  --bundle holzcloud-linux-amd64.intoto.jsonl \
+  --repo holzcloud/holzcloud-cms
 ```
 
 The container image carries a provenance attestation for its digest, stored
