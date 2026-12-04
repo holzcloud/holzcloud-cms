@@ -21,6 +21,24 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.7 — 2026-12-04
+
+### Neu
+
+- Jeder Release trägt eine signierte Herkunftsangabe für Binär und Image und eine Software-Stückliste (`holzcloud-linux-amd64.spdx.json`); wie man beides prüft, steht in `SECURITY.md`.
+
+### Verbessert
+
+- Aktualisierte Abhängigkeiten: SQLite-Treiber 1.64.0 und goose 3.30.2.
+
+### Behoben
+
+- `docker run -v holzcloud:/data …` startet wieder: Das Image bringt ein Datenverzeichnis mit, das dem Dienstnutzer gehört, statt an einer Datenbank zu scheitern, die es nicht anlegen darf.
+
+### Gut zu wissen
+
+- Fragen und Ideen haben jetzt ein Forum: die Discussions des Repositorys.
+
 ## 0.1.6 — 2026-12-04
 
 ### Neu
