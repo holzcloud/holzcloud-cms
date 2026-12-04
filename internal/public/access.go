@@ -68,7 +68,7 @@ func unlockCookieName(pageID int64) string {
 // it needs no migration, and the share-link and opt-out signers and the token
 // format stay exactly as they were. The price is that every unlock issued
 // before this version, minted by the underived signer, ends once at the
-// upgrade and visitors type the password again (owner decision D11).
+// upgrade and visitors type the password again.
 //
 // A nil unlock signer stays nil: without one nothing is granted or accepted.
 func (h *Handler) unlockSigner(pg *page.Page) *sharelink.Signer {

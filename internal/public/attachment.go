@@ -350,7 +350,7 @@ const (
 // attachmentBound is the most one submission may weigh: the largest single
 // file, two images, the field text and the framing.
 //
-// At most one part may use the video limit (owner decision D2), so the largest
+// At most one part may use the video limit, so the largest
 // honest submission is one video and two images plus the text. The bound that
 // stood here before counted three videos, nearly 192 MB at the default limits.
 //
