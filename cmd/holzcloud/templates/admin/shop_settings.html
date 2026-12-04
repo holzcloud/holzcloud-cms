@@ -11,7 +11,7 @@
         <input type="text" id="shop_base" name="shop_base" class="form-input"
                value="{{.Values.ShopBase}}" placeholder="shop">
         <p class="form-hint">
-            {{th "One path segment without a slash. <code>shop</code> makes the catalogue reachable under <code>/shop</code>, products under <code>/shop/artikel</code>. <strong>Empty switches the shop off.</strong>"}}
+            {{th "One path segment without a slash. <code>shop</code> makes the catalogue reachable under <code>/shop</code>, each product under <code>/shop/</code> followed by its address. <strong>Empty switches the shop off.</strong>"}}
         </p>
         {{with .Errors.shop_base}}<p class="form-error">{{.}}</p>{{end}}
     </div>
