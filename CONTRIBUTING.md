@@ -69,11 +69,10 @@ A large part of this project was written by an AI agent, under the direction and
 review of a single person. You should read that here rather than have to work it
 out.
 
-It cannot be counted here. The commits carrying the agent as author are in the
-private repository this one was published from; in public the record begins
-with the commit that was first released as `v1.4` — the "Versioning" section in
-the README says why. So what stands here is
-the statement and no evidence for it. That is exactly why it stands here at all.
+It cannot be counted here. This repository starts with a single commit,
+released as `0.1.6`; the history before it is not public (see *Versioning* in
+[`docs/deployment.md`](docs/deployment.md)). So what stands here is the
+statement and no evidence for it. That is exactly why it stands here at all.
 
 It changes nothing about the standard. What is written two sections above holds:
 comments say why, and a test that does not notice a deliberately introduced fault
@@ -81,8 +80,8 @@ checks nothing. A model does not keep to that by itself — that is the part the
 review does.
 
 Your contributions may equally be made with a model. Whoever opens a pull request
-vouches that it does what it claims, and that the rights to it can be transferred
-as described under "Licence". A contribution nobody read before sending shows.
+vouches that it does what it claims, and has the right to place it under the licence
+named under "Licence". A contribution nobody read before sending shows.
 
 ## Templates
 
@@ -123,8 +122,9 @@ translated from it into English, French, Italian and Spanish, plus Swiss variant
 of the three national languages — see
 [`docs/multilingual.md`](docs/multilingual.md). The German sentence is the
 translation key, so a new string is written in German and picked up by
-`go run ./tools/i18n`. The bundled public templates carry their own fixed wording,
-and that is German.
+`go run ./tools/i18n`. The bundled public templates carry their own wording
+per language in `lang/<tag>.json`, generated from `tools/themewords/words.json`
+by `go run ./tools/themewords`.
 
 **English is the language of everything a developer sees**: this file, the README,
 the documents under `docs/`, and the template specification — the last because it

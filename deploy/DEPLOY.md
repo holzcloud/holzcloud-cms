@@ -765,7 +765,7 @@ they contain the database, which includes password hashes, and the CSRF key.
 
 ## Updating
 
-holzcloud-CMS is alpha software: until 1.0, an update may change or remove
+holzcloud-CMS is beta software: until 1.0, an update may change or remove
 features, settings and the template contract without a transition period.
 **Back up first** (see *Backups* above) and read the release's entry in
 `CHANGELOG.md` before you replace the binary.

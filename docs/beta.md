@@ -1,4 +1,9 @@
-# What 0.1.5 promises, and what it does not
+# What the beta promises, and what it does not
+
+The promises below were shown with builds of 0.1.5. They were not played again
+for 0.1.6 or 0.1.7, so read them as evidence about 0.1.5 and as the intent for
+the releases after it. 0.1.5 and older releases come from before this repository
+and cannot be downloaded here.
 
 ## What beta means here
 
@@ -107,4 +112,4 @@ These are the limits, each one named. If a use of 0.1.5 needs one of them, it ne
 
 ## Where the stage is shown
 
-The admin screen names the stage of the build it runs: a tag in the sidebar, a line on the login page and a notice on the dashboard. The label is derived from the version number, not written by hand: `web.StageOf` in `internal/web/layoutdata.go` gives *alpha* for 0.0.x and for anything that is not a version number, *beta* for every 0.y.z with y of 1 or more, and nothing from 1.0 on. A `-alpha` or `-beta` suffix on the tag wins over the number. The *Updating* section of `deploy/DEPLOY.md` still calls the software alpha software; the substance of that sentence (an update may change or remove features, settings and the template contract) is what beta means on this page.
+The admin screen names the stage of the build it runs: a tag in the sidebar, a line on the login page and a notice on the dashboard. The label is derived from the version number, not written by hand: `web.StageOf` in `internal/web/layoutdata.go` gives *alpha* for 0.0.x and for anything that is not a version number, *beta* for every 0.y.z with y of 1 or more, and nothing from 1.0 on. A `-alpha` or `-beta` suffix on the tag wins over the number.
