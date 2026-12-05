@@ -10,10 +10,10 @@ The program's identifier is `AGPL-3.0-only`. Every file names its copyright
 holder and its licence in its SPDX header or, where it cannot carry one, through
 REUSE.toml (https://reuse.software).
 
-The licence text is in LICENSE beside this file. It is the unmodified licence
-document; the copyright line stands here and not in it, so that `tools/wasm`
-can go on comparing LICENSE byte for byte with the copy it puts into every
-plugin archive.
+The licence text is in LICENSE beside this file. LICENSE begins with the
+copyright line and a short preface; the licence text below them is unchanged,
+the same as LICENSES/AGPL-3.0-only.txt. `tools/wasm` puts the whole file into
+every plugin archive.
 
 
 Additional terms under section 7 of the GNU AGPL
