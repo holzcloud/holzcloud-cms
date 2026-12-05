@@ -11,8 +11,8 @@ holder and its licence in its SPDX header or, where it cannot carry one, through
 REUSE.toml (https://reuse.software).
 
 The licence text is in LICENSE beside this file. LICENSE begins with the
-program's name and the copyright line; the licence text below them is unchanged,
-the same as LICENSES/AGPL-3.0-only.txt. The program is licensed under version 3
+copyright line; the licence text below it is unchanged, the same as
+LICENSES/AGPL-3.0-only.txt. The program is licensed under version 3
 of it only, with the additional terms below, and that licence does not cover the
 name and the mark. `tools/wasm` puts the whole of LICENSE into every plugin
 archive.
