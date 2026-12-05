@@ -14,8 +14,7 @@ additional terms in [NOTICE](NOTICE).
 
 - the names holzcloud-CMS and holzcloud.ch
 - the mark: the cloud on the wooden board
-- the holzcloud family mark in the built-in template `holzcloud`, with the wood
-  texture that belongs to it
+- the wood texture of the holzcloud family in the built-in template `holzcloud`
 
 ## What this rests on
 
@@ -73,7 +72,6 @@ Files that are only name and mark (`LicenseRef-holzcloud-Brand`):
 | `docs/brand/src/common.css` | their shared styles |
 | `cmd/holzcloud/assets/favicon.svg` | the admin's tab icon |
 | `cmd/holzcloud/templates/admin/brand_mark.html` | the mark inside the admin |
-| `cmd/holzcloud/templates/public/holzcloud/favicon.svg` | the template's tab icon |
 
 Files that are AGPL with the mark inside them
 (`AGPL-3.0-only AND LicenseRef-holzcloud-Brand`). Replace the drawing and keep
@@ -81,8 +79,6 @@ the code, or replace the whole file:
 
 | File | Where the mark is |
 |---|---|
-| `cmd/holzcloud/templates/public/holzcloud/layout.html` | the family mark, drawn inline |
-| `cmd/holzcloud/templates/public/holzcloud/home.html` | the family mark, drawn inline |
 | `cmd/holzcloud/templates/public/holzcloud/style.css` | the wood texture of the family mark |
 | `docs/screenshots/admin-pages.png` | screenshot with the mark |
 | `docs/screenshots/custom-fields.png` | screenshot with the mark |

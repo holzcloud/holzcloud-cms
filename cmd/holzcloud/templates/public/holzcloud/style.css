@@ -960,16 +960,6 @@ html { scroll-padding-top: var(--hc-space-9); }
    .hc-cubes ~ .hc-bar zurück, und eine Verpackung dazwischen nähme
    ihr das wieder weg. */
 .site-mark { display: inline-flex; align-items: center; flex: none; }
-.site-mark-glyph {
-  width: 32px; height: 30px; flex: none;
-  color: var(--hc-brass);
-  overflow: visible;
-  /* Der Abstand hängt an der Glyphe, nicht als gap am Behälter:
-     .hc-mark hat mehrere Kinder, und ein gap stünde auch zwischen
-     zwei Teilen des Namens. */
-  margin-inline-end: var(--hc-space-2);
-}
-.site-mark-grain { stroke: var(--hc-ground); opacity: .5; }
 .site-logo {
   width: auto; height: 30px; flex: none;
   margin-inline-end: var(--hc-space-3);
@@ -1873,17 +1863,9 @@ main:focus { outline: none; }
    einem schmalen Fenster untereinander — zwei Spalten auf einem
    Telefon sind zwei zu enge Spalten. */
 .site-hero { padding-block: clamp(56px, 11vh, 132px) clamp(48px, 9vh, 108px); }
-.site-hero-grid {
-  display: grid; align-items: center;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
-  gap: clamp(28px, 5vw, 88px);
-}
 .site-hero .hc-display { margin-block-start: var(--hc-space-4); }
 .site-hero .hc-claim   { margin-block-start: var(--hc-space-4); }
 .site-hero .hc-lede    { margin-block-start: var(--hc-space-5); }
-.site-art { color: var(--hc-brass); }
-.site-art svg { display: block; width: 100%; height: auto; }
-.site-art__grain { stroke: var(--hc-ground); opacity: .5; }
 .site-actions {
   display: flex; flex-wrap: wrap; gap: var(--hc-space-3);
   margin-block-start: var(--hc-space-6);
@@ -1891,8 +1873,6 @@ main:focus { outline: none; }
 /* Bleibt auf einer nackten Website nichts übrig, das irgendwohin
    zeigt, soll auch kein Abstand übrig bleiben. */
 .site-actions:empty { display: none; }
-.site-art { justify-self: end; width: 100%; max-width: 400px; }
-.site-art svg { width: 100%; height: auto; display: block; }
 
 /* ══ Das Archiv ═══════════════════════════════════════════════ */
 .archive-count {
@@ -1986,10 +1966,6 @@ main:focus { outline: none; }
 .page--kurz .hc-lede  { margin-block-start: var(--hc-space-5); }
 .page--kurz .hc-eyebrow { color: var(--hc-ink-3); }
 
-@media (max-width: 1080px) {
-  .site-hero-grid { grid-template-columns: minmax(0, 1fr); }
-  .site-art { justify-self: start; max-width: 260px; margin-block-start: var(--hc-space-5); }
-}
 @media (max-width: 700px) {
   .archive-entry { grid-template-columns: minmax(0, 1fr); }
   .archive-entry__image img { aspect-ratio: 16 / 9; }
@@ -2397,10 +2373,6 @@ main:focus { outline: none; }
     --hc-cubes-opacity: .16;
   }
   .hc-cubes { background-color: var(--hc-wood); }
-  /* Der Wolkenbaum steht hell in Waldgrün, nicht in Holzbraun: unter ihm
-     liegt jetzt das Brett in seinen eigenen Holzfarben, und ein brauner Baum
-     auf braunem Brett verliefe zu einer Fläche. */
-  .site-mark-glyph, .site-art { color: var(--hc-brass); }
   /* Die dünnste Schnitt der Manrope trägt auf Papier nicht: was dunkel
      als feine Linie leuchtet, wird hell grau und blass. */
   :root { --hc-weight-thin: 350; }

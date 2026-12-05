@@ -24,6 +24,31 @@ env:
   HOLZCLOUD_TEST_REQUIRE_WASM: "1"
 
 jobs:
+  # Developer Certificate of Origin, see CONTRIBUTING.md. Merge commits are
+  # exempt: they are made by whoever updates the branch and carry no change of
+  # their own.
+  signoff:
+    name: Sign-off
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Every commit is signed off
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        missing=0
+        for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+          if ! git log -1 --format='%(trailers:key=Signed-off-by)' "$c" | grep -q .; then
+            echo "Not signed off: $(git log -1 --format='%h %s' "$c")"
+            missing=1
+          fi
+        done
+        exit $missing
+
   test:
     name: Build and test
     runs-on: ubuntu-latest
