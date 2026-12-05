@@ -19,6 +19,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 )
 
 // Signing an assistant in with OAuth.
@@ -138,7 +140,7 @@ func (o *OAuth) HandleResourceMetadata(w http.ResponseWriter, r *http.Request) {
 		"resource":                 base + "/ai",
 		"authorization_servers":    []string{base},
 		"bearer_methods_supported": []string{"header"},
-		"resource_name":            "holzcloud-CMS",
+		"resource_name":            branding.ProductName,
 	})
 }
 

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/holzcloud/holzcloud-cms/internal/auth"
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/totp"
@@ -432,9 +433,9 @@ func (h *Handler) issuerName(r *http.Request) string {
 		host = host[:i]
 	}
 	if host == "" {
-		return "holzcloud-CMS"
+		return branding.ProductName
 	}
-	return "holzcloud-CMS (" + host + ")"
+	return branding.ProductName + " (" + host + ")"
 }
 
 // NewSecondFactorLookup adapts the users table to the enforcement middleware.

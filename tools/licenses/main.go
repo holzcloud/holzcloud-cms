@@ -50,6 +50,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 )
 
 const (
@@ -506,7 +508,7 @@ func fontSections(themes string) ([]section, error) {
 const preamble = `Third-party notices
 ===================
 
-holzcloud-CMS itself is licensed under the GNU Affero General Public License
+` + branding.ProductName + ` itself is licensed under the GNU Affero General Public License
 version 3 (AGPL-3.0); its source and its LICENSE are in the repository.
 
 What follows reproduces, verbatim, the licence, notice, patent and author files
