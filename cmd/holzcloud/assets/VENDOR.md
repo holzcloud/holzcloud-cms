@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Vendored assets
 
 Nothing in this directory may be fetched at runtime: no CDN, no remote font,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package bundle reads and writes the archive that holds one website.
 //
 // It exists so that a site is not a hostage to the machine it runs on. A

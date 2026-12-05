@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 version: 2
 updates:
   # Go module dependencies. GitHub-native; no third-party tooling involved.

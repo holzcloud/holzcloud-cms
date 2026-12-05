@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # holzcloud-CMS — Caddy reverse proxy configuration
 #
 # Caddy automatically obtains and renews TLS certificates via Let's Encrypt.

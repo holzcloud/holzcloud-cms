@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command flip turns the catalogue's source language from German to English.
 //
 //	go run ./tools/flip            # report what would change

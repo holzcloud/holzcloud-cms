@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // A plugin that does just enough to prove the calling convention: it echoes, it
 // writes and reads in its own store, it reaches for a permission it does not
 // have, and it hangs on command.

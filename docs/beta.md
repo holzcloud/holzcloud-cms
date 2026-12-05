@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # What the beta promises, and what it does not
 
 The promises below were shown with builds of 0.1.5. They were not played again

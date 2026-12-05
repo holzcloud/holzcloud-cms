@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Deployment
 
 Target platform is a small `linux/amd64` server. Step-by-step instructions are in

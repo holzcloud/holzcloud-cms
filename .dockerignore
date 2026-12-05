@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Was nicht ins Bauverzeichnis gehört. Der Bau braucht den Quelltext und
 # sonst nichts; alles hier drin würde nur den Kontext aufblähen oder — im
 # Fall von data/ — Betriebsdaten in ein Abbild tragen.

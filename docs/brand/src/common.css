@@ -1,3 +1,7 @@
+/*
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+*/
 @font-face{font-family:Manrope;src:url(../../../cmd/holzcloud/templates/public/holzcloud/fonts/manrope-latin.woff2) format("woff2");font-weight:200 800}
 *{box-sizing:border-box;margin:0}
 html,body{background:#0b1411;font-family:Manrope,sans-serif;color:#f6f2ea}

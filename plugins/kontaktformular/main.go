@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The contact form as a plugin.
 //
 // Three parts that belong together: the marker [[formular]] in the text becomes

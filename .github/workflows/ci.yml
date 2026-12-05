@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 name: CI
 
 on:
@@ -77,6 +79,9 @@ jobs:
     # been reported green before anybody recomputed the modules.
     - name: Verify the committed plugin modules are current
       run: go run ./tools/wasm -check
+
+    - name: Verify every file carries its copyright header
+      run: go run ./tools/headers -check
 
     # This repository puts its reasoning in comments rather than in a wiki, and
     # the comments cite each other. They used to cite a LINE, and a line number

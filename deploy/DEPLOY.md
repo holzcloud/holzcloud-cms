@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Deploying holzcloud-CMS on a linux/amd64 server
 
 This guide covers building, installing, and running holzcloud-CMS on a fresh Debian or Ubuntu server (x86-64). Nothing here assumes a particular host: a small VPS, a bare-metal box, or a node in a cluster all work the same way.
