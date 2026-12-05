@@ -5,12 +5,12 @@ Copyright (C) 2026 holzcloud.ch
 1. What this covers
 
 The "Brand Assets" are the drawings of the holzcloud-CMS mark (the cloud on the
-wooden board) and of the holzcloud family mark in the built-in template
-"holzcloud", wherever they are drawn, and the files, or parts of files, that are
+wooden board) wherever it is drawn, the wood texture of the holzcloud
+family in the built-in template "holzcloud", and the files, or parts of files, that are
 marked LicenseRef-holzcloud-Brand in their header or in REUSE.toml.
 TRADEMARKS.md lists those files. Where a file is marked
 "AGPL-3.0-only AND LicenseRef-holzcloud-Brand", this licence covers the mark
-inside it, including the wood texture that belongs to the family mark, and the
+or the texture inside it, and the
 GNU Affero General Public License covers the rest of the file.
 
 The Brand Assets are not licensed under the GNU Affero General Public License.

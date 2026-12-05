@@ -40,21 +40,18 @@ const (
 // TRADEMARKS.md (what a fork replaces) and REUSE.toml (the files that carry no
 // header) have to follow it; the tests beside this file hold them to it.
 var brandFiles = map[string]string{
-	"docs/brand/holzcloud-mark.svg":                        brandOnly,
-	"docs/brand/holzcloud-mark-indigo.svg":                 brandOnly,
-	"docs/brand/holzcloud-tile.svg":                        brandOnly,
-	"docs/brand/banner.png":                                brandOnly,
-	"docs/brand/holzcloud-social.png":                      brandOnly,
-	"docs/brand/src/banner.html":                           brandOnly,
-	"docs/brand/src/social.html":                           brandOnly,
-	"docs/brand/src/common.css":                            brandOnly,
-	"cmd/holzcloud/assets/favicon.svg":                     brandOnly,
-	"cmd/holzcloud/templates/admin/brand_mark.html":        brandOnly,
-	"cmd/holzcloud/templates/public/holzcloud/favicon.svg": brandOnly,
+	"docs/brand/holzcloud-mark.svg":                 brandOnly,
+	"docs/brand/holzcloud-mark-indigo.svg":          brandOnly,
+	"docs/brand/holzcloud-tile.svg":                 brandOnly,
+	"docs/brand/banner.png":                         brandOnly,
+	"docs/brand/holzcloud-social.png":               brandOnly,
+	"docs/brand/src/banner.html":                    brandOnly,
+	"docs/brand/src/social.html":                    brandOnly,
+	"docs/brand/src/common.css":                     brandOnly,
+	"cmd/holzcloud/assets/favicon.svg":              brandOnly,
+	"cmd/holzcloud/templates/admin/brand_mark.html": brandOnly,
 
-	"cmd/holzcloud/templates/public/holzcloud/layout.html": brandMixed,
-	"cmd/holzcloud/templates/public/holzcloud/home.html":   brandMixed,
-	"cmd/holzcloud/templates/public/holzcloud/style.css":   brandMixed,
+	"cmd/holzcloud/templates/public/holzcloud/style.css": brandMixed,
 
 	// Screenshots of the admin show the mark in its top bar.
 	"docs/screenshots/admin-pages.png":   brandMixed,

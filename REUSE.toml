@@ -52,7 +52,6 @@ path = [
   "docs/brand/src/common.css",
   "cmd/holzcloud/assets/favicon.svg",
   "cmd/holzcloud/templates/admin/brand_mark.html",
-  "cmd/holzcloud/templates/public/holzcloud/favicon.svg",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 holzcloud.ch"
@@ -61,8 +60,6 @@ SPDX-License-Identifier = "LicenseRef-holzcloud-Brand"
 # Code and screenshots under the AGPL with the mark inside them.
 [[annotations]]
 path = [
-  "cmd/holzcloud/templates/public/holzcloud/layout.html",
-  "cmd/holzcloud/templates/public/holzcloud/home.html",
   "cmd/holzcloud/templates/public/holzcloud/style.css",
   "docs/screenshots/admin-pages.png",
   "docs/screenshots/custom-fields.png",
