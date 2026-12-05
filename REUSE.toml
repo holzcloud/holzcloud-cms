@@ -74,3 +74,10 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 holzcloud.ch"
 SPDX-License-Identifier = "AGPL-3.0-only AND LicenseRef-holzcloud-Brand"
+
+# The collected licence texts of others; written by tools/licenses.
+[[annotations]]
+path = "internal/licenses/THIRD-PARTY-NOTICES.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "The authors named in each section of the file"
+SPDX-License-Identifier = "LicenseRef-ThirdParty-Notices"
