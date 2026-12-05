@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What this file guards is the sentence that a column is a position.
 //
 // A spreadsheet exported from a real business has two columns headed the same

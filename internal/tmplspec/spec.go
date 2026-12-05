@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package tmplspec carries the template authoring specification.
 //
 // The document lives here rather than under docs/ so it can be embedded: it has

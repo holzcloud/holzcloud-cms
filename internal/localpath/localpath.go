@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package localpath holds the shared rule for a "local" target: a string that
 // may be sent as a Location header or written as an href and stays on this
 // origin. It is the rule of the public-side redirects and of the content sinks

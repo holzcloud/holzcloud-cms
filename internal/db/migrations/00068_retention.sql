@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 
 -- Retention: how long a website keeps what it no longer needs, and the record

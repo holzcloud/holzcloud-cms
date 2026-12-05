@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command i18n keeps the message catalogues in step with the source.
 //
 //	go run ./tools/i18n            # report what is missing

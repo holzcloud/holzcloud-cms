@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What this file guards are three sentences a person is entitled to believe.
 //
 // The dry run writes nothing. It is the same function the write calls, and the

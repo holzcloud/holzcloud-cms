@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package wording is the operator's own words for what a theme calls things.
 //
 // A theme ships its own catalogue (see internal/template/lang.go). That settles

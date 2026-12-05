@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package ai_test
 
 // The page tools, end to end: a real admin handler as Ops, a real database, and

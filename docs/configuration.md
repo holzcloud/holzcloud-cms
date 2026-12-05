@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Configuration
 
 Everything is set through environment variables, prefixed `HOLZCLOUD_`. There is

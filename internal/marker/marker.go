@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package marker is the one place that knows what it costs to expand a marker
 // by replacing a string.
 //

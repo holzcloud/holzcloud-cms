@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Test recipe: the shipped deploy/holzcloud.service under a real systemd.
 #
 # The image is a Debian with systemd as PID 1, the holzcloud binary built from

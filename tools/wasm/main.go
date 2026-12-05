@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command wasm builds the WebAssembly guest modules this repository keeps
 // committed, and reports what came out.
 //

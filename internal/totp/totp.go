@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package totp implements the time-based one-time passwords of RFC 6238, the
 // six digits an authenticator app shows.
 //

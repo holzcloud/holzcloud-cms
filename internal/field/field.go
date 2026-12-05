@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package field lets an operator add their own fields to a website's pages.
 //
 // The fixed page — title, address, text, excerpt, preview image — is what a

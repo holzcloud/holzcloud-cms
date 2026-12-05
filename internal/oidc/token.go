@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package oidc checks an OpenID Connect ID token without asking anybody.
 //
 // The usual way to sign somebody in through an identity provider is the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command english fails the build when German comes back into the Go source.
 //
 //	go run ./tools/english            # report

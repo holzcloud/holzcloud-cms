@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package money is the shop's arithmetic: amounts in the smallest unit, tax in
 // basis points, and one place where rounding happens.
 //

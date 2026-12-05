@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 set -u
 
 # restore-robust.sh: the hermetic proof of what deploy/restore.sh does with a

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Drives the systemd test container for deploy/holzcloud.service.
 #
 #   deploy/test/run.sh smoke                  build, up, start, check /healthz and /readyz

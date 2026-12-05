@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package outbox holds e-mail until it has actually been sent.
 //
 // Nothing here talks to a mail server in the request that created the message.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package wxr reads a WordPress export file.
 //
 // Whether somebody can move in at all is decided before the first login: a

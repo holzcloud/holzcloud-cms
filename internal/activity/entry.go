@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package activity keeps the record of what was done in the administration.
 //
 // It answers one question: who changed this, and when. That question comes up
