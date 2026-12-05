@@ -32,9 +32,13 @@ const DirName = "marke"
 // without a thought.
 const MaxLogoBytes = 512 << 10
 
+// ProductName is the program's own name. This is the one place a fork changes
+// it (TRADEMARKS.md); everything that has to say the name reads it from here.
+const ProductName = "holzcloud-CMS"
+
 // Defaults, which are what an installation that never opens the screen shows.
 const (
-	DefaultName = "holzcloud-CMS"
+	DefaultName = ProductName
 
 	// legacyDefaultName is what DefaultName was before 0.0.17. Saving the screen
 	// with an empty field stored it, so such an installation still carries it.
