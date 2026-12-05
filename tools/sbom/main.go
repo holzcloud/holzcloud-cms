@@ -18,6 +18,10 @@
 // is recognised; anything else is NOASSERTION, because a wrong identifier in an
 // SBOM is worse than none.
 //
+// The program itself is declared with the licence of its name and mark beside
+// the AGPL, because the binary embeds the mark; the text of that licence comes
+// from the notices too.
+//
 // The output is deterministic: packages in a fixed order, no host name, no
 // path, and a creation time that is the commit's, not the clock's —
 // SOURCE_DATE_EPOCH if it is set, otherwise the vcs.time the binary carries.
@@ -43,6 +47,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 	"github.com/holzcloud/holzcloud-cms/internal/licenses"
 )
 
@@ -50,8 +55,12 @@ const (
 	// ownModule is this repository's module path.
 	ownModule = "github.com/holzcloud/holzcloud-cms"
 	// ownLicence is the licence of this program. The project states version 3
-	// of the AGPL and no "or any later version", which SPDX spells -only.
-	ownLicence = "AGPL-3.0-only"
+	// of the AGPL and no "or any later version", which SPDX spells -only. The
+	// binary also embeds the mark and the favicon, which are under the brand
+	// licence.
+	ownLicence = "AGPL-3.0-only AND " + brandLicenceID
+	// brandLicenceID is not on the SPDX list, so the document has to define it.
+	brandLicenceID = "LicenseRef-holzcloud-Brand"
 	// ownRepo is where the source lives; the document namespace is under it.
 	ownRepo = "https://github.com/holzcloud/holzcloud-cms"
 
@@ -158,6 +167,14 @@ type document struct {
 	CreationInfo      creationInfo   `json:"creationInfo"`
 	Packages          []pkg          `json:"packages"`
 	Relationships     []relationship `json:"relationships"`
+	// SPDX 2.3 asks that every LicenseRef the document uses is defined here.
+	ExtractedLicences []extractedLicence `json:"hasExtractedLicensingInfos"`
+}
+
+type extractedLicence struct {
+	LicenseID     string `json:"licenseId"`
+	Name          string `json:"name"`
+	ExtractedText string `json:"extractedText"`
 }
 
 type creationInfo struct {
@@ -221,6 +238,13 @@ func build(in input) (*document, error) {
 	}
 	if version == "" || version == "(devel)" {
 		return nil, errors.New("the binary carries no version; pass -version")
+	}
+
+	brandName := "Name and mark of " + branding.ProductName
+	brandTitle := brandName + ": " + brandLicenceID
+	brand, ok := secs.byTitle[brandTitle]
+	if !ok || len(brand.files) != 1 {
+		return nil, fmt.Errorf("THIRD-PARTY-NOTICES.txt has no section %q with one text — run go run ./tools/licenses", brandTitle)
 	}
 
 	download := noAssertion
@@ -340,6 +364,11 @@ func build(in input) (*document, error) {
 		},
 		Packages:      pkgs,
 		Relationships: rels,
+		ExtractedLicences: []extractedLicence{{
+			LicenseID:     brandLicenceID,
+			Name:          brandName,
+			ExtractedText: brand.files[0].text,
+		}},
 	}, nil
 }
 

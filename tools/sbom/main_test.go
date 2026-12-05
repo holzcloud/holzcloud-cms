@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 	"github.com/holzcloud/holzcloud-cms/internal/licenses"
 )
 
@@ -51,6 +52,39 @@ purpose with or without fee is hereby granted, provided that the above
 copyright notice and this permission notice appear in all copies.
 `
 )
+
+const brandText = "holzcloud Brand Licence\nCopyright (C) somebody\n"
+
+// SPDX 2.3 asks that every LicenseRef used in a document is defined in it.
+func TestTheBrandLicenceIsDeclaredAndDefined(t *testing.T) {
+	var doc struct {
+		Packages []struct {
+			LicenseDeclared string `json:"licenseDeclared"`
+		} `json:"packages"`
+		Infos []struct {
+			LicenseID     string `json:"licenseId"`
+			Name          string `json:"name"`
+			ExtractedText string `json:"extractedText"`
+		} `json:"hasExtractedLicensingInfos"`
+	}
+	if err := json.Unmarshal(render(t, fixture()), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Packages[0].LicenseDeclared; got != "AGPL-3.0-only AND LicenseRef-holzcloud-Brand" {
+		t.Errorf("the program is declared as %q", got)
+	}
+	if len(doc.Infos) != 1 || doc.Infos[0].LicenseID != "LicenseRef-holzcloud-Brand" || doc.Infos[0].Name == "" ||
+		strings.TrimSpace(doc.Infos[0].ExtractedText) != strings.TrimSpace(brandText) {
+		t.Errorf("hasExtractedLicensingInfos = %+v", doc.Infos)
+	}
+
+	in := fixture()
+	in.notices = notices(noticeSection{title: "Go standard library and runtime: go1.26.11", files: []noticeFile{{"LICENSE", bsd3Text}}})
+	in.info.Deps = nil
+	if _, err := build(in); err == nil {
+		t.Error("notices without the brand licence were accepted")
+	}
+}
 
 func TestClassifyNamesOnlyWhatItRecognisesUniquely(t *testing.T) {
 	cases := map[string]string{
@@ -109,6 +143,7 @@ func fixture() input {
 		sha256:   strings.Repeat("ab", 32),
 		created:  time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		notices: notices(
+			noticeSection{title: "Name and mark of " + branding.ProductName + ": LicenseRef-holzcloud-Brand", files: []noticeFile{{"LicenseRef-holzcloud-Brand.txt", brandText}}},
 			noticeSection{title: "Go standard library and runtime: go1.26.11", files: []noticeFile{{"LICENSE", bsd3Text}, {"PATENTS", "Additional IP Rights Grant"}}},
 			noticeSection{title: "Module: example.org/alpha v1.0.0", files: []noticeFile{{"LICENSE", mitText}}},
 			noticeSection{title: "Module: example.org/multi v0.3.0", files: []noticeFile{{"AUTHORS", "Somebody"}, {"LICENSE", bsd3Text}, {"LICENSE-3RD-PARTY.md", mitText + bsd2Text}}},
@@ -162,7 +197,7 @@ func TestTheDocumentIsCompleteAndRepeatable(t *testing.T) {
 		got = append(got, r)
 	}
 	want := []row{
-		{"holzcloud-linux-amd64", "v0.1.7", "AGPL-3.0-only", "pkg:golang/github.com/holzcloud/holzcloud-cms@v0.1.7"},
+		{"holzcloud-linux-amd64", "v0.1.7", "AGPL-3.0-only AND LicenseRef-holzcloud-Brand", "pkg:golang/github.com/holzcloud/holzcloud-cms@v0.1.7"},
 		{"stdlib", "go1.26.11", "BSD-3-Clause", "pkg:golang/stdlib@1.26.11"},
 		// Sorted by the path the binary was built against; a replaced module
 		// is listed under its replacement.
