@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 )
 
 func write(t *testing.T, dir, name, body string) {
@@ -130,5 +132,25 @@ func TestAFontWithoutItsLicenceIsRefused(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), filepath.Join("theme", "fonts")) {
 		t.Fatalf("the error does not name the directory: %v", err)
+	}
+}
+
+func TestTheBrandLicenceIsItsOwnSectionUnchanged(t *testing.T) {
+	root := t.TempDir()
+	if _, err := brandSection(root); err == nil || !strings.Contains(err.Error(), "LicenseRef-holzcloud-Brand") {
+		t.Fatalf("a missing brand licence was accepted or not named: %v", err)
+	}
+
+	text := "holzcloud Brand Licence\nline two without a newline"
+	write(t, root, "LICENSES/LicenseRef-holzcloud-Brand.txt", text)
+	sec, err := brandSection(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sec.title != "Name and mark of "+branding.ProductName+": LicenseRef-holzcloud-Brand" {
+		t.Errorf("title = %q", sec.title)
+	}
+	if len(sec.files) != 1 || sec.files[0].name != "LicenseRef-holzcloud-Brand.txt" || string(sec.files[0].data) != text {
+		t.Errorf("files = %+v", sec.files)
 	}
 }
