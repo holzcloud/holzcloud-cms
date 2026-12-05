@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 
 -- Signing an assistant in with OAuth instead of a key pasted by hand.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package csv reads an uploaded table without believing any part of it.
 //
 // Content arrives as a table. Somebody with two hundred products, events or

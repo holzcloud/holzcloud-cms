@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Builds the image and pushes it to GHCR.
 #
 # Only a release tag is pushed, as `v<major>.<minor>.<patch>`. A push to main,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package user owns the users table.
 //
 // The SQL used to sit inline in the admin handlers, which made users the only

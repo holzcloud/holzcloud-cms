@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command assembled finds operator sentences that are put together in Go.
 //
 //	go run ./tools/assembled          # report every one

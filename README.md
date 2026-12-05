@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 <p align="center">
   <img src="docs/brand/banner.png" alt="holzcloud-CMS: a self-hosted CMS with no JavaScript and nothing from third parties, run by Claude or ChatGPT over MCP">
 </p>
@@ -135,7 +139,8 @@ Caddyfile for automatic HTTPS and a WAL-safe backup script are in
 
 ## Licence
 
-[GNU Affero General Public License v3](LICENSE). Running it for yourself or for
+[GNU Affero General Public License v3](LICENSE) (`AGPL-3.0-only`), © holzcloud.ch;
+every file says so itself or through [`REUSE.toml`](REUSE.toml). Running it for yourself or for
 clients obliges you to nothing beyond keeping the notices; if you offer a
 modified version to others over a network, they are entitled to your changes.
 The licence texts of everything the binary contains from others (the Go modules,

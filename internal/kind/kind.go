@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package kind is what a website's own content types are made of.
 //
 // Two kinds shipped from the start: a page and a post. They are the two shapes

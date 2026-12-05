@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What this file guards is that a verdict stays a code and its arguments.
 //
 // The plan gives this type no test file of its own, on the ground that the row

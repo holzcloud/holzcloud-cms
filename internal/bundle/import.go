@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package bundle exports and imports a whole website as one archive.
 //
 // It stays in the core. Doing this as a plugin would need write access to

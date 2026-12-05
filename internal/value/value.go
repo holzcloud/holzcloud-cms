@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package value keeps the values of a website: a named line of text that a page
 // writes as [[wert:key]] inside a sentence, a heading, a list item or a link
 // address, and that the public side puts in its place when the page is read.

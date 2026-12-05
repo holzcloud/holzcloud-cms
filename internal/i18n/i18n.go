@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package i18n is the language of the administration.
 //
 // One decision runs through everything here: **the German text is the key.**

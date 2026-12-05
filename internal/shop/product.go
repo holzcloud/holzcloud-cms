@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package shop is the catalogue: products, their prices and what a visitor is
 // allowed to see of them.
 package shop

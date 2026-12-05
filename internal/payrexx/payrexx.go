@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package payrexx talks to the Payrexx Gateway API.
 //
 // Payrexx is a Swiss payment service provider. A gateway is created on their

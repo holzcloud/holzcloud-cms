@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The shape of the report is the decision, and it was the open question of the
 // import from the start: 312 rows with 40 problems is an information-design
 // problem, not a layout question.

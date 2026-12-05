@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 -- Die Prüfspur. user_id und website_id lösen auf SET NULL auf, damit ein
 -- gelöschter Benutzer die Einträge nicht mitnimmt: gerade dann will man

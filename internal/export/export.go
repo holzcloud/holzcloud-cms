@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package export writes one website as plain files: the static export.
 //
 // It is not a second renderer. It asks the same http.Handler the server runs,

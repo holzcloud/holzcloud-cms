@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command mkbundle packs a website that lives in the repository as source into
 // the zip archive the admin import expects.
 //
