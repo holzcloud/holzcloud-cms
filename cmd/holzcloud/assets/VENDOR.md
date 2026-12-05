@@ -212,3 +212,67 @@ das SDK. `go run ./tools/wasm -check` vergleicht jedes Archiv Byte für Byte,
 also auch diesen Eintrag, und `tools/wasm/licence_test.go` hält fest, dass jede
 ausgelieferte Zip die Go-Texte wortgleich enthält. Beim Installieren legt der
 Host die Datei neben das Modul; ausgeliefert wird sie nie.
+
+## Das Basis-Image
+
+Das Container-Image baut auf
+
+`gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`
+
+(linux/amd64) und gibt damit weiter, was darin liegt. Geprüft am 2026-12-05 an
+zwei unabhängigen Quellen: Quelle 1 ist das Image am gepinnten Digest selbst
+(`docker create` und `docker export`, nichts daraus ausgeführt), Quelle 2 das
+Debian-Quellpaket. Die Prüfsumme ist jeweils auf beiden Seiten dieselbe, die
+Dateien sind also Byte für Byte gleich.
+
+| Paket | Version | Lizenz laut `copyright` | SHA-256 der `copyright`-Datei (Image = Debian) | Quelle 2 |
+|---|---|---|---|---|
+| base-files | 12.4+deb12u15 | GPL-2+ (im Fliesstext, ohne `License:`-Feld) | `fd7e4aae7e7b05f217bcf2d02322825c360e66c52c4c2f1b28d784d6297a1c23` | https://sources.debian.org/data/main/b/base-files/12.4+deb12u15/debian/copyright |
+| ca-certificates | 20250419~deb12u1 | GPL-2+ und MPL-2.0 | `e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c` | `ca-certificates/debian/copyright` aus `ca-certificates_20250419~deb12u1.tar.xz`, https://snapshot.debian.org/file/ab7ed787f56c6ca86d0022213279936ddd2af735 (kam über debian-security, fehlt auf sources.debian.org) |
+| media-types | 10.0.0 | ad-hoc (`Copyright: public-domain`) | `5ded7c53199b6a1d089b0b7e231d77e5c84081c7156b372b3f11ad9c1c2c5cc7` | https://sources.debian.org/data/main/m/media-types/10.0.0/debian/copyright |
+| netbase | 6.4 | GPL-2 | `795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2` | https://sources.debian.org/data/main/n/netbase/6.4/debian/copyright |
+| tzdata | 2026b-0+deb12u1 | public-domain | `cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a` | https://sources.debian.org/data/main/t/tzdata/2026b-0+deb12u1/debian/copyright |
+
+Die Lizenztexte, auf die diese Dateien verweisen, ebenfalls an beiden Quellen
+gleich (Quelle 2: `https://sources.debian.org/data/main/b/base-files/12.4+deb12u15/licenses/<name>`):
+
+| Text | SHA-256 (Image = Debian) | gebraucht von |
+|---|---|---|
+| GPL-2 | `8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643` | ca-certificates, netbase |
+| GPL-3 | `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986` | base-files (verweist auf `common-licenses/GPL`, im Image ein Verweis auf GPL-3) |
+| MPL-2.0 | `fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85` | ca-certificates (im `copyright` selbst genannt) |
+
+**distroless** (https://github.com/GoogleContainerTools/distroless) steht unter
+Apache-2.0, geprüft an der `LICENSE` des Repositorys (SHA-256
+`cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`)
+und an den Angaben der GitHub-API (`gh api repos/GoogleContainerTools/distroless`).
+Zu den Dateien, die kein Debian-Paket so mitbringt: `etc/nsswitch.conf` ist Byte
+für Byte `static/nsswitch.conf` aus dem distroless-Repository (SHA-256
+`e241e67d7b5c15a5ace818d89277507b5ded8b49688b7a4431afb3b1041a3759`), steht also
+unter dessen Apache-2.0; das Repository führt keine `NOTICE`-Datei, und der
+Apache-2.0-Text liegt im Image unter `/usr/share/common-licenses/Apache-2.0`.
+`etc/passwd`, `etc/group`, `usr/lib/os-release` (weicht von base-files ab und
+nennt distroless) und das Zertifikatsbündel `etc/ssl/certs/ca-certificates.crt`
+sind erzeugte Dateien. Urteil: von distroless stammen Konfigurationszeilen, kein
+Programmcode.
+Was sonst in keiner `var/lib/dpkg/status.d/*.md5sums` steht, sind symbolische
+Verweise (vor allem unter `usr/share/zoneinfo`), die Paketdatenbank selbst, die
+Dateien, die `docker create` anlegt, und Konfigurationsdateien unter `etc/`, die
+ihrem Namen nach zu netbase, media-types und base-files gehören. Debian führt
+solche conffiles nicht in `md5sums`, und diese Zuordnung wurde nicht gegen die
+`.deb`-Pakete geprüft.
+
+**Kein ausführbares Programm.** Keine Datei im Image beginnt mit der ELF-Magie.
+Urteil: die GPL-Anteile liegen nur als Daten- oder Quellform vor, die Pflichten
+der GPL für Objektcode entstehen nicht.
+
+**Die Texte reisen schon mit.** Das Image trägt `/usr/share/doc/<paket>/copyright`
+für alle fünf Pakete und die Texte unter `/usr/share/common-licenses/`. Ein
+zusätzliches `COPY` ist nicht nötig.
+
+### Nachführen
+
+Schlägt Dependabot einen neuen Digest vor, dieselbe Prüfung an beiden Quellen
+wiederholen und Tabelle und Digest in derselben Änderung nachführen, so wie bei
+Go-Modulen `tools/licenses` mitläuft. `cmd/holzcloud/dockerfile_test.go` wird
+rot, solange der Digest der Laufzeit-Stufe nicht in diesem Abschnitt steht.
