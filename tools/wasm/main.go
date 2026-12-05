@@ -93,6 +93,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 )
 
 // The compiler every guest is built with. It has a floor: the go command
@@ -169,7 +171,7 @@ const (
 // -check needs nothing extra for it: it compares each archive byte for byte,
 // and the LICENSE entry is part of those bytes.
 const (
-	lizenzKopfEigen = "plugin.wasm is built from this plugin's source and the holzcloud-CMS plugin SDK, " +
+	lizenzKopfEigen = "plugin.wasm is built from this plugin's source and the " + branding.ProductName + " plugin SDK, " +
 		"distributed under the following licence:\n"
 	lizenzKopfGo = "plugin.wasm contains the Go runtime (%s), distributed under the following licence:\n"
 	// trenner separates the blocks. A line of its own, so each text below it

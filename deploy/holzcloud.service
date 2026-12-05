@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 [Unit]
 Description=holzcloud-CMS
-Documentation=https://github.com/holz/holzcloud
+Documentation=https://github.com/holzcloud/holzcloud-cms
 After=network.target
 # Refuse to start on an unmounted data disk rather than creating an empty one.
 RequiresMountsFor=/opt/holzcloud/data

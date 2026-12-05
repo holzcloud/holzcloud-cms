@@ -92,8 +92,10 @@ A way around any of these is exactly what I would like to hear about.
 Every release carries, beside `holzcloud-linux-amd64`, its checksum
 (`holzcloud-linux-amd64.sha256`), a software bill of materials
 (`holzcloud-linux-amd64.spdx.json`, SPDX 2.3: every Go module, the Go toolchain,
-htmx and the theme fonts the binary contains, with versions and licences) and
-`THIRD-PARTY-NOTICES.txt`. The release workflow also signs attestations through
+htmx and the theme fonts the binary contains, with versions and licences),
+`THIRD-PARTY-NOTICES.txt` and, from the release after 0.1.7, `LICENSE`, `NOTICE`
+and `LicenseRef-holzcloud-Brand.txt` (the licence of the name and the mark). The
+release workflow also signs attestations through
 GitHub: build provenance for the binary and the SBOM, and the SBOM itself as an
 attestation of the binary. Both signed attestations are attached to the release
 as well, as `holzcloud-linux-amd64.intoto.jsonl` (one Sigstore bundle per line).
