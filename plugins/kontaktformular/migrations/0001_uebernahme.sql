@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- Übernimmt die Nachrichten, die der Kern gesammelt hat, bevor das
 -- Kontaktformular ein Plugin wurde.
 --

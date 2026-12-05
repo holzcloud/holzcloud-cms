@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package branding is the name and the mark this administration carries.
 //
 // Somebody who looks after five websites for a club, an association and two

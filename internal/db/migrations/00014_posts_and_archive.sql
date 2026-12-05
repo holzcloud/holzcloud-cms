@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 
 -- A second kind of content: the dated entry.

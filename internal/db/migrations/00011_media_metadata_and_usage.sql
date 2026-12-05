@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 
 -- Alt text and caption. There was nowhere at all to describe an image, so the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package structured builds the schema.org JSON-LD a search engine reads.
 //
 // It is written out rather than left to the theme: a theme author who gets one

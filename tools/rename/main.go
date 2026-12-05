@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command rename rewrites Go identifiers and nothing else.
 //
 //	go run ./tools/rename -map words.tsv            # report what would change

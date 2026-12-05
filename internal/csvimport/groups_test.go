@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What this file guards is the answer to the import's open question:
 // 312 rows with 40 problems have to read as a handful of lines somebody can act
 // on. Every property below is one half of that.

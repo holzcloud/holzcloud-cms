@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 ## What this change does
 
 <!-- One to three sentences. Why, not what — the what is in the diff. -->

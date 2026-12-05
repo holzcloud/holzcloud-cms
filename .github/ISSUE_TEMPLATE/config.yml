@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Deliberately true: SECURITY.md and CODE_OF_CONDUCT.md explicitly point people
 # who cannot use the private channel at a blank issue without details. Were this
 # false, that fallback would be walled off, and two documents would promise a way

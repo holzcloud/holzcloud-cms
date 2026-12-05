@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pfote">
   <!-- Ein Favicon erbt nichts: es wird ohne das Stylesheet der Seite geladen und
        kennt weder eine eingestellte Marke noch den Papierton. Die zwei Farben

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Full-text search as a plugin.
 //
 // It answers /suche itself and lets the host render the result in the theme's

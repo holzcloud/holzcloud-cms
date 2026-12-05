@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command cites checks the file-and-line citations in this project's comments.
 //
 //	go run ./tools/cites            # report every citation and what it lands on

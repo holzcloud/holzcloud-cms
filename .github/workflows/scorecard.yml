@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # OpenSSF Scorecard: how this repository measures against common supply-chain
 # practice (pinned actions, token permissions, branch protection, signed
 # releases, …). The results go to the code-scanning tab as SARIF and, with

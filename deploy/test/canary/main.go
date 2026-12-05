@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command hc-canary measures what a sandboxed process is allowed to do.
 //
 // deploy/test/run.sh starts it twice under the sandbox properties of

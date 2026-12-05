@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package locale is what a website's languages are made of.
 //
 // A language is a tag like "de", "fr-CH" or "rm". This package validates them,

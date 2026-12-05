@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package holzcloud exists for one file.
 //
 // CHANGELOG.md belongs at the root of a repository: that is where GitHub looks

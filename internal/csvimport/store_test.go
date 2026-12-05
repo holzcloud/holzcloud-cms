@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What this file guards are two sentences that must not stay a habit.
 //
 // The first: a started staging belongs to exactly one person. Two admins

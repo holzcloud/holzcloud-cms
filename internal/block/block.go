@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package block is the content editor that is not a text field.
 //
 // A page has always been one piece of Markdown. That is the right thing for an

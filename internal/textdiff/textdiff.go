@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package textdiff compares two texts line by line.
 //
 // It exists because the alternative was a dependency for sixty lines of

@@ -1,3 +1,7 @@
+{{/*
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+*/ -}}
 {{define "content"}}
 <section class="archive">
   {{if .Archive.Term}}<h1>{{tf "Tag: %s" .Archive.Term}}</h1>{{else}}<h1>{{.Page.Title}}</h1>{{end}}

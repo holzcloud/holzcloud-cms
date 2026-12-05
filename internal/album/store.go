@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package album stores the reusable picture sets a page carries by name.
 //
 // # What this store enforces, and where the shape came from

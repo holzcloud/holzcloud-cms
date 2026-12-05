@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package legal is the set of legal frameworks a website follows.
 //
 // A framework here is a body of law the operator says applies to one website:

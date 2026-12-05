@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package term stores the free-form labels that group content across menus.
 //
 // Labels stay in the core, unlike the search or the contact form. They look

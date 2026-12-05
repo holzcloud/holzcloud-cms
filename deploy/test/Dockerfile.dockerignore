@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build-context filter for deploy/test/Dockerfile. BuildKit prefers this file
 # over the root .dockerignore, which excludes deploy/ and would hide the unit.
 #
