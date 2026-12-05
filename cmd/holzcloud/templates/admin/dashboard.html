@@ -10,13 +10,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 {{template "retention_warning" .RetentionWarning}}
 {{if eq .Stage "alpha"}}
 <div class="alpha-notice" role="note">
-    <strong>{{t "holzcloud-CMS is alpha software."}}</strong>
+    <strong>{{tf "%s is alpha software." productName}}</strong>
     <p>{{t "It is still being developed heavily. An update can change or remove features, settings and the template contract without a transition period."}}
     {{t "Make a backup before every update, and read what changed first:"}} <a href="/admin/neuerungen">{{t "What is new"}}</a>.</p>
 </div>
 {{else if eq .Stage "beta"}}
 <div class="alpha-notice" role="note">
-    <strong>{{t "holzcloud-CMS is beta software."}}</strong>
+    <strong>{{tf "%s is beta software." productName}}</strong>
     <p>{{t "It is usable, but until 1.0 an update can still change features, settings and the template contract."}}
     {{t "Make a backup before every update, and read what changed first:"}} <a href="/admin/neuerungen">{{t "What is new"}}</a>.</p>
 </div>
@@ -83,7 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 {{if not .Websites}}
 <div class="card">
-    <h2>{{t "Welcome to holzcloud-CMS"}}</h2>
+    <h2>{{tf "Welcome to %s" productName}}</h2>
     <p class="text-muted">{{th "Start by creating <a href=\"/admin/websites/new\">your first website</a>."}}</p>
 </div>
 {{end}}

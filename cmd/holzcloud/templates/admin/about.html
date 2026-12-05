@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
      meint das Programm, nicht die Marke der Installation (base.html sagt,
      warum). -->
 <section class="about-hero">
-    <p class="about-hero__name">holzcloud-CMS</p>
+    <p class="about-hero__name">{{productName}}</p>
     <p class="about-version">{{.Version}}</p>
     {{if eq .Stage "alpha"}}<span class="alpha-tag" title="{{t "Alpha software: updates can still bring breaking changes."}}">{{t "alpha"}}</span>
     {{else if eq .Stage "beta"}}<span class="alpha-tag is-beta" title="{{t "Beta software: usable, but an update can still change things."}}">{{t "beta"}}</span>
