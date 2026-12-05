@@ -62,3 +62,10 @@ connection, and [NOTICE](../../NOTICE) says so in full.
 An operator can replace the mark for their own installation under *Brand* in the
 admin — see [security](../security.md#the-brand-of-the-admin) for why an uploaded
 SVG is checked rather than cleaned.
+
+## Licence
+
+The files in this directory, apart from this README, are not under the AGPL.
+They are under
+[LicenseRef-holzcloud-Brand](../../LICENSES/LicenseRef-holzcloud-Brand.txt);
+[TRADEMARKS.md](../../TRADEMARKS.md) says in plain words what that allows.
