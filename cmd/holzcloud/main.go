@@ -644,12 +644,11 @@ func main() {
 				// would catch precisely the import that is running during
 				// a deploy.
 				//
-				// And here stands the answer to the planning note that
-				// argued against staging: "needs no sweep". The sweep is
-				// this one here — eight lines and no new machinery. In
-				// return the file can be carried across four screens,
-				// which without it would not work at all, because a server
-				// cannot fill in a file field.
+				// Staging an uploaded table needs a sweep, and this job is
+				// it: eight lines and no new machinery. In return the file
+				// can be carried across four screens, which without it
+				// would not work at all, because a server cannot fill in a
+				// file field.
 				_, err := csvimport.NewStore(database).Prune(ctx, 24*time.Hour)
 				return err
 			},
