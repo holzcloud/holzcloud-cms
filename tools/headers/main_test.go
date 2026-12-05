@@ -138,3 +138,14 @@ func TestAnUnlistedFileMayNotCarryTheBrandLicence(t *testing.T) {
 		t.Errorf("fixed = %q, finding = %q", fixed, finding)
 	}
 }
+
+// TRADEMARKS.md is where a fork reads what to replace; a file missing from it
+// would stay in the fork.
+func TestTRADEMARKSListsEveryBrandFile(t *testing.T) {
+	doc := read(t, "TRADEMARKS.md")
+	for p := range brandFiles {
+		if !strings.Contains(doc, "`"+p+"`") {
+			t.Errorf("TRADEMARKS.md does not list %s", p)
+		}
+	}
+}

@@ -153,6 +153,13 @@ Open Font License 1.1, and its text lies beside every copy of them in the
 themes; [`VENDOR.md`](cmd/holzcloud/assets/VENDOR.md) is the provenance record.
 Contributions are accepted under the same licence.
 
+The name and the mark are not under the AGPL. The files listed in
+[TRADEMARKS.md](TRADEMARKS.md) are under a licence of their own,
+[LicenseRef-holzcloud-Brand](LICENSES/LicenseRef-holzcloud-Brand.txt):
+unchanged copies of the program may be passed on with them, and a fork replaces
+them. [NOTICE](NOTICE) also states the additional terms under section 7 of the
+AGPL.
+
 The names of other products and projects that appear here (Claude, ChatGPT,
 htmx, Manrope, JetBrains Mono, WordPress, Statamic, Payrexx) belong to their
 owners. This project is not connected with any of them; they are named because a
