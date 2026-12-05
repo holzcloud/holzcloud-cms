@@ -5,6 +5,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -55,6 +57,18 @@ func TestTheNoticesCarryGoHtmxAndTheFonts(t *testing.T) {
 		if !strings.Contains(notices, want) {
 			t.Errorf("the notices do not contain %q; %s", want, regenerate)
 		}
+	}
+}
+
+// The binary embeds the mark of the program (the admin's icon and tab symbol),
+// so it carries the licence of the mark the way it carries everybody else's.
+func TestTheNoticesCarryTheBrandLicence(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "..", "LICENSES", "LicenseRef-holzcloud-Brand.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(text) == 0 || !strings.Contains(licenses.Text(), string(text)) {
+		t.Errorf("the notices do not contain the brand licence verbatim; %s", regenerate)
 	}
 }
 

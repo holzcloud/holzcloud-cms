@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/auth"
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
 	"github.com/holzcloud/holzcloud-cms/internal/user"
@@ -282,7 +283,7 @@ func accessMail(lang string, u *user.User, link string, expires time.Time, purpo
 	if purpose == user.PurposeInvite {
 		return mail.Message{
 			To:      u.Email,
-			Subject: i18n.T(lang, "Your access to holzcloud-CMS"),
+			Subject: i18n.Tf(lang, "Your access to %s", branding.ProductName),
 			Body:    i18n.Tf(lang, "Hello %s\n\nan account for the admin has been created for you. The following link is where you set your password:\n\n%s\n\nThe link is valid until %s and can be used only once.\nAfter that you sign in normally with your e-mail address.\n\nIf this means nothing to you, simply ignore this message — without the link nothing happens.\n", name, link, expires.Format("02.01.2006 15:04")+" UTC"),
 		}
 	}

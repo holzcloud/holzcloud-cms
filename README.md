@@ -140,7 +140,9 @@ Caddyfile for automatic HTTPS and a WAL-safe backup script are in
 ## Licence
 
 [GNU Affero General Public License v3](LICENSE) (`AGPL-3.0-only`), © holzcloud.ch;
-every file says so itself or through [`REUSE.toml`](REUSE.toml). Running it for yourself or for
+every file says so itself or through [`REUSE.toml`](REUSE.toml).
+[NOTICE](NOTICE) names the way to reach a human and what is reproduced from
+where. Running it for yourself or for
 clients obliges you to nothing beyond keeping the notices; if you offer a
 modified version to others over a network, they are entitled to your changes.
 The licence texts of everything the binary contains from others (the Go modules,
@@ -150,3 +152,17 @@ them, the admin About page links to them, and every release carries them as
 Open Font License 1.1, and its text lies beside every copy of them in the
 themes; [`VENDOR.md`](cmd/holzcloud/assets/VENDOR.md) is the provenance record.
 Contributions are accepted under the same licence.
+
+The name and the mark are not under the AGPL. The files listed in
+[TRADEMARKS.md](TRADEMARKS.md) are under a licence of their own,
+[LicenseRef-holzcloud-Brand](LICENSES/LicenseRef-holzcloud-Brand.txt):
+unchanged copies of the program may be passed on with them, and a fork replaces
+them. [NOTICE](NOTICE) also states the additional terms under section 7 of the
+AGPL.
+
+The names of other products and projects that appear here (Claude, ChatGPT,
+htmx, Manrope, JetBrains Mono, WordPress, Statamic, Payrexx) belong to their
+owners. This project is not connected with any of them; they are named because a
+description without them would not say what the program works with. The chat
+window in the banner is drawn, not a screenshot, and names a client to say which
+protocol is spoken.

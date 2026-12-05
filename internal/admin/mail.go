@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/auth"
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
@@ -76,7 +77,7 @@ func (h *Handler) HandleMailTest(w http.ResponseWriter, r *http.Request) error {
 func testMail(lang, to string) mail.Message {
 	return mail.Message{
 		To:      to,
-		Subject: i18n.T(lang, "Test message from holzcloud-CMS"),
+		Subject: i18n.Tf(lang, "Test message from %s", branding.ProductName),
 		Body:    i18n.Tf(lang, "This message confirms that sending is set up.\n\nSent on %s.\n\nIf it has arrived, then invitations, password links and notifications about new enquiries work too.\n", time.Now().UTC().Format("02.01.2006 15:04")+" UTC"),
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/holzcloud/holzcloud-cms/internal/branding"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 )
 
@@ -134,6 +135,8 @@ func adminFuncs(lang string) template.FuncMap {
 		},
 		// lang is the tag itself, for <html lang="…">.
 		"lang": func() string { return lang },
+		// productName is the program's own name, not the installation's brand.
+		"productName": func() string { return branding.ProductName },
 	}
 }
 

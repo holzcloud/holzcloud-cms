@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 holzcloud.ch
-SPDX-License-Identifier: AGPL-3.0-only
+SPDX-License-Identifier: LicenseRef-holzcloud-Brand
 -->
 <!-- Ein Rückfall-Favicon, damit ein Betrieb, der noch keines hochgeladen hat,
      nicht bei jedem Seitenaufruf einen 404 auf /favicon.ico erzeugt.
