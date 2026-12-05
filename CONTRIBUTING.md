@@ -137,6 +137,15 @@ addresses an international audience and language models.
 Comments in the code: both occur. Write in whichever language lets you be more
 precise.
 
+## Sign your commits off
+
+Every commit in a pull request carries a `Signed-off-by` line with your name and
+e-mail address; `git commit -s` adds it. With it you certify the
+[Developer Certificate of Origin 1.1](https://developercertificate.org): in
+short, that you wrote the change or otherwise have the right to submit it under
+this project's licence. Do not include code from elsewhere without saying where
+it comes from and under which licence. CI checks for the line.
+
 ## Licence
 
 Every file starts with its copyright and licence in two
