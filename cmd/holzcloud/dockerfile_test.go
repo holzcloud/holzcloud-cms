@@ -76,6 +76,40 @@ func TestTheBaseImageDigestIsTheCheckedOne(t *testing.T) {
 	}
 }
 
+// Whoever pulls the image receives the program and nothing else of the
+// repository, so the program's licence, NOTICE (copyright holder, additional
+// terms) and the licence of its name and mark have to lie in the image itself.
+func TestTheImageCopiesItsLicences(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "Dockerfile"))
+	if err != nil {
+		t.Fatalf("read Dockerfile: %v", err)
+	}
+	// The sources of every COPY from the build context in the last stage,
+	// with the destination of each.
+	copied := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(string(b), "\\\n", " "), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 0 && strings.EqualFold(fields[0], "FROM") {
+			copied = map[string]string{}
+		}
+		if len(fields) < 3 || !strings.EqualFold(fields[0], "COPY") || strings.HasPrefix(fields[1], "--") {
+			continue
+		}
+		for _, source := range fields[1 : len(fields)-1] {
+			copied[source] = fields[len(fields)-1]
+		}
+	}
+	for source, want := range map[string]string{
+		"LICENSE": "/",
+		"NOTICE":  "/",
+		"LICENSES/LicenseRef-holzcloud-Brand.txt": "/LICENSES/LicenseRef-holzcloud-Brand.txt",
+	} {
+		if got := copied[source]; got != want {
+			t.Errorf("the runtime stage copies %s to %q, want %q", source, got, want)
+		}
+	}
+}
+
 // runtimeBase returns the image named by the last FROM line.
 func runtimeBase(dockerfile string) string {
 	ref := ""
