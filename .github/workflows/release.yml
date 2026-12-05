@@ -370,6 +370,8 @@ jobs:
           holzcloud-linux-amd64.intoto.jsonl \
           internal/licenses/THIRD-PARTY-NOTICES.txt \
           NOTICE \
+          LICENSE \
+          LICENSES/LicenseRef-holzcloud-Brand.txt \
           holzcloud-plugins.sha256 \
           plugin-zips/*.zip
 
