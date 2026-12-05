@@ -135,6 +135,9 @@ Caddyfile for automatic HTTPS and a WAL-safe backup script are in
 
 ## Licence
 
+Copyright (C) 2026 holzcloud.ch. [NOTICE](NOTICE) carries that line, the way to
+reach a human, and what is reproduced from where.
+
 [GNU Affero General Public License v3](LICENSE). Running it for yourself or for
 clients obliges you to nothing beyond keeping the notices; if you offer a
 modified version to others over a network, they are entitled to your changes.
@@ -145,3 +148,9 @@ them, the admin About page links to them, and every release carries them as
 Open Font License 1.1, and its text lies beside every copy of them in the
 themes; [`VENDOR.md`](cmd/holzcloud/assets/VENDOR.md) is the provenance record.
 Contributions are accepted under the same licence.
+
+Claude and ChatGPT are trademarks of Anthropic PBC and OpenAI; htmx, Manrope,
+JetBrains Mono, WordPress, Statamic and Payrexx are the marks of their owners.
+This project is not affiliated with any of them and is not endorsed by them.
+The chat window in the banner is drawn, not a screenshot, and names a client to
+say which protocol is spoken.

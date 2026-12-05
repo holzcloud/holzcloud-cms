@@ -50,6 +50,11 @@ the tokens in `admin.css`.
 Colours: mint `#8FD0BA` on ink `#0B1411` (light-mode accent `#1F6F5A`), the
 former indigo `#4F3ED1` with paper `#F6F4FF`, and the plank as above.
 
+The chat window in both pictures is drawn, not a screenshot of a real client,
+and names Claude because that is the client people know from the protocol this
+program speaks. The name belongs to Anthropic PBC; neither picture claims any
+connection to them, and [NOTICE](../../NOTICE) says so in full.
+
 An operator can replace the mark for their own installation under *Brand* in the
 admin — see [security](../security.md#the-brand-of-the-admin) for why an uploaded
 SVG is checked rather than cleaned.

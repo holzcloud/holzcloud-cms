@@ -41,6 +41,12 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 
 COPY --from=build /holzcloud /holzcloud
 
+# The copyright line, the contact and the trademark note travel with the image.
+# The binary can print the licences of everything it links (`holzcloud
+# licenses`), but who holds copyright and whom to ask are not in it — NOTICE is
+# the file that says both, and it belongs beside the program it is about.
+COPY NOTICE /NOTICE
+
 # An empty /data that belongs to nonroot. Docker fills a fresh named volume
 # from the image's directory, owner included, so `docker run -v holzcloud:/data`
 # hands the process a directory it can write. Without it the volume belonged to
