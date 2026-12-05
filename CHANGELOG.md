@@ -21,6 +21,21 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.8 — 2026-12-05
+
+### Neu
+
+- `NOTICE` und `TRADEMARKS.md` nennen den Urheber, die Zusatzbedingungen und die Regeln für Name und Zeichen.
+- Das Image trägt `LICENSE`, `NOTICE` und die Markenlizenz; das Release hängt sie an.
+- Die Plugin-Zips hängen am Release.
+
+### Gut zu wissen
+
+- Name und Zeichen stehen ab 0.1.8 unter einer eigenen Lizenz, nicht unter der AGPL.
+- Das Theme `holzcloud` zeigt das Familienzeichen nicht mehr; ohne eigenes Logo steht dort der Name der Website.
+- Das Theme `holzcloud` färbt Seiten nicht mehr nach ihrer Adresse.
+- Beiträge brauchen eine `Signed-off-by`-Zeile.
+
 ## 0.1.7 — 2026-12-04
 
 ### Neu
