@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The farm shop as a plugin.
 //
 // An order form over the operator's own products — and a product is a page that

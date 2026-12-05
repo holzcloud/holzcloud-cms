@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Sources of the "request about my data" page
 
 This file is not embedded and never reaches a website. It records, for every

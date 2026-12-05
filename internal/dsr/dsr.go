@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package dsr keeps the requests people make about their personal data.
 //
 // A request is one row of privacy_requests: who asked (as much as they chose

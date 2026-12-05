@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package plugin is what a Holzcloud plugin is written against.
 //
 // A plugin is an ordinary Go program compiled to WebAssembly. It registers the

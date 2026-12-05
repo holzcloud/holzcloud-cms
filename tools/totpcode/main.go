@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command totpcode prints the current TOTP code for a secret.
 //
 // It exists for checking the admin in a browser: every admin account needs a

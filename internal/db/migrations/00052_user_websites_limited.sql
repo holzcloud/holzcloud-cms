@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 
 -- Ob jemand auf seine Websites begrenzt ist, steht ab hier ausdrücklich da.

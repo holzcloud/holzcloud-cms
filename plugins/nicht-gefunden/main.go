@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The 404 log as a plugin.
 //
 // It collects which addresses visitors ask for and do not get, how often, and

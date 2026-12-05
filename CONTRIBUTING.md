@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Contributing
 
 holzcloud-CMS is a CMS for a small server on a shelf or in a cluster. What is
@@ -134,6 +138,11 @@ Comments in the code: both occur. Write in whichever language lets you be more
 precise.
 
 ## Licence
+
+Every file starts with its copyright and licence in two
+[SPDX](https://reuse.software) lines; `go run ./tools/headers` adds them to a new
+file, and CI fails without them. Files that cannot carry a comment are covered by
+[`REUSE.toml`](REUSE.toml), and the licence texts lie in [`LICENSES/`](LICENSES/).
 
 By contributing you place your contribution under the
 [GNU AGPL-3.0](LICENSE), the licence the rest of the project is under.

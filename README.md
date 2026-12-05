@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 <p align="center">
   <img src="docs/brand/banner.png" alt="holzcloud-CMS: a self-hosted CMS with no JavaScript and nothing from third parties, run by Claude or ChatGPT over MCP">
 </p>
@@ -135,10 +139,10 @@ Caddyfile for automatic HTTPS and a WAL-safe backup script are in
 
 ## Licence
 
-Copyright (C) 2026 holzcloud.ch. [NOTICE](NOTICE) carries that line, the way to
-reach a human, and what is reproduced from where.
-
-[GNU Affero General Public License v3](LICENSE). Running it for yourself or for
+[GNU Affero General Public License v3](LICENSE) (`AGPL-3.0-only`), © holzcloud.ch;
+every file says so itself or through [`REUSE.toml`](REUSE.toml).
+[NOTICE](NOTICE) names the way to reach a human and what is reproduced from
+where. Running it for yourself or for
 clients obliges you to nothing beyond keeping the notices; if you offer a
 modified version to others over a network, they are entitled to your changes.
 The licence texts of everything the binary contains from others (the Go modules,
@@ -149,8 +153,9 @@ Open Font License 1.1, and its text lies beside every copy of them in the
 themes; [`VENDOR.md`](cmd/holzcloud/assets/VENDOR.md) is the provenance record.
 Contributions are accepted under the same licence.
 
-Claude and ChatGPT are trademarks of Anthropic PBC and OpenAI; htmx, Manrope,
-JetBrains Mono, WordPress, Statamic and Payrexx are the marks of their owners.
-This project is not affiliated with any of them and is not endorsed by them.
-The chat window in the banner is drawn, not a screenshot, and names a client to
-say which protocol is spoken.
+The names of other products and projects that appear here (Claude, ChatGPT,
+htmx, Manrope, JetBrains Mono, WordPress, Statamic, Payrexx) belong to their
+owners. This project is not connected with any of them; they are named because a
+description without them would not say what the program works with. The chat
+window in the banner is drawn, not a screenshot, and names a client to say which
+protocol is spoken.

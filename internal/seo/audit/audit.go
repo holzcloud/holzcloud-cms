@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package audit turns stored pages into seo.Input and runs seo.Analyze over
 // them. It is the one place that knows how, so the editor's SEO tab, the
 // report screen and the seo_report tool read a page the same way and cannot

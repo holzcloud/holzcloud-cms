@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command licenses writes the third-party licence texts the binary carries
 // into internal/licenses/THIRD-PARTY-NOTICES.txt.
 //

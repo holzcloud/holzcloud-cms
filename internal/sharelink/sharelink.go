@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package sharelink signs the URLs that let someone see an unpublished page.
 //
 // A customer approving a draft should not need an account, and the alternative

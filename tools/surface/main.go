@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command surface reports exported names that nothing outside their package uses.
 //
 //	go run ./tools/surface            # the candidates, by package

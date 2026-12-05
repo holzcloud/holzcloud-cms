@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package seo looks at one page and says what a search engine would trip over.
 //
 // It is pure on purpose: no database, no HTTP, no admin. The editor's SEO tab,

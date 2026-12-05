@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # AI access
 
 > **This is the headline feature.** holzcloud-CMS is built to be run by an AI

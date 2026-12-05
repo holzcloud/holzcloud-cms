@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command sbom writes an SPDX 2.3 JSON software bill of materials for a built
 // holzcloud binary.
 //

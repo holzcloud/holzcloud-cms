@@ -1,3 +1,6 @@
+-- SPDX-FileCopyrightText: 2026 holzcloud.ch
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- +goose Up
 -- Vier Eigenschaften, die drei der neuen Feldarten brauchen und die die
 -- Tabelle bisher nirgends unterbringen konnte.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # An image for the cluster. Two stages, and the second one is nearly empty.
 #
 # The program is a single binary without CGO: templates, assets, migrations and

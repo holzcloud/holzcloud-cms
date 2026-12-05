@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package ai lets an operator connect their own AI assistant to the running
 // CMS and write content with it.
 //

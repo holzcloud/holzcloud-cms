@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // A plugin that shows how little a plugin has to be.
 //
 // It replaces [[jahr]] in a page's text with the current year and counts how

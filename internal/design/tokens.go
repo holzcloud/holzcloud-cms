@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package design turns a website's few design choices into CSS custom
 // properties, and refuses anything that is not one of those choices.
 //

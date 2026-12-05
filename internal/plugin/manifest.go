@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package plugin reads, validates and stores the extensions a site runs.
 //
 // A plugin is a WebAssembly module plus a manifest, packed in a zip. It is

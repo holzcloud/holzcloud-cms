@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // This file mints codes and never sentences, and that is the whole of it.
 //
 // The measurement it rests on: tools/i18n reads {{t}}, {{th}} and {{tf}}

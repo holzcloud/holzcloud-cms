@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package licenses carries the third-party licence texts of everything the
 // program contains that others wrote.
 //
