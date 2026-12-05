@@ -1,0 +1,7 @@
+Third-party notices
+
+internal/licenses/THIRD-PARTY-NOTICES.txt reproduces the licence, notice,
+patent and author files of what holzcloud-CMS carries from others. Each section
+of that file stands under the terms it states itself, and its copyright belongs
+to the authors it names. holzcloud.ch claims no rights in those texts and grants
+none beyond what they say.
