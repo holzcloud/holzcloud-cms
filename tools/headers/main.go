@@ -35,7 +35,8 @@ func exempt(p string) bool {
 		return true
 	}
 	switch {
-	case base == "LICENSE", strings.HasSuffix(base, ".LICENSE"), base == "htmx.min.js",
+	// NOTICE is plain text with no comment form, like LICENSE.
+	case base == "LICENSE", p == "NOTICE", strings.HasSuffix(base, ".LICENSE"), base == "htmx.min.js",
 		p == "CHANGELOG.md", p == "REUSE.toml",
 		// Handed out as text to be copied into a prompt or a theme.
 		p == "internal/tmplspec/TEMPLATE-SPEC.md",
