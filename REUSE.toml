@@ -36,3 +36,44 @@ path = ["plugins/*/plugin.wasm", "plugins/*/*.zip", "internal/plugin/testdata/ec
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 holzcloud.ch", "2009 The Go Authors"]
 SPDX-License-Identifier = "AGPL-3.0-only AND BSD-3-Clause"
+
+# The name and the mark are not under the AGPL, see TRADEMARKS.md. The list is
+# brandFiles in tools/headers; these paths are written out so that its tests
+# find each one.
+[[annotations]]
+path = [
+  "docs/brand/holzcloud-mark.svg",
+  "docs/brand/holzcloud-mark-indigo.svg",
+  "docs/brand/holzcloud-tile.svg",
+  "docs/brand/banner.png",
+  "docs/brand/holzcloud-social.png",
+  "docs/brand/src/banner.html",
+  "docs/brand/src/social.html",
+  "docs/brand/src/common.css",
+  "cmd/holzcloud/assets/favicon.svg",
+  "cmd/holzcloud/templates/admin/brand_mark.html",
+  "cmd/holzcloud/templates/public/holzcloud/favicon.svg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 holzcloud.ch"
+SPDX-License-Identifier = "LicenseRef-holzcloud-Brand"
+
+# Code and screenshots under the AGPL with the mark inside them.
+[[annotations]]
+path = [
+  "cmd/holzcloud/templates/public/holzcloud/layout.html",
+  "cmd/holzcloud/templates/public/holzcloud/home.html",
+  "cmd/holzcloud/templates/public/holzcloud/style.css",
+  "docs/screenshots/admin-pages.png",
+  "docs/screenshots/custom-fields.png",
+  "docs/screenshots/design.png",
+  "docs/screenshots/editor.png",
+  "docs/screenshots/media-library.png",
+  "docs/screenshots/privacy.png",
+  "docs/screenshots/shop-overview.png",
+  "docs/screenshots/values.png",
+  "docs/screenshots/whats-new.png",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 holzcloud.ch"
+SPDX-License-Identifier = "AGPL-3.0-only AND LicenseRef-holzcloud-Brand"
