@@ -310,7 +310,7 @@ finding, and the AI connection has it as the read-only tool `seo_report`.
 
 ## Plugins
 
-The bundled plugins are attached to every release after 0.1.7 as `.zip` files,
+The bundled plugins are attached to every release from 0.1.8 as `.zip` files,
 ready to upload under *Plugins* in the admin; they also lie beside their source
 in [`plugins/`](../plugins/).
 
