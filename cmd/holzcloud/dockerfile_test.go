@@ -44,6 +44,56 @@ func TestTheImageListensOnItsOwnNamespace(t *testing.T) {
 	}
 }
 
+// The runtime stage redistributes Debian packages, and their licences were
+// checked for exactly one set of bytes: the digest in the FROM line, written
+// down in the section "Das Basis-Image" of assets/VENDOR.md. A new digest can
+// carry other packages, versions or licence texts, so it must not arrive
+// without that check being repeated — Dependabot proposes it as a pull request
+// that nothing else would stop.
+func TestTheBaseImageDigestIsTheCheckedOne(t *testing.T) {
+	dockerfile, err := os.ReadFile(filepath.Join("..", "..", "Dockerfile"))
+	if err != nil {
+		t.Fatalf("read Dockerfile: %v", err)
+	}
+	ref := runtimeBase(string(dockerfile))
+	_, digest, ok := strings.Cut(ref, "@sha256:")
+	if !ok || len(digest) != 64 {
+		t.Fatalf("the runtime stage is built FROM %q, which names no sha256 digest", ref)
+	}
+	vendor, err := os.ReadFile(filepath.Join("assets", "VENDOR.md"))
+	if err != nil {
+		t.Fatalf("read VENDOR.md: %v", err)
+	}
+	_, section, ok := strings.Cut(string(vendor), "\n## Das Basis-Image\n")
+	if !ok {
+		t.Fatal(`assets/VENDOR.md has no section "Das Basis-Image"`)
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	if !strings.Contains(section, "sha256:"+digest) {
+		t.Errorf("the runtime image sha256:%s is not the one checked in assets/VENDOR.md. "+
+			"Repeat the two-source licence check described in the section \"Das Basis-Image\" "+
+			"and update its table and digest in the same change.", digest)
+	}
+}
+
+// runtimeBase returns the image named by the last FROM line.
+func runtimeBase(dockerfile string) string {
+	ref := ""
+	for _, line := range strings.Split(dockerfile, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !strings.EqualFold(fields[0], "FROM") {
+			continue
+		}
+		for _, field := range fields[1:] {
+			if !strings.HasPrefix(field, "--") {
+				ref = field
+				break
+			}
+		}
+	}
+	return ref
+}
+
 // runtimeEnv joins continued lines and collects the KEY=VALUE pairs of every
 // ENV instruction after the last FROM.
 func runtimeEnv(dockerfile string) map[string]string {
