@@ -6,6 +6,10 @@ This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU Affero General Public License, version 3, as published by
 the Free Software Foundation.
 
+The program's identifier is `AGPL-3.0-only`. Every file names its copyright
+holder and its licence in its SPDX header or, where it cannot carry one, through
+REUSE.toml (https://reuse.software).
+
 The licence text is in LICENSE beside this file. It is the unmodified licence
 document; the copyright line stands here and not in it, so that `tools/wasm`
 can go on comparing LICENSE byte for byte with the copy it puts into every
@@ -38,11 +42,10 @@ the illustrations, the text templates for privacy pages and imprints — was
 written for this project.
 
 
-Trademarks
-----------
+Names of others
+---------------
 
-Claude and ChatGPT are trademarks of Anthropic PBC and OpenAI; htmx, Manrope,
-JetBrains Mono, WordPress, Statamic and Payrexx are the marks of their
-respective owners. This project is not affiliated with any of them, and is not
-endorsed or sponsored by any of them. They are named because a description that
-left them out would not say what this program works with.
+The names of other products and projects that appear here (Claude, ChatGPT,
+htmx, Manrope, JetBrains Mono, WordPress, Statamic, Payrexx) belong to their
+owners. This project is not connected with any of them. They are named because a
+description that left them out would not say what this program works with.

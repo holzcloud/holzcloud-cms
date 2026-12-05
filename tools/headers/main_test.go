@@ -28,3 +28,11 @@ func TestAHeaderIsRecognised(t *testing.T) {
 		t.Error("an unknown kind got a header")
 	}
 }
+
+func TestPlainTextFilesAreExempt(t *testing.T) {
+	for _, p := range []string{"LICENSE", "NOTICE"} {
+		if !exempt(p) {
+			t.Errorf("%s: not exempt, and it has no comment form for a header", p)
+		}
+	}
+}
