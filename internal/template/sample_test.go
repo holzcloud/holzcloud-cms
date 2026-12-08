@@ -105,7 +105,7 @@ func TestMinimalDataLeavesOptionalFieldsEmpty(t *testing.T) {
 	if len(d.Page.Terms) != 0 || len(d.Site.Terms) != 0 {
 		t.Error("MinimalData has labels; a site that uses none would not be covered")
 	}
-	if d.Site.LogoURL != "" || d.Meta.OGImage != "" {
+	if d.Site.LogoURL != "" || d.Meta.OGImage != "" || d.Page.ImageURL != "" {
 		t.Error("MinimalData has images; a site without a logo would not be covered")
 	}
 

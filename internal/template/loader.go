@@ -462,6 +462,13 @@ type PageContent struct {
 	// Excerpt is a short plain-text summary, used for listings and as the
 	// fallback for the meta description.
 	Excerpt string
+	// ImageURL is the page's featured image as a same-origin /media/ path, or
+	// empty. This is the address for an <img> on the page.
+	//
+	// MetaData.OGImage is the same picture as an absolute URL, for og:image. A
+	// browser must not be pointed at that one: on any host or port other than
+	// the canonical one it is a foreign origin, and the CSP refuses it.
+	ImageURL string
 	// HasOwnHeading is true when the content already opens with an <h1>, which
 	// happens whenever an editor starts the Markdown with "# ".
 	//
@@ -524,7 +531,8 @@ type MetaData struct {
 	// Description is what ends up in <meta name="description">: the page's own
 	// value, else its excerpt, else the site-wide default.
 	Description string
-	// OGImage is an absolute URL to the preview image, or empty.
+	// OGImage is an absolute URL to the preview image, or empty. For og:image
+	// in <head> only; on the page itself use PageContent.ImageURL.
 	OGImage string
 	// NoIndex asks search engines to leave this page out.
 	NoIndex bool
