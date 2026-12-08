@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/holzcloud/holzcloud-cms/internal/media"
+	"github.com/holzcloud/holzcloud-cms/internal/page"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
 )
 
@@ -156,6 +158,40 @@ func TestRewritePreviewCSSURLs(t *testing.T) {
 		if twice := rewritePreviewCSSURLs(got, base); string(twice) != tc.want {
 			t.Errorf("%s: a second pass changed the result:\n got: %s\nwant: %s", label, twice, tc.want)
 		}
+	}
+}
+
+// The preview shows what will be published, the featured image included — and,
+// as the public page, never another website's.
+func TestThePreviewCarriesTheFeaturedImage(t *testing.T) {
+	h, _, database, ws := newTestAdmin(t)
+	ctx := context.Background()
+	store := media.NewStore(database)
+	own, err := store.Create(ctx, ws.ID, "hof.jpg", "hof.jpg", "image/jpeg", 10, "h-hof")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	other, err := h.domains.CreateWebsite(ctx, "Andere", "")
+	if err != nil {
+		t.Fatalf("CreateWebsite: %v", err)
+	}
+	foreign, err := store.Create(ctx, other.ID, "fremd.jpg", "fremd.jpg", "image/jpeg", 10, "h-fremd")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/websites/"+id64(ws.ID)+"/preview/", nil)
+	imageOf := func(featured *int64) string {
+		return h.previewPageContent(req, ws, &page.Page{Title: "Start", Slug: "home", FeaturedMediaID: featured}).ImageURL
+	}
+	if got := imageOf(&own.ID); got != own.Path() {
+		t.Errorf("ImageURL = %q, want %q", got, own.Path())
+	}
+	if got := imageOf(&foreign.ID); got != "" {
+		t.Errorf("another website's picture reached the preview: %q", got)
+	}
+	if got := imageOf(nil); got != "" {
+		t.Errorf("a page without a featured image got %q", got)
 	}
 }
 

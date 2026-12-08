@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -77,5 +78,25 @@ func TestThePageImageIsSameOriginAndOGImageStaysAbsolute(t *testing.T) {
 	body = homeOnPort8080(t, h, other)
 	if !strings.Contains(body, "img=[] og=[]") {
 		t.Errorf("another website's picture reached the page:\n%s", body)
+	}
+}
+
+// The shipped weide theme, end to end: the hero image is on this origin and
+// og:image keeps the absolute address.
+func TestTheWeideHeroLoadsOnAPortTheCanonicalAddressLacks(t *testing.T) {
+	h, database := newThemeHandler(t, os.DirFS("../../cmd/holzcloud/templates/public/weide"))
+	ws := seedWebsite(t, database, "Hof")
+	m := seedMedia(t, database, ws.ID, "hof.jpg", "image/jpeg")
+	seedImagePage(t, database, ws.ID, "home", "published", "", "<p>x</p>", &m.ID)
+
+	body := homeOnPort8080(t, h, ws)
+	if want := fmt.Sprintf(`class="site-art__bild" src="/media/%d/hof.jpg"`, ws.ID); !strings.Contains(body, want) {
+		t.Errorf("want %s in:\n%s", want, body)
+	}
+	if !strings.Contains(body, `property="og:image" content="http`) {
+		t.Errorf("og:image is not absolute:\n%s", body)
+	}
+	if strings.Contains(body, `src="http`) {
+		t.Errorf("the page loads a subresource by an absolute address:\n%s", body)
 	}
 }

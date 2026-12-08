@@ -353,6 +353,7 @@ func (h *Handler) previewPageContent(r *http.Request, ws *domain.Website, pg *pa
 		PublishedAt:   pg.PublishedAt,
 		UpdatedAt:     &updated,
 		Excerpt:       value.ResolveSummary(pg.Excerpt, texts),
+		ImageURL:      h.previewImageURL(r, ws, pg),
 		HasOwnHeading: startsWithHeading(pg.ContentHTML),
 		// The preview has to lay a product out as a product, or it is not a
 		// preview of the page that will be published.
@@ -420,6 +421,30 @@ func (h *Handler) previewValueTexts(r *http.Request, ws *domain.Website, docs ..
 		return nil
 	}
 	return texts
+}
+
+// previewImageURL is the previewed page's featured image as a same-origin path,
+// and it never fails.
+//
+// The rule is the one public.Handler.mediaURL applies: another website's
+// picture is no picture. Not shared with internal/public for the reason
+// previewAlbums gives. rewritePreviewURLs leaves /media/ alone, and that route
+// asks no host, so the picture loads in the preview as the pictures in the text
+// do — and like them not on a deactivated website, which HandleMediaServe
+// refuses.
+func (h *Handler) previewImageURL(r *http.Request, ws *domain.Website, pg *page.Page) string {
+	if h.mediaStore == nil || pg.FeaturedMediaID == nil {
+		return ""
+	}
+	m, err := h.mediaStore.GetByID(r.Context(), *pg.FeaturedMediaID)
+	if err != nil {
+		slog.Error("load featured image for preview", "err", err, "website", ws.ID)
+		return ""
+	}
+	if m == nil || m.WebsiteID != ws.ID {
+		return ""
+	}
+	return m.Path()
 }
 
 // startsWithHeading mirrors the public handler: a page whose content already
