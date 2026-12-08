@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,11 +75,10 @@ func (h *Handler) HandlePreview(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("render preview home: %w", err)
 	}
 
-	base := fmt.Sprintf("/admin/websites/%d/preview", id)
 	web.AllowSameOriginFrame(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(rewritePreviewURLs(content, base))
+	w.Write(rewritePreviewURLs(content, previewBase(id)))
 	return nil
 }
 
@@ -127,11 +127,10 @@ func (h *Handler) HandlePreviewPage(w http.ResponseWriter, r *http.Request) erro
 		return fmt.Errorf("render preview page: %w", err)
 	}
 
-	base := fmt.Sprintf("/admin/websites/%d/preview", id)
 	web.AllowSameOriginFrame(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(rewritePreviewURLs(content, base))
+	w.Write(rewritePreviewURLs(content, previewBase(id)))
 	return nil
 }
 
@@ -164,9 +163,20 @@ func (h *Handler) HandlePreviewAsset(w http.ResponseWriter, r *http.Request) err
 		return nil
 	}
 
+	// Only a stylesheet is rewritten: the bytes of a font or a picture may
+	// happen to contain the same sequence and must arrive as they are.
+	if strings.EqualFold(path.Ext(assetPath), ".css") {
+		content = rewritePreviewCSSURLs(content, previewBase(ws.ID))
+	}
+
 	w.Header().Set("Cache-Control", "no-cache")
 	web.WriteAsset(w, r, assetPath, content)
 	return nil
+}
+
+// previewBase is the address one website's preview lives under.
+func previewBase(websiteID int64) string {
+	return fmt.Sprintf("/admin/websites/%d/preview", websiteID)
 }
 
 // rewritePreviewURLs rewrites absolute paths in rendered HTML so they resolve
@@ -175,9 +185,37 @@ func (h *Handler) HandlePreviewAsset(w http.ResponseWriter, r *http.Request) err
 // Site-relative href/src values are prefixed with the preview base. Routes that
 // are already absolute in the admin origin — /media/ (public media) and /admin/
 // — are left untouched, as are protocol-relative URLs ("//host/...").
+//
+// Inline styles go through rewritePreviewCSSURLs as a stylesheet does.
 func rewritePreviewURLs(content []byte, previewBase string) []byte {
 	for _, attr := range []string{`href="/`, `src="/`} {
 		content = rewriteAttr(content, attr, previewBase)
+	}
+	return rewritePreviewCSSURLs(content, previewBase)
+}
+
+// previewCSSOpeners are the ways CSS opens an address: url() bare or quoted,
+// and @import with a string.
+var previewCSSOpeners = []string{`url(`, `url("`, `url('`, `@import "`, `@import '`}
+
+// rewritePreviewCSSURLs moves the theme's own files (/t/…) named in CSS under
+// the preview base.
+//
+// An absolute /t/ address in CSS resolves against the origin, not against the
+// stylesheet that names it. In the preview that origin is the admin host, where
+// public.Handler.HandleTemplateAsset answers /t/ for whichever website owns the
+// host: a 404 on a host that is no website's, and another website's font on a
+// host that is. The rewritten address is the route that serves the preview's
+// assets anyway — HandlePreviewAsset, with the same SafeAssetPath check, behind
+// the same login, for the same website — so no new route is needed.
+//
+// Only /t/ moves. A relative address already resolves against the stylesheet's
+// preview address, and /media/, /assets/ and /admin/ are right in the admin
+// origin, as preservedPreviewPrefixes says. The result starts with /admin/ and
+// so matches nothing a second time.
+func rewritePreviewCSSURLs(content []byte, previewBase string) []byte {
+	for _, opener := range previewCSSOpeners {
+		content = bytes.ReplaceAll(content, []byte(opener+"/t/"), []byte(opener+previewBase+"/t/"))
 	}
 	return content
 }
@@ -417,11 +455,10 @@ func (h *Handler) renderPreview404(w http.ResponseWriter, r *http.Request, ws *d
 		http.NotFound(w, r)
 		return nil
 	}
-	base := fmt.Sprintf("/admin/websites/%d/preview", websiteID)
 	web.AllowSameOriginFrame(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusNotFound)
-	w.Write(rewritePreviewURLs(content, base))
+	w.Write(rewritePreviewURLs(content, previewBase(websiteID)))
 	return nil
 }
