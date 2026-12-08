@@ -143,6 +143,8 @@ func SampleData() PageData {
 			PublishedAt: &published,
 			UpdatedAt:   &updated,
 			Excerpt:     "Wir bauen Möbel.",
+			// The same picture as Meta.OGImage below, as the page links it.
+			ImageURL: "/media/1/vorschau.jpg",
 			// True and false both have to be exercised; MinimalData carries the
 			// false case, where a theme is expected to print the title itself.
 			HasOwnHeading: true,

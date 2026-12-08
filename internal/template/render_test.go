@@ -236,6 +236,20 @@ func TestShippedThemesRenderEveryView(t *testing.T) {
 			if !strings.Contains(body, `class="skip-link"`) || !strings.Contains(body, `id="main"`) {
 				t.Errorf("%s/%s has no skip link pointing at the main landmark", theme, view)
 			}
+			// https://example.de is SampleData's canonical origin. A link to it
+			// is fine; a subresource from it is not.
+			for _, absolute := range []string{`src="https://example.de`, `srcset="https://example.de`} {
+				if strings.Contains(body, absolute) {
+					t.Errorf("%s/%s loads a subresource from the website's absolute address (%s…): "+
+						"on any other host or port the CSP refuses it. Use .Page.ImageURL, not .Meta.OGImage",
+						theme, view, absolute)
+				}
+			}
+			// The two themes with a hero image show the page's picture.
+			if view == "home.html" && (theme == "weide" || theme == "rudel") &&
+				!strings.Contains(body, `src="/media/1/vorschau.jpg"`) {
+				t.Errorf("%s/%s does not show the page's featured image from .Page.ImageURL", theme, view)
+			}
 			// The archive is only useful if the entries and the pager reach the
 			// page — a list.html that renders its heading and nothing else
 			// passes every assertion above.

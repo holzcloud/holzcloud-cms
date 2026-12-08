@@ -140,12 +140,18 @@ func (h *Handler) pageContent(r *http.Request, websiteID int64, pg *page.Page, s
 	body = h.filterByPlugins(r, websiteID, pg, body)
 	fields, liste := h.ownFields(r, websiteID, pg)
 	return tmpl.PageContent{
-		Title:         pg.Title,
-		ContentHTML:   template.HTML(h.responsive(r, websiteID, body)),
-		Slug:          pg.Slug,
-		PublishedAt:   pg.PublishedAt,
-		UpdatedAt:     &updated,
-		Excerpt:       pg.Excerpt,
+		Title:       pg.Title,
+		ContentHTML: template.HTML(h.responsive(r, websiteID, body)),
+		Slug:        pg.Slug,
+		PublishedAt: pg.PublishedAt,
+		UpdatedAt:   &updated,
+		Excerpt:     pg.Excerpt,
+		// The featured image through the same helper as og:image, which also
+		// refuses another website's picture. A protected page's picture does
+		// not reach the password form: this function runs only once access is
+		// decided or a share link holds, and the gate builds its own
+		// PageContent.
+		ImageURL:      h.mediaURL(r.Context(), websiteID, pg.FeaturedMediaID),
 		HasOwnHeading: startsWithHeading(pg.ContentHTML),
 		Kind:          pg.TypeKey,
 		Terms:         termLinksAt(localePrefixOf(r), h.labelsForPage(r, pg.ID)),

@@ -365,6 +365,7 @@ today keeps working.
 | `.Page.PublishedAt` | date or **nil** | The date helpers accept nil (§8) |
 | `.Page.UpdatedAt` | date or **nil** | The date helpers accept nil (§8) |
 | `.Page.Excerpt` | string | Short plain-text summary |
+| `.Page.ImageURL` | string | The page's featured image as a same-origin path (`/media/…`), or empty. Use this for an `<img>` on the page |
 | `.Page.HasOwnHeading` | bool | **See below** |
 | `.Page.IsPost` | bool | True for a blog entry, false for a page |
 | `.Page.Prev` | `PageLink` or **nil** | Older neighbouring post |
@@ -406,7 +407,7 @@ so.
 |---|---|---|
 | `.Meta.CanonicalURL` | string | Absolute |
 | `.Meta.Description` | string | Page value, else excerpt, else site default |
-| `.Meta.OGImage` | string | Absolute URL, or empty |
+| `.Meta.OGImage` | string | Absolute URL, or empty. Only for `<meta property="og:image">`, never in a `src`: on another host or port it is a foreign origin and the browser refuses it. On the page use `.Page.ImageURL` |
 | `.Meta.NoIndex` | bool | Emit `<meta name="robots" content="noindex, follow">` |
 | `.Meta.Message` | string | The operator's text on `maintenance.html` |
 | `.Meta.StructuredData` | JSON | schema.org JSON-LD, ready to place (§6) |

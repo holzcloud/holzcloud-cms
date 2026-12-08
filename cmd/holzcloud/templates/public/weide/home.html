@@ -36,16 +36,16 @@ SPDX-License-Identifier: AGPL-3.0-only
     </div>
 
     <div class="site-art">
-      {{/* Das Titelbild der Seite. Der Wert kommt aus withOGImage in
-           internal/public/pagedata.go und ist die absolute Adresse auf den
-           eigenen Ursprung — dieselbe, die weiter oben im Kopf schon als
-           og:image steht, also holt der Browser sie einmal.
+      {{/* Das Titelbild der Seite. Der Wert kommt aus pageContent in
+           internal/public/pagedata.go und ist ein Pfad auf dem eigenen
+           Ursprung, lädt also auf jedem Host und Port. Die absolute Form steht
+           im Kopf weiter als og:image, für Maschinen.
 
            Leeres alt und aria-hidden: das Bild steht schmückend neben der
            Schlagzeile und ist nicht der Inhalt. loading="eager", weil es das
            Erste ist, was jemand sieht — ein verzögertes Aufmacherbild ist ein
            Loch im ersten Eindruck. */}}
-      {{with .Meta.OGImage}}
+      {{with .Page.ImageURL}}
       <img class="site-art__bild" src="{{.}}" alt="" loading="eager" decoding="async">
       {{else}}
       {{/* Ohne Titelbild die schmückende Hügelzeichnung. Sie trägt kein fill
