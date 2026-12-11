@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 # What 1.0 will promise, and what it still lacks
 
-The 0.1.x releases are a beta, and `docs/beta.md` says what they promise. The state described here is that of 0.1.5, the last release that was put through these runs; they were not repeated for 0.1.6, 0.1.7, 0.1.8, 0.1.9 or 0.1.10. This page says what 1.0 will promise and, for each area, what is still missing, as 0.1.5 leaves it. A promise on this page is not given until 1.0 ships: until then it is the owner's decision of what to promise, written down in advance, and nothing here holds a release to it. Each area has two parts. *What 1.0 promises* is written in the future tense, and what it states as present cites its source. *What is still missing* is a checklist, and each item names what it waits on. An item is checked only when a run shows it, and no item is checked yet.
+The 0.1.x releases are a beta, and `docs/beta.md` says what they promise. The state described here is that of 0.1.5, the last release that was put through these runs; they were not repeated for 0.1.6, 0.1.7, 0.1.8, 0.1.9, 0.1.10 or 0.1.11. This page says what 1.0 will promise and, for each area, what is still missing, as 0.1.5 leaves it. A promise on this page is not given until 1.0 ships: until then it is the owner's decision of what to promise, written down in advance, and nothing here holds a release to it. Each area has two parts. *What 1.0 promises* is written in the future tense, and what it states as present cites its source. *What is still missing* is a checklist, and each item names what it waits on. An item is checked only when a run shows it, and no item is checked yet.
 
 ## Template contract
 
