@@ -414,6 +414,15 @@ func (h *Handler) renderPreview(r *http.Request, websiteID int64, markdown strin
 	if err != nil {
 		return ""
 	}
+	// The saved snippets, before the values so that theirs are resolved too.
+	if strings.Contains(out, "[[snippet:") {
+		ws, err := h.domains.GetWebsite(ctx, websiteID)
+		if err != nil {
+			slog.Error("preview: reading the website failed", "website_id", websiteID, "err", err)
+			ws = nil
+		}
+		out = snippet.Expand(out, h.previewSnippets(r, ws).HTML)
+	}
 	if value.Has(out) {
 		var texts map[string]string
 		if h.valueStore != nil {

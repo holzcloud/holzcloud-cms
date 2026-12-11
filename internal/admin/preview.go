@@ -22,6 +22,7 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/menu"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
+	"github.com/holzcloud/holzcloud-cms/internal/snippet"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
 	"github.com/holzcloud/holzcloud-cms/internal/value"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
@@ -61,8 +62,9 @@ func (h *Handler) HandlePreview(w http.ResponseWriter, r *http.Request) error {
 		probe.TokenFont, probe.TokenMeasure, probe.TokenRadius = t.Font, t.Measure, t.Radius
 		ws = &probe
 	}
-	site := previewSiteData(ws)
-	inhalt := h.previewPageContent(r, ws, pg)
+	snippets := h.previewSnippets(r, ws)
+	site := h.previewSite(r, ws, pg, snippets)
+	inhalt := h.previewPageContent(r, ws, pg, snippets)
 	data := tmpl.PageData{
 		Site:  site,
 		Page:  inhalt,
@@ -113,8 +115,9 @@ func (h *Handler) HandlePreviewPage(w http.ResponseWriter, r *http.Request) erro
 		return h.renderPreview404(w, r, ws)
 	}
 
-	site := previewSiteData(ws)
-	inhalt := h.previewPageContent(r, ws, pg)
+	snippets := h.previewSnippets(r, ws)
+	site := h.previewSite(r, ws, pg, snippets)
+	inhalt := h.previewPageContent(r, ws, pg, snippets)
 	data := tmpl.PageData{
 		Site:  site,
 		Page:  inhalt,
@@ -302,6 +305,10 @@ func previewSiteData(ws *domain.Website) tmpl.SiteData {
 
 // previewPageContent maps a stored page onto what a theme sees in the preview.
 //
+// The snippet markers are expanded first and the album markers after them, in
+// the public order, so a gallery inside a snippet is expanded as well. The
+// snippets are the saved ones: what a visitor reads.
+//
 // The album markers are expanded here, and that is the point of the method
 // existing at all. A gallery bound to an album stores [[album:<slug>:<n>]] and
 // nothing else — the pictures are looked up per request, so a change to the album shows at once — so
@@ -316,23 +323,16 @@ func previewSiteData(ws *domain.Website) tmpl.SiteData {
 //
 // # What the preview still does NOT do, said out loud
 //
-// It does not expand snippet markers, and it did not before. That gap predates
-// albums and is wider than one block: closing it means deciding what a
-// preview shows for a snippet that is edited but not yet saved, which is a
-// question about the preview and not about the album. A page with an
-// unexpanded snippet is a page with one sentence missing; a page with an
-// unexpanded album was a page with a bracketed token where a whole gallery
-// belongs, which is why only the second is fixed here.
-//
 // It also does not run the plugin filter or the responsive rewrite, for the
 // same reason internal/public/pagedata.go's expandForFeed does not: neither
 // leaves anything unreadable behind.
 //
 // ws is never nil: both callers, HandlePreview and HandlePreviewPage, have
 // read ws.ID before they get here, and what this calls relies on that.
-func (h *Handler) previewPageContent(r *http.Request, ws *domain.Website, pg *page.Page) tmpl.PageContent {
+func (h *Handler) previewPageContent(r *http.Request, ws *domain.Website, pg *page.Page, snippets snippet.Rendered) tmpl.PageContent {
 	updated := pg.UpdatedAt
-	body := block.ResolveWords(album.Expand(pg.ContentHTML, h.previewAlbums(r, ws, pg.ContentHTML)), previewWords(ws, pg))
+	body := snippet.Expand(pg.ContentHTML, snippets.HTML)
+	body = block.ResolveWords(album.Expand(body, h.previewAlbums(r, ws, body)), previewWords(ws, pg))
 	// The website's values last, as on the public page: a preview shows what a
 	// visitor would read, and a visitor reads the version number, not the
 	// marker that stands for it.
@@ -475,7 +475,7 @@ func previewMeta(site tmpl.SiteData, pg *page.Page, excerpt, path string) tmpl.M
 // renderPreview404 renders the site's styled 404 page for preview.
 func (h *Handler) renderPreview404(w http.ResponseWriter, r *http.Request, ws *domain.Website) error {
 	websiteID := ws.ID
-	content, err := h.loader.Render404(r.Context(), websiteID, previewSiteData(ws))
+	content, err := h.loader.Render404(r.Context(), websiteID, h.previewSite(r, ws, nil, h.previewSnippets(r, ws)))
 	if err != nil {
 		http.NotFound(w, r)
 		return nil
