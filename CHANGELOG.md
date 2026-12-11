@@ -21,6 +21,12 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.9 — 2026-12-11
+
+### Behoben
+
+- Ändert ein Assistent eine Seite eines eigenen Seitentyps, bleiben ihre Felder und Gruppen erhalten; bisher wurden sie beim Speichern verworfen.
+
 ## 0.1.8 — 2026-12-05
 
 ### Neu

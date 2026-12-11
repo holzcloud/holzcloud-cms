@@ -637,7 +637,10 @@ func changePage(d Deps) Tool {
 			for key, rows := range a.Groups {
 				stored.Rows[key] = rows
 			}
-			fields, reason, ferr := checkFields(c, d, p.WebsiteID, p.Kind, stored)
+			// By the page's own kind where it has one, as the admin side does:
+			// judged by "page", every field of that kind has no definition and
+			// is dropped on save.
+			fields, reason, ferr := checkFields(c, d, p.WebsiteID, p.KindValue(), stored)
 			if ferr != nil {
 				return nil, ferr
 			}
