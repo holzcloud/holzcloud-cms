@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 # What the beta promises, and what it does not
 
 The promises below were shown with builds of 0.1.5. They were not played again
-for 0.1.6, 0.1.7 or 0.1.8, so read them as evidence about 0.1.5 and as the intent for
+for 0.1.6, 0.1.7, 0.1.8, 0.1.9 or 0.1.10, so read them as evidence about 0.1.5 and as the intent for
 the releases after it. 0.1.5 and older releases come from before this repository
 and cannot be downloaded here.
 
