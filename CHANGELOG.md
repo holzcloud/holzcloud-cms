@@ -21,6 +21,12 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.11 — 2026-12-11
+
+### Behoben
+
+- Die Vorschau im Editor zeigt Snippets so wie die öffentliche Seite, auch dort, wo das Theme sie selbst ausgibt, statt `[[snippet:…]]` stehen zu lassen.
+
 ## 0.1.10 — 2026-12-11
 
 ### Behoben

@@ -15,6 +15,7 @@ import (
 
 	"github.com/holzcloud/holzcloud-cms/internal/media"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
+	"github.com/holzcloud/holzcloud-cms/internal/snippet"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
 )
 
@@ -182,7 +183,7 @@ func TestThePreviewCarriesTheFeaturedImage(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/websites/"+id64(ws.ID)+"/preview/", nil)
 	imageOf := func(featured *int64) string {
-		return h.previewPageContent(req, ws, &page.Page{Title: "Start", Slug: "home", FeaturedMediaID: featured}).ImageURL
+		return h.previewPageContent(req, ws, &page.Page{Title: "Start", Slug: "home", FeaturedMediaID: featured}, snippet.Rendered{}).ImageURL
 	}
 	if got := imageOf(&own.ID); got != own.Path() {
 		t.Errorf("ImageURL = %q, want %q", got, own.Path())
