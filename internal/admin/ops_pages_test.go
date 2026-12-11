@@ -112,3 +112,67 @@ func TestPageOpsStayWithTheirWebsite(t *testing.T) {
 		t.Errorf("OpShareLink across websites: %v", err)
 	}
 }
+
+// A revision holds the website's own fields, and a restore brings them back —
+// including the state in which there were none.
+func TestRevisionRestoreBringsTheFieldsBack(t *testing.T) {
+	h, _, database, ws := newTestAdmin(t)
+	ctx := context.Background()
+	store := page.NewStore(database)
+	const old, current = `{"werte":{"lead":"alt"}}`, `{"werte":{"lead":"neu"}}`
+
+	for _, before := range []string{old, ""} {
+		p := seedPage(t, database, ws.ID, "Titel", "titel", "text", "draft")
+		if err := store.SetFields(ctx, p.ID, before); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.OpEditPage(ctx, ws.ID, p.ID, 0, func(_ *page.Page, u *page.PageUpdate) error {
+			u.Fields = current
+			return nil
+		}); err != nil {
+			t.Fatalf("OpEditPage: %v", err)
+		}
+		revs, err := store.ListRevisions(ctx, p.ID)
+		if err != nil || len(revs) != 1 {
+			t.Fatalf("ListRevisions after a fields-only save: %v (%d)", err, len(revs))
+		}
+		after, _, err := h.OpRestoreRevision(ctx, ws.ID, p.ID, revs[0].ID)
+		if err != nil {
+			t.Fatalf("OpRestoreRevision: %v", err)
+		}
+		if after.Fields != before {
+			t.Errorf("fields = %q after restore, want %q", after.Fields, before)
+		}
+	}
+}
+
+// A revision from before fields were recorded says nothing about them, so
+// restoring it moves title and text and leaves the current fields alone.
+func TestRestoringARevisionWithoutFieldsKeepsTheCurrentOnes(t *testing.T) {
+	h, _, database, ws := newTestAdmin(t)
+	ctx := context.Background()
+	store := page.NewStore(database)
+	const current = `{"werte":{"lead":"neu"}}`
+	p := seedPage(t, database, ws.ID, "Titel", "titel", "text", "draft")
+	if err := store.SetFields(ctx, p.ID, current); err != nil {
+		t.Fatal(err)
+	}
+	// Written the way every revision was written before the column existed.
+	res, err := database.Write.Exec(`INSERT INTO page_revisions (page_id, title, slug, content_markdown, status)
+		VALUES ($1, 'Alter Titel', 'titel', 'alter text', 'draft')`, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revID, _ := res.LastInsertId()
+
+	after, _, err := h.OpRestoreRevision(ctx, ws.ID, p.ID, revID)
+	if err != nil {
+		t.Fatalf("OpRestoreRevision: %v", err)
+	}
+	if after.Title != "Alter Titel" || after.ContentMarkdown != "alter text" {
+		t.Errorf("title/text = %q / %q", after.Title, after.ContentMarkdown)
+	}
+	if after.Fields != current {
+		t.Errorf("fields = %q, want the current ones kept", after.Fields)
+	}
+}

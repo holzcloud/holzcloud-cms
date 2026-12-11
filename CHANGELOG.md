@@ -21,6 +21,17 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.10 — 2026-12-11
+
+### Behoben
+
+- Frühere Fassungen einer Seite halten jetzt auch die eigenen Felder und Gruppen fest, und «Wiederherstellen» bringt sie zurück.
+- Ein Speichern, das nur Felder ändert, legt eine Fassung an.
+
+### Gut zu wissen
+
+- Fassungen von vor 0.1.10 enthalten keine Felder; beim Wiederherstellen bleiben die heutigen Felder stehen.
+
 ## 0.1.9 — 2026-12-11
 
 ### Behoben

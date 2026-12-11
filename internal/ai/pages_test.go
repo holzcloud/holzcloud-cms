@@ -459,3 +459,32 @@ func TestPageToolsKeepTheirBoundaries(t *testing.T) {
 		t.Error("a read-only key could not read the settings")
 	}
 }
+
+// restore_revision brings the website's own fields back, and read_revision
+// shows what it would bring.
+func TestRestoreRevisionBringsTheFieldsBack(t *testing.T) {
+	r := newPagesRig(t)
+	p := r.newPage(t, r.site, "Preise", "Preise")
+	if err := r.pages.SetFields(context.Background(), p.ID, `{"werte":{"lead":"alt"}}`); err != nil {
+		t.Fatal(err)
+	}
+
+	// The website defines no field, so this save drops the stored value — which
+	// is exactly the kind of loss a revision has to be able to undo.
+	r.must(t, r.content, "update_page", map[string]any{"id": p.ID, "title": "Preise"})
+	revs := r.must(t, r.content, "list_revisions", map[string]any{"id": p.ID})["revisions"].([]any)
+	if len(revs) == 0 {
+		t.Fatal("a save that changed only the fields left no revision")
+	}
+	rev := num(revs[0].(map[string]any)["id"])
+
+	old := r.must(t, r.content, "read_revision", map[string]any{"revision": rev})
+	if fields, _ := old["fields"].(map[string]any); fields["lead"] != "alt" {
+		t.Errorf("read_revision fields = %v", old["fields"])
+	}
+
+	r.must(t, r.content, "restore_revision", map[string]any{"revision": rev})
+	if got := r.reload(t, p.ID).Fields; !strings.Contains(got, `"alt"`) {
+		t.Errorf("fields = %q after restore", got)
+	}
+}

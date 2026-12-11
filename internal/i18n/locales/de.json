@@ -1937,7 +1937,7 @@
 "The title is %d characters long. Search results cut it off at about 60, so the end will not be seen.": "Der Titel ist %d Zeichen lang. Suchergebnisse schneiden ihn bei etwa 60 ab, das Ende ist also nicht zu sehen.",
 "The title is only %d characters long. Between 20 and 60 characters usually says enough to earn the click.": "Der Titel ist nur %d Zeichen lang. Zwischen 20 und 60 Zeichen sagen meist genug, um den Klick zu verdienen.",
 "The title or the description for search engines contains the placeholder for “%s”. Values are only replaced in the text of a page, a snippet or a product description, so it is shown there as written. Write the text there instead.": "Der Titel oder die Beschreibung für Suchmaschinen enthält den Platzhalter für „%s“. Werte werden nur im Text einer Seite, eines Textbausteins oder einer Produktbeschreibung ersetzt, dort steht er also so, wie er geschrieben ist. Schreib dort stattdessen den Text aus.",
-"The two versions differ neither in the text nor in the blocks.": "Die beiden Fassungen unterscheiden sich nicht im Text und nicht in den Bausteinen.",
+"The two versions differ neither in the text nor in the blocks nor in the fields.": "Die beiden Fassungen unterscheiden sich nicht im Text, nicht in den Bausteinen und nicht in den Feldern.",
 "The upload has expired": "Der Upload ist abgelaufen",
 "The uploaded file could not be read": "Die hochgeladene Datei konnte nicht gelesen werden",
 "The uploaded image is back.": "Das hochgeladene Bild ist wieder da.",

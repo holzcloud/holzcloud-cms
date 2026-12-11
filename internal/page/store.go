@@ -579,13 +579,13 @@ func (s *Store) UpdatePage(ctx context.Context, id int64, u PageUpdate) error {
 
 	// Pre-image, which is the conflict check, the revision content and the
 	// source address of any redirect this rename needs.
-	var prevTitle, prevSlug, prevMarkdown, prevStatus, prevBlocks, prevKind, prevType string
+	var prevTitle, prevSlug, prevMarkdown, prevStatus, prevBlocks, prevFields, prevKind, prevType string
 	var prevVersion, websiteID int64
 	err = tx.QueryRowContext(ctx,
-		`SELECT title, slug, content_markdown, status, version, website_id, blocks, kind, content_kind
+		`SELECT title, slug, content_markdown, status, version, website_id, blocks, fields, kind, content_kind
 		 FROM pages WHERE id = $1`, id).
 		Scan(&prevTitle, &prevSlug, &prevMarkdown, &prevStatus, &prevVersion, &websiteID, &prevBlocks,
-			&prevKind, &prevType)
+			&prevFields, &prevKind, &prevType)
 	if err == sql.ErrNoRows {
 		return ErrNotFound
 	}
@@ -599,12 +599,12 @@ func (s *Store) UpdatePage(ctx context.Context, id int64, u PageUpdate) error {
 	// A publish toggle changes nothing an editor would want to compare, so it
 	// must not fill the history with noise.
 	contentChanged := prevTitle != u.Title || prevSlug != u.Slug ||
-		prevMarkdown != u.Markdown || prevBlocks != u.Blocks
+		prevMarkdown != u.Markdown || prevBlocks != u.Blocks || prevFields != u.Fields
 	if contentChanged {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO page_revisions (page_id, user_id, title, slug, content_markdown, status, blocks)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			id, nullableID(u.UserID), prevTitle, prevSlug, prevMarkdown, prevStatus, prevBlocks); err != nil {
+			`INSERT INTO page_revisions (page_id, user_id, title, slug, content_markdown, status, blocks, fields)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			id, nullableID(u.UserID), prevTitle, prevSlug, prevMarkdown, prevStatus, prevBlocks, prevFields); err != nil {
 			return fmt.Errorf("record revision: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
@@ -947,7 +947,7 @@ func (s *Store) PurgeExpiredTrash(ctx context.Context, olderThan time.Duration) 
 func (s *Store) ListRevisions(ctx context.Context, pageID int64) ([]Revision, error) {
 	rows, err := s.DB.Read.QueryContext(ctx,
 		`SELECT r.id, r.page_id, r.user_id, COALESCE(u.email, ''), r.title, r.slug,
-		        r.content_markdown, r.status, r.created_at, r.blocks, r.label
+		        r.content_markdown, r.status, r.created_at, r.blocks, r.label, r.fields
 		 FROM page_revisions r
 		 LEFT JOIN users u ON u.id = r.user_id
 		 WHERE r.page_id = $1
@@ -963,7 +963,7 @@ func (s *Store) ListRevisions(ctx context.Context, pageID int64) ([]Revision, er
 		var userID sql.NullInt64
 		var createdAt string
 		if err := rows.Scan(&r.ID, &r.PageID, &userID, &r.UserEmail, &r.Title, &r.Slug,
-			&r.ContentMarkdown, &r.Status, &createdAt, &r.Blocks, &r.Label); err != nil {
+			&r.ContentMarkdown, &r.Status, &createdAt, &r.Blocks, &r.Label, &r.Fields); err != nil {
 			return nil, fmt.Errorf("scan revision: %w", err)
 		}
 		if userID.Valid {
@@ -982,12 +982,12 @@ func (s *Store) GetRevision(ctx context.Context, id int64) (*Revision, error) {
 	var createdAt string
 	err := s.DB.Read.QueryRowContext(ctx,
 		`SELECT r.id, r.page_id, r.user_id, COALESCE(u.email, ''), r.title, r.slug,
-		        r.content_markdown, r.status, r.created_at, r.blocks, r.label
+		        r.content_markdown, r.status, r.created_at, r.blocks, r.label, r.fields
 		 FROM page_revisions r
 		 LEFT JOIN users u ON u.id = r.user_id
 		 WHERE r.id = $1`, id).
 		Scan(&r.ID, &r.PageID, &userID, &r.UserEmail, &r.Title, &r.Slug,
-			&r.ContentMarkdown, &r.Status, &createdAt, &r.Blocks, &r.Label)
+			&r.ContentMarkdown, &r.Status, &createdAt, &r.Blocks, &r.Label, &r.Fields)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

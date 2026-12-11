@@ -568,8 +568,8 @@ func changePage(d Deps) Tool {
 	return Tool{
 		Name:   "update_page",
 		Writes: true,
-		Description: "Changes the title or the body of a page. The previous state is kept as a " +
-			"revision and can be fetched back from the admin side. The status does not change: " +
+		Description: "Changes the title, the body or the own fields of a page. The previous state, " +
+			"fields included, is kept as a revision; restore_revision brings it back. The status does not change: " +
 			"a published page stays published.",
 		InputSchema: Schema{
 			Type: "object",

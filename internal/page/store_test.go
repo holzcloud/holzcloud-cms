@@ -379,3 +379,29 @@ func TestAnAddressIsUniquePerLanguage(t *testing.T) {
 		t.Errorf("page %d lies under /fr/kontakt instead of %d", got.ID, fr.ID)
 	}
 }
+
+// A save that changes nothing but the website's own fields replaces something
+// somebody wrote, so it has to leave a revision holding it.
+func TestUpdatePageRecordsReplacedFieldsAsARevision(t *testing.T) {
+	s, ws := newTestStore(t)
+	ctx := context.Background()
+	p := seed(t, s, ws, "Titel", "titel", "text", "draft")
+	if err := s.SetFields(ctx, p.ID, `{"werte":{"lead":"alt"}}`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.UpdatePage(ctx, p.ID, PageUpdate{
+		Title: "Titel", Slug: "titel", Markdown: "text", HTML: "<p>text</p>",
+		Status: "draft", ExpectedVersion: p.Version,
+	}); err != nil {
+		t.Fatalf("UpdatePage: %v", err)
+	}
+
+	revs, err := s.ListRevisions(ctx, p.ID)
+	if err != nil {
+		t.Fatalf("ListRevisions: %v", err)
+	}
+	if len(revs) != 1 {
+		t.Fatalf("got %d revisions for a fields-only change, want 1", len(revs))
+	}
+}

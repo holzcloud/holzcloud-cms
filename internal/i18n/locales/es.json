@@ -1937,7 +1937,7 @@
 "The title is %d characters long. Search results cut it off at about 60, so the end will not be seen.": "El título tiene %d caracteres. Los resultados de búsqueda lo cortan hacia los 60, así que el final no se verá.",
 "The title is only %d characters long. Between 20 and 60 characters usually says enough to earn the click.": "El título tiene solo %d caracteres. Entre 20 y 60 caracteres suelen decir lo bastante para ganarse el clic.",
 "The title or the description for search engines contains the placeholder for “%s”. Values are only replaced in the text of a page, a snippet or a product description, so it is shown there as written. Write the text there instead.": "El título o la descripción para los buscadores contiene el marcador de «%s». Los valores solo se sustituyen en el texto de una página, de un bloque de texto o de una descripción de producto, así que allí aparece tal como está escrito. Escribe allí el texto en su lugar.",
-"The two versions differ neither in the text nor in the blocks.": "Las dos versiones no difieren ni en el texto ni en los bloques.",
+"The two versions differ neither in the text nor in the blocks nor in the fields.": "Las dos versiones no difieren ni en el texto, ni en los bloques, ni en los campos.",
 "The upload has expired": "La subida ha caducado",
 "The uploaded file could not be read": "No se pudo leer el archivo subido",
 "The uploaded image is back.": "La imagen subida ha vuelto.",

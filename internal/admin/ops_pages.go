@@ -229,9 +229,10 @@ func (h *Handler) OpRestoreRevision(ctx context.Context, websiteID, pageID, revi
 
 // restoreRevision writes a revision's title and content over the page.
 //
-// Only what a revision holds moves back: title, text and blocks. Everything a
-// revision does not record — the excerpt, the preview image, the schedule, the
-// website's own fields — stays as it is. The restore used to send an update
+// Only what a revision holds moves back: title, text, blocks and the website's
+// own fields. Everything a revision does not record — the excerpt, the preview
+// image, the schedule, and the fields of a revision older than their recording —
+// stays as it is. The restore used to send an update
 // with those left empty, which cleared all of them, and it rendered the
 // Markdown of a block page, which turned the blocks back into their plain text.
 //
@@ -241,6 +242,9 @@ func (h *Handler) restoreRevision(ctx context.Context, p *page.Page, rev *page.R
 	u := keepUpdate(p)
 	u.Title, u.Markdown, u.Blocks = rev.Title, rev.ContentMarkdown, ""
 	u.UserID = userID
+	if rev.Fields != nil {
+		u.Fields = *rev.Fields
+	}
 
 	set := h.blockSet(ctx, p.WebsiteID)
 	blocks, err := block.Decode(rev.Blocks, set)
