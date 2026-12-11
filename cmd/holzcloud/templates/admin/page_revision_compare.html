@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-only
     </p>
 
     {{if .Unchanged}}
-    <p class="text-muted">{{t "The two versions differ neither in the text nor in the blocks."}}</p>
+    <p class="text-muted">{{t "The two versions differ neither in the text nor in the blocks nor in the fields."}}</p>
     {{else}}
 
     {{if .TextDiff}}
@@ -60,6 +60,11 @@ SPDX-License-Identifier: AGPL-3.0-only
         {{t "The blocks as a readable list, not as stored — otherwise there would be one single long line here."}}
     </p>
     {{template "diff-table" .BlockDiff}}
+    {{end}}
+
+    {{if .FieldDiff}}
+    <h3 style="margin-top:var(--space-4);margin-bottom:var(--space-2)">{{t "Fields"}}</h3>
+    {{template "diff-table" .FieldDiff}}
     {{end}}
 
     {{end}}

@@ -4,11 +4,15 @@
 package admin
 
 import (
+	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/holzcloud/holzcloud-cms/internal/block"
+	"github.com/holzcloud/holzcloud-cms/internal/field"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
 	"github.com/holzcloud/holzcloud-cms/internal/textdiff"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
@@ -44,8 +48,9 @@ type pageCompareData struct {
 	// is what the screen shows instead of an empty table.
 	TextDiff  []textdiff.Line
 	BlockDiff []textdiff.Line
+	FieldDiff []textdiff.Line
 
-	// Unchanged is true when neither half differs. Two versions can be
+	// Unchanged is true when nothing differs. Two versions can be
 	// genuinely identical — a save that changed only the title, for one.
 	Unchanged bool
 }
@@ -110,7 +115,13 @@ func (h *Handler) HandlePageRevisionCompare(w http.ResponseWriter, r *http.Reque
 	if textdiff.Changed(fromBlockText, toBlockText) {
 		data.BlockDiff = textdiff.Compact(textdiff.Lines(fromBlockText, toBlockText), diffContext)
 	}
-	data.Unchanged = len(data.TextDiff) == 0 && len(data.BlockDiff) == 0
+	// A revision from before fields were recorded cannot be compared in them.
+	fromFields, fromKnown := fieldsOf(fromRev, p)
+	toFields, toKnown := fieldsOf(toRev, p)
+	if fromKnown && toKnown && textdiff.Changed(fromFields, toFields) {
+		data.FieldDiff = textdiff.Compact(textdiff.Lines(fromFields, toFields), diffContext)
+	}
+	data.Unchanged = len(data.TextDiff) == 0 && len(data.BlockDiff) == 0 && len(data.FieldDiff) == 0
 
 	data.ActiveNav = "pages"
 	data.CurrentWebsite = ws
@@ -138,6 +149,31 @@ func (h *Handler) pickRevision(raw string, revisions []page.Revision, preferOlde
 		return nil
 	}
 	return &revisions[0]
+}
+
+// fieldsOf renders the website's own fields of one end as readable lines, one
+// per value. False means the revision did not record them.
+func fieldsOf(rev *page.Revision, p *page.Page) (string, bool) {
+	raw := p.Fields
+	if rev != nil {
+		if rev.Fields == nil {
+			return "", false
+		}
+		raw = *rev.Fields
+	}
+	data := field.Decode(raw)
+	var b strings.Builder
+	for _, key := range slices.Sorted(maps.Keys(data.Values)) {
+		fmt.Fprintf(&b, "%s: %s\n", key, data.Values[key])
+	}
+	for _, group := range slices.Sorted(maps.Keys(data.Rows)) {
+		for i, row := range data.Rows[group] {
+			for _, key := range slices.Sorted(maps.Keys(row)) {
+				fmt.Fprintf(&b, "%s %d, %s: %s\n", group, i+1, key, row[key])
+			}
+		}
+	}
+	return b.String(), true
 }
 
 // versionOf returns the text, the blocks and the label of one end. A nil

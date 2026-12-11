@@ -12,6 +12,7 @@ import (
 
 	"github.com/holzcloud/holzcloud-cms/internal/activity"
 	"github.com/holzcloud/holzcloud-cms/internal/block"
+	"github.com/holzcloud/holzcloud-cms/internal/field"
 	"github.com/holzcloud/holzcloud-cms/internal/locale"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
 )
@@ -370,7 +371,7 @@ func listRevisions(d Deps) Tool {
 	return Tool{
 		Name: "list_revisions",
 		Description: "Lists the older versions of a page, newest first. Every save that changed " +
-			"title, address or content left one; the last 20 are kept.",
+			"title, address, content or the website's own fields left one; the last 20 are kept.",
 		InputSchema: idOnly,
 		Run: func(c Call) (any, error) {
 			var a idArgs
@@ -438,7 +439,8 @@ func readRevision(d Deps) Tool {
 	return Tool{
 		Name: "read_revision",
 		Description: "Fetches one older version of a page with its complete body — markdown, " +
-			"and the blocks when the page was built from blocks at the time.",
+			"the blocks when the page was built from blocks at the time, and the website's own " +
+			"fields and groups. An old revision may hold no fields at all.",
 		InputSchema: revisionOnly,
 		Run: func(c Call) (any, error) {
 			var a struct {
@@ -453,6 +455,11 @@ func readRevision(d Deps) Tool {
 			}
 			out := revisionBrief(*rev)
 			out["markdown"] = rev.ContentMarkdown
+			if rev.Fields != nil {
+				data := field.Decode(*rev.Fields)
+				out["fields"] = map[string]string(data.Values)
+				out["groups"] = data.Rows
+			}
 			if rev.Blocks != "" {
 				set := block.Builtin
 				if ops, err := d.pageOps(); err == nil {
@@ -471,8 +478,9 @@ func restoreRevision(d Deps) Tool {
 	return Tool{
 		Name:   "restore_revision",
 		Writes: true,
-		Description: "Puts an older version back: title and content (text or blocks) return, " +
-			"address, status and settings stay. The state it replaces becomes a revision itself, " +
+		Description: "Puts an older version back: title, content (text or blocks) and the website's " +
+			"own fields and groups return, address, status and settings stay. A revision " +
+			"from before fields were recorded leaves the current fields as they are. The state it replaces becomes a revision itself, " +
 			"so the restore can be undone the same way.",
 		InputSchema: revisionOnly,
 		Run: func(c Call) (any, error) {
