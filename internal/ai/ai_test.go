@@ -406,7 +406,12 @@ func TestEveryToolHasASchema(t *testing.T) {
 // useless for these checks.
 func setUpWithFields(t *testing.T) (*httptest.Server, *field.Store, int64, string) {
 	t.Helper()
-	database := newTestDB(t)
+	return serveWithFields(t, newTestDB(t))
+}
+
+// serveWithFields is setUpWithFields over a database the caller keeps hold of.
+func serveWithFields(t *testing.T, database *db.DB) (*httptest.Server, *field.Store, int64, string) {
+	t.Helper()
 
 	domains := domain.NewStore(database)
 	ws, err := domains.CreateWebsite(context.Background(), "Testhof", "")
