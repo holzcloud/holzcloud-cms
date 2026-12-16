@@ -183,6 +183,21 @@ while the volume you mounted for data stays empty.
 | `HOLZCLOUD_ARGON2_CONCURRENCY` | `2` | How many password checks may run at once (1 to 64); the peak memory is this times `HOLZCLOUD_ARGON2_MEMORY`. A check finding every slot busy waits up to 1.5 s (a signed-in person's own action up to 10 s), then is answered "busy, try again" and never counted as a wrong password. The start-up log line `password checks bounded` states the peak, including older hashes made with a larger memory setting |
 | `HOLZCLOUD_ORDER_MAILS_PER_HOUR` | `60` | How many order confirmations one website sends per hour (1 to 10000). An order past it is refused (no order, no stock taken, no mail) and the customer is asked to try again later or contact the shop. Fixed beside it, and not a setting: one address receives at most 3 order confirmations from a website in 24 hours, and an order past that is refused the same way |
 
+The shop has further limits that are not settings. One network (an IPv4 address,
+an IPv6 /64) places at most 10 orders an hour and starts at most 30 new baskets
+an hour; a website starts at most 1000 new baskets an hour; and a basket nobody
+has changed for 30 days is deleted by an hourly job. A customer who reports
+"Your order cannot be taken just now" (in the theme's language) has met one of
+the three order limits: the address's 3 confirmations in 24 hours, the network's
+10 orders or the website's `HOLZCLOUD_ORDER_MAILS_PER_HOUR`. Nothing was stored.
+The log has a Warn line `order refused: a limit is reached` whose `limit` is
+`recipient`, `network` or `website`, never the address. A basket that cannot be
+started is answered 429 and leaves no such line. The hourly counts are kept in
+memory, so a restart clears them. Behind a reverse proxy
+`HOLZCLOUD_TRUSTED_PROXIES` must name it: an unlisted proxy on a loopback,
+private or link-local address gets no network limit, and one on a public address
+counts as one network, so the whole shop shares its 10 orders.
+
 A form that answers "Service Unavailable" or "Too Many Requests" to a submission
 with a file means the upload bounds are full, not that something is broken: four
 submissions with files are taken at once on the whole server (all websites
