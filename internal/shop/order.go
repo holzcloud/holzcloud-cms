@@ -40,11 +40,13 @@ const (
 // ErrOutOfStock is returned when the basket can no longer be fulfilled.
 //
 // It names the article, because "something in your basket ran out" sends the
-// customer back to compare a list against a shop.
+// customer back to compare a list against a shop. The checkout reads Title and
+// says the sentence from the theme's catalogue, in the language of the page;
+// Error is for logs and wrapping.
 type ErrOutOfStock struct{ Title string }
 
 func (e ErrOutOfStock) Error() string {
-	return e.Title + " ist nicht mehr in der benötigten Menge verfügbar"
+	return e.Title + " is no longer available in the quantity needed"
 }
 
 // ErrCartEmpty is what Place returns when the basket has no orderable line
