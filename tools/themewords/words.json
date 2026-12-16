@@ -73,9 +73,9 @@
  },
  "An entry is too long. Please shorten it and send the order again.": {
   "de": "Eine Angabe ist zu lang. Bitte kürzen Sie sie und senden Sie die Bestellung noch einmal ab.",
-  "es": "Uno de los datos es demasiado largo. Acórtalo y vuelve a enviar el pedido.",
+  "es": "Uno de los datos es demasiado largo. Acórtelo y vuelva a enviar el pedido.",
   "fr": "Une saisie est trop longue. Veuillez la raccourcir et envoyer à nouveau la commande.",
-  "it": "Un dato è troppo lungo. Accorcialo e invia di nuovo l'ordine."
+  "it": "Un dato è troppo lungo. Lo accorci e invii di nuovo l'ordine."
  },
  "Back": {
   "de": "Zurück",
@@ -205,9 +205,9 @@
  },
  "Enter above what you are looking for.": {
   "de": "Geben Sie oben ein, wonach Sie suchen.",
-  "es": "Indica arriba lo que buscas.",
+  "es": "Indique arriba lo que busca.",
   "fr": "Indiquez ci-dessus ce que vous cherchez.",
-  "it": "Indica sopra che cosa cerchi."
+  "it": "Indichi sopra che cosa cerca."
  },
  "Farm shop": {
   "de": "Hofladen",
@@ -427,9 +427,9 @@
  },
  "Please check your details and send the order again.": {
   "de": "Bitte prüfen Sie Ihre Angaben und senden Sie die Bestellung noch einmal ab.",
-  "es": "Revisa tus datos y vuelve a enviar el pedido.",
+  "es": "Revise sus datos y vuelva a enviar el pedido.",
   "fr": "Veuillez vérifier vos informations et envoyer à nouveau la commande.",
-  "it": "Controlla i tuoi dati e invia di nuovo l'ordine."
+  "it": "Controlli i Suoi dati e invii di nuovo l'ordine."
  },
  "Post": {
   "de": "Beitrag",
@@ -631,9 +631,9 @@
  },
  "The site is being built right now — do look in again soon.": {
   "de": "Hier entsteht gerade die Seite — schauen Sie bald wieder vorbei.",
-  "es": "El sitio se está construyendo — vuelve pronto.",
+  "es": "El sitio se está construyendo — vuelva pronto.",
   "fr": "Le site est en cours de construction — revenez bientôt.",
-  "it": "Il sito è in costruzione — torna presto."
+  "it": "Il sito è in costruzione — ripassi presto."
  },
  "There is nothing for sale here yet.": {
   "de": "Hier steht noch nichts zum Verkauf.",
@@ -727,9 +727,9 @@
  },
  "Type something to search for above.": {
   "de": "Gib oben einen Suchbegriff ein.",
-  "es": "Escribe arriba un término de búsqueda.",
+  "es": "Escriba arriba un término de búsqueda.",
   "fr": "Saisissez ci-dessus un terme à rechercher.",
-  "it": "Inserisci sopra un termine di ricerca."
+  "it": "Inserisca sopra un termine di ricerca."
  },
  "VAT number (optional)": {
   "de": "UID / MWST-Nummer (freiwillig)",
@@ -751,9 +751,9 @@
  },
  "We have received your order.": {
   "de": "Wir haben Ihre Bestellung erhalten.",
-  "es": "Hemos recibido tu pedido.",
+  "es": "Hemos recibido su pedido.",
   "fr": "Nous avons bien reçu votre commande.",
-  "it": "Abbiamo ricevuto il tuo ordine."
+  "it": "Abbiamo ricevuto il Suo ordine."
  },
  "We will be back shortly.": {
   "de": "Wir sind gleich wieder da.",
@@ -781,27 +781,27 @@
  },
  "What are you looking for?": {
   "de": "Wonach suchst du?",
-  "es": "¿Qué estás buscando?",
+  "es": "¿Qué está buscando?",
   "fr": "Que cherchez-vous ?",
-  "it": "Che cosa cerchi?"
+  "it": "Che cosa cerca?"
  },
  "You will then be taken to": {
   "de": "Danach geht es weiter zu",
-  "es": "Después continuarás hacia",
+  "es": "Después continuará hacia",
   "fr": "Vous serez ensuite redirigé vers",
   "it": "Poi si prosegue verso"
  },
  "Your order": {
   "de": "Ihre Bestellung",
-  "es": "Tu pedido",
+  "es": "Su pedido",
   "fr": "Votre commande",
-  "it": "Il tuo ordine"
+  "it": "Il Suo ordine"
  },
  "Your remark": {
   "de": "Ihre Bemerkung",
-  "es": "Tu observación",
+  "es": "Su observación",
   "fr": "Votre remarque",
-  "it": "La tua nota"
+  "it": "La Sua nota"
  },
  "excl. VAT": {
   "de": "exkl. MWST",
@@ -823,9 +823,15 @@
  },
  "Your order cannot be taken just now. Please try again later or contact the shop.": {
   "de": "Ihre Bestellung kann im Moment nicht angenommen werden. Bitte versuchen Sie es später noch einmal oder melden Sie sich beim Shop.",
-  "es": "Ahora mismo no podemos aceptar tu pedido. Inténtalo de nuevo más tarde o ponte en contacto con la tienda.",
+  "es": "Ahora mismo no podemos aceptar su pedido. Inténtelo de nuevo más tarde o póngase en contacto con la tienda.",
   "fr": "Votre commande ne peut pas être enregistrée pour le moment. Veuillez réessayer plus tard ou contacter la boutique.",
-  "it": "Al momento non possiamo accettare il tuo ordine. Riprova più tardi o contatta il negozio."
+  "it": "Al momento non possiamo accettare il Suo ordine. Riprovi più tardi o contatti il negozio."
+ },
+ "%s is no longer available in the quantity needed. Please adjust your cart.": {
+  "de": "%s ist nicht mehr in der benötigten Menge verfügbar. Bitte passen Sie den Warenkorb an.",
+  "es": "%s ya no está disponible en la cantidad solicitada. Modifique su carrito.",
+  "fr": "%s n'est plus disponible dans la quantité demandée. Veuillez modifier votre panier.",
+  "it": "%s non è più disponibile nella quantità richiesta. Modifichi il carrello."
  },
  "nothing was found.": {
   "de": "wurde nichts gefunden.",
@@ -835,9 +841,9 @@
  },
  "nothing was found. Try a single word.": {
   "de": "wurde nichts gefunden. Versuchen Sie es mit einem einzelnen Wort.",
-  "es": "no se encontró nada. Prueba con una sola palabra.",
+  "es": "no se encontró nada. Pruebe con una sola palabra.",
   "fr": "rien n'a été trouvé. Essayez avec un seul mot.",
-  "it": "non è stato trovato nulla. Prova con una sola parola."
+  "it": "non è stato trovato nulla. Provi con una sola parola."
  },
  "this page is visible through a link, but it is not published.": {
   "de": "diese Seite ist über einen Link sichtbar, aber nicht veröffentlicht.",

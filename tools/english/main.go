@@ -140,7 +140,6 @@ var germanVoice = map[string]bool{
 	"internal/public/checkout.go": true,
 	"internal/public/pagedata.go": true,
 	"internal/shop/cart.go":       true,
-	"internal/shop/order.go":      true,
 	"internal/shop/product.go":    true,
 	"internal/outbox/compose.go":  true,
 	// The invoice and the delivery note. They lie in package admin because an

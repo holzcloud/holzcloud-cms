@@ -33,6 +33,7 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Einzeilige Felder der Kasse nehmen keine Zeilenumbrüche und Steuerzeichen mehr an.
 - Eine Bestellung wird nur noch von der Kassenseite selbst angenommen, und das Bestellformular ist in der Grösse und je Feld in der Länge begrenzt.
 - Anfragen ohne Warenkorb legen höchstens 30 neue Warenkörbe pro Netz und 1000 pro Website und Stunde an.
+- Die mitgelieferten Vorlagen siezen Besucher jetzt auch auf Spanisch («usted») und Italienisch («Lei»).
 
 ### Behoben
 
@@ -40,11 +41,13 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Warenkörbe, die 30 Tage niemand angerührt hat, werden gelöscht.
 - Ein ausverkaufter Artikel legt keinen leeren Warenkorb mehr an.
 - Die Kasse nimmt keine E-Mail-Adresse mit mehr als 254 Zeichen mehr an.
+- Die Meldung zu einem ausverkauften Artikel an der Kasse erscheint in der Sprache der Seite und nicht mehr immer auf Deutsch.
 
 ### Gut zu wissen
 
 - Die neue Variable `HOLZCLOUD_ORDER_MAILS_PER_HOUR` (Standard 60) legt fest, wie viele Bestellbestätigungen eine Website pro Stunde verschickt.
 - Die Kasse setzt das neue Cookie `hc_kasse` (zwei Stunden); in einem Shop die Datenschutzseite neu erzeugen oder ihre Cookie-Tabelle ergänzen.
+- Eine eigene Vorlage übersetzt die Meldung zu einem ausverkauften Artikel mit dem Schlüssel `%s is no longer available in the quantity needed. Please adjust your cart.` in `lang/<tag>.json`; fehlt er, erscheint sie englisch.
 
 ## 0.1.12 — 2026-12-16
 
