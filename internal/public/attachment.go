@@ -449,22 +449,7 @@ func (h *Handler) takeAttachments(w http.ResponseWriter, r *http.Request, websit
 		return "", nil, false, &uploadRefusal{Status: http.StatusRequestEntityTooLarge}
 	}
 
-	// A network that names a visitor shares a bound with that network only. An
-	// address that names none (loopback, private, link-local: a proxy that
-	// HOLZCLOUD_TRUSTED_PROXIES does not cover) meets the server bound alone:
-	// every visitor would share it, and one stranger would close the form for
-	// everyone. ThrottleKey writes the once-only warning that names the
-	// remedy.
-	network := ""
-	if key, public := h.clientIP.ThrottleKey(r); public {
-		network = key
-	} else if h.clientIP != nil && h.clientIP.IsTrustedPeer(r) && !isAddressKey(key) {
-		// A trusted proxy forwarded something that is no address at all:
-		// one that passes X-Forwarded-For on without appending. Whatever the
-		// sender wrote there, it shares one network and its bounds
-		// rather than meeting only the server's.
-		network = unreadableNetwork
-	}
+	network := h.visitorNetwork(r)
 	// The keeper is made at once, so that the deferred Close below removes the
 	// spool and gives back the slot, once the first file took one, on every
 	// path that does not hand the keeper on: a refusal, an early return, a
@@ -671,6 +656,30 @@ func (h *Handler) takeAttachments(w http.ResponseWriter, r *http.Request, websit
 	}
 	handedOn = true
 	return fields.Encode(), keeper, true, nil
+}
+
+// visitorNetwork is the network a request counts under, for the upload bounds
+// and for the shop's hourly budgets (shop_budget.go).
+//
+// A network that names a visitor shares a bound with that network only. An
+// address that names none (loopback, private, link-local: a proxy that
+// HOLZCLOUD_TRUSTED_PROXIES does not cover) gets the empty key, which skips the
+// network bound and leaves the server's or the website's: every visitor would
+// share it, and one stranger would close the form or the shop for everyone.
+// ThrottleKey writes the once-only warning that names the remedy.
+func (h *Handler) visitorNetwork(r *http.Request) string {
+	key, public := h.clientIP.ThrottleKey(r)
+	if public {
+		return key
+	}
+	// A trusted proxy forwarded something that is no address at all: one that
+	// passes X-Forwarded-For on without appending. Whatever the sender wrote
+	// there, it shares one network and its bounds rather than meeting only the
+	// server's.
+	if h.clientIP != nil && h.clientIP.IsTrustedPeer(r) && !isAddressKey(key) {
+		return unreadableNetwork
+	}
+	return ""
 }
 
 // unreadableNetwork is the network key of every request whose forwarded

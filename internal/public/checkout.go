@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/auth"
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/dsr"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
@@ -213,20 +214,41 @@ func isFourDigits(s string) bool {
 	return true
 }
 
-// checkoutRetryAfter is what an order refused for a limit on the confirmations
-// is told to wait.
+// checkoutRetryAfter is what an order refused for a limit, on the confirmations
+// or on the network's orders, is told to wait.
 const checkoutRetryAfter = time.Hour
 
 // placeOrder writes the order and sends the customer to the confirmation.
 func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *domain.Website,
 	set shop.Settings, audience shop.Audience, cart *shop.Cart, values checkoutValues) error {
 
+	// The network's budget is reserved inside the order's transaction and not
+	// before it: only there is it known that this submit would place an order.
+	// The write transaction lets one of the two clicks on one basket through
+	// first, and the second finds the basket empty before any hook runs, so it
+	// is never refused for a budget the first one used up. An order that fails,
+	// here or later, gives the reservation back. The hook runs first and makes
+	// no database call.
+	var reserved *auth.Attempt
+	defer func() {
+		if reserved != nil {
+			reserved.Refund() // nothing, after Fail
+		}
+	}()
+	hooks := []shop.OrderHook{func(context.Context, *sql.Tx, *shop.Order) error {
+		attempt, ok := h.reserveCheckout(r)
+		if !ok {
+			return errNetworkBudget
+		}
+		reserved = attempt
+		return nil
+	}}
+
 	// The confirmation and the operator's notification are written now and sent
 	// by the background run. They are queued through the order's own
 	// transaction: they commit with the order or not at all, and the limits on
 	// confirmations are counted where no second order can slip in between. A
 	// refusal for a limit refuses the order, on purpose.
-	var hooks []shop.OrderHook
 	if h.outbox != nil {
 		// Built before Place: the site's address may be read from the database,
 		// which nothing inside the transaction may do.
@@ -253,11 +275,11 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 			http.Redirect(w, r, cartPath, http.StatusSeeOther)
 			return nil
 		}
-		if limit := confirmationLimit(err); limit != "" {
+		if limit := refusingLimit(err); limit != "" {
 			// The limit's name and never the address. The visitor is told
-			// neither: both limits answer alike, so the answer does not say
+			// neither: all the limits answer alike, so the answer does not say
 			// whether an address has ordered before.
-			slog.Warn("order refused: limit on order confirmations reached",
+			slog.Warn("order refused: a limit is reached",
 				"website", website.ID, "limit", limit)
 			web.RetryAfter(w, checkoutRetryAfter)
 			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
@@ -272,6 +294,9 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 				soldOut.Error()+". Bitte passen Sie den Warenkorb an.", http.StatusOK)
 		}
 		return fmt.Errorf("place order: %w", err)
+	}
+	if reserved != nil {
+		reserved.Fail() // the order is written: it counts
 	}
 
 	// The basket is gone; keeping the cookie would show an empty one forever.
@@ -292,10 +317,12 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 	return nil
 }
 
-// confirmationLimit names the limit on order confirmations that refused an
-// order, or "" when err is something else.
-func confirmationLimit(err error) string {
+// refusingLimit names the limit that refused an order, on the confirmations or
+// on the network's orders, or "" when err is something else.
+func refusingLimit(err error) string {
 	switch {
+	case errors.Is(err, errNetworkBudget):
+		return "network"
 	case errors.Is(err, outbox.ErrRecipientLimit):
 		return "recipient"
 	case errors.Is(err, outbox.ErrWebsiteLimit):

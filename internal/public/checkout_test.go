@@ -168,7 +168,17 @@ func checkoutRequest(method string, ws *domain.Website, token string, body io.Re
 // sendCheckout posts form with the basket's cookie and the given further
 // cookies.
 func sendCheckout(h *Handler, ws *domain.Website, token string, form url.Values, cookies ...*http.Cookie) (*httptest.ResponseRecorder, error) {
+	return sendCheckoutFrom(h, ws, token, form, nil, cookies...)
+}
+
+// sendCheckoutFrom is sendCheckout from the client address prepare puts into
+// the request (from, via); nil leaves httptest's own.
+func sendCheckoutFrom(h *Handler, ws *domain.Website, token string, form url.Values,
+	prepare func(*http.Request), cookies ...*http.Cookie) (*httptest.ResponseRecorder, error) {
 	req := checkoutRequest(http.MethodPost, ws, token, strings.NewReader(form.Encode()), cookies...)
+	if prepare != nil {
+		prepare(req)
+	}
 	rec := httptest.NewRecorder()
 	err := h.HandleCheckout(rec, req)
 	return rec, err
@@ -179,6 +189,13 @@ func sendCheckout(h *Handler, ws *domain.Website, token string, form url.Values,
 // test, because tests call it from their own goroutines.
 func checkoutPost(h *Handler, ws *domain.Website, token, email string) (*httptest.ResponseRecorder, error) {
 	return sendCheckout(h, ws, token, checkoutForm(email), readStamp(h, ws))
+}
+
+// checkoutPostFrom is checkoutPost from a client address of the test's choice,
+// which is what decides the network a checkout counts under.
+func checkoutPostFrom(h *Handler, ws *domain.Website, token, email string,
+	prepare func(*http.Request)) (*httptest.ResponseRecorder, error) {
+	return sendCheckoutFrom(h, ws, token, checkoutForm(email), prepare, readStamp(h, ws))
 }
 
 // ordersStockAndMails reads what a checkout leaves behind.
