@@ -21,6 +21,16 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.12 — 2026-12-16
+
+### Behoben
+
+- Bekannte Sicherheitslücken in der Go-Standardbibliothek und in `golang.org/x/net` sind geschlossen (Go 1.26.12, `x/net` 0.64.0, `x/crypto` 0.60.0).
+
+### Gut zu wissen
+
+- Bitte bald aktualisieren; an der Bedienung ändert sich nichts.
+
 ## 0.1.11 — 2026-12-11
 
 ### Behoben

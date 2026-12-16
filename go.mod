@@ -3,7 +3,7 @@
 
 module github.com/holzcloud/holzcloud-cms
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/alexedwards/scs/v2 v2.9.0
@@ -12,9 +12,9 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/yuin/goldmark v1.8.7
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0
 )

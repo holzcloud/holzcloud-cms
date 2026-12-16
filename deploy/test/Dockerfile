@@ -15,7 +15,7 @@
 
 # Named by digest as well as by tag, like the root Dockerfile. BASE_IMAGE can
 # still be overridden (debian:trixie-slim, see README.md).
-ARG GO_IMAGE=golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
+ARG GO_IMAGE=golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
 ARG BASE_IMAGE=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 # Stage build: cross-compiled on the native builder, so an amd64 image on an
