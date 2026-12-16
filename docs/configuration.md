@@ -120,6 +120,10 @@ changes: every resource still comes from this server, and the content security
 policy is unchanged. What is sent is plain text, never HTML — tracking pixels and
 remotely loaded images have as little business in a mailbox as on a page.
 
+If a website with a shop has no address under *Report orders to*, replies to its
+order confirmations arrive at the sender address (the website's own account or
+`HOLZCLOUD_SMTP_FROM`), so that mailbox must be read.
+
 The state is shown in the admin under *E-mail*, together with a test send to your
 own address.
 
