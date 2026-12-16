@@ -448,7 +448,10 @@ func (l *LoginLimiter) RetryAfter(keys ...string) time.Duration {
 	var longest time.Duration
 	for _, key := range keys {
 		times := l.recentLocked(storeKey(key), now)
-		if len(times) < l.max {
+		// Nothing recorded is nothing to wait for, also on an axis whose limit
+		// is zero: the account axis of an evicting throttle, which RetryAfter
+		// asks too.
+		if len(times) == 0 || len(times) < l.max {
 			continue
 		}
 		if wait := times[0].Add(l.window).Sub(now); wait > longest {

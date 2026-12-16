@@ -5,15 +5,20 @@ package public
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/auth"
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
@@ -355,5 +360,245 @@ func TestEveryLimitRefusesTheSameWay(t *testing.T) {
 	}
 	if !strings.Contains(byNetwork.Body.String(), refusalInGerman) {
 		t.Errorf("the form does not say %q:\n%s", refusalInGerman, byNetwork.Body)
+	}
+}
+
+// cartRefusal is the catalogue's sentence for a basket that cannot be started.
+const cartRefusal = "The shop cannot start a new basket just now. Please try again later."
+
+// addToBasket presses the "add to basket" button of one article, as a German
+// visitor does who carries that basket cookie, or none when token is empty.
+func addToBasket(h *Handler, ws *domain.Website, slug, token string,
+	prepare func(*http.Request)) (*httptest.ResponseRecorder, error) {
+	form := url.Values{"artikel": {slug}, "menge": {"1"}}
+	req := httptest.NewRequest(http.MethodPost, cartAddPath, strings.NewReader(form.Encode()))
+	req.Host = "demo.test"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if token != "" {
+		req.AddCookie(&http.Cookie{Name: shop.CartCookieName, Value: token})
+	}
+	req = req.WithContext(domain.WebsiteToContext(i18n.WithLang(req.Context(), "de"), ws))
+	if prepare != nil {
+		prepare(req)
+	}
+	rec := httptest.NewRecorder()
+	err := h.HandleCartAdd(rec, req)
+	return rec, err
+}
+
+// mustAdd is addToBasket on the test's own goroutine.
+func mustAdd(t *testing.T, h *Handler, ws *domain.Website, slug, token string,
+	prepare func(*http.Request)) *httptest.ResponseRecorder {
+	t.Helper()
+	rec, err := addToBasket(h, ws, slug, token, prepare)
+	if err != nil {
+		t.Fatalf("add to basket: %v", err)
+	}
+	return rec
+}
+
+// added reports whether the answer is the redirect to the basket.
+func added(rec *httptest.ResponseRecorder) bool {
+	return rec.Code == http.StatusSeeOther && rec.Header().Get("Location") == cartPath
+}
+
+// startBaskets starts n baskets without a cookie from one client address and
+// requires each to be taken.
+func startBaskets(t *testing.T, h *Handler, ws *domain.Website, n int, prepare func(*http.Request)) {
+	t.Helper()
+	for i := 1; i <= n; i++ {
+		if rec := mustAdd(t, h, ws, "bank", "", prepare); !added(rec) {
+			t.Fatalf("basket %d of %d = %d %s; want 303 to %s", i, n, rec.Code, rec.Body, cartPath)
+		}
+	}
+}
+
+// cartRows is how many baskets the website has stored.
+func cartRows(t *testing.T, database *db.DB, ws *domain.Website) int {
+	t.Helper()
+	var n int
+	if err := database.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM carts WHERE website_id = $1`, ws.ID).Scan(&n); err != nil {
+		t.Fatalf("count baskets: %v", err)
+	}
+	return n
+}
+
+// refusedBasket requires the answer to a basket that was not started.
+func refusedBasket(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d %q; want 429", rec.Code, rec.Header().Get("Location"))
+	}
+	if secs, err := strconv.Atoi(rec.Header().Get("Retry-After")); err != nil || secs < 3500 || secs > 3600 {
+		t.Errorf("Retry-After = %q; want about an hour", rec.Header().Get("Retry-After"))
+	}
+	want := i18n.T("de", cartRefusal)
+	if want == cartRefusal {
+		t.Error("the German catalogue does not translate the refusal")
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != want {
+		t.Errorf("body = %q; want %q", got, want)
+	}
+	if c := rec.Header().Values("Set-Cookie"); len(c) != 0 {
+		t.Errorf("the refusal set cookies: %q", c)
+	}
+}
+
+// A request without a basket writes one, so a network starts only so many an
+// hour.
+func TestANetworkStartsAtMostThirtyBasketsAnHour(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	stockedProduct(t, database, ws)
+
+	startBaskets(t, h, ws, 30, from("203.0.113.30:5000"))
+	refusedBasket(t, mustAdd(t, h, ws, "bank", "", from("203.0.113.30:5001")))
+	if n := cartRows(t, database, ws); n != 30 {
+		t.Errorf("%d baskets stored, want 30", n)
+	}
+
+	startBaskets(t, h, ws, 1, from("203.0.113.31:5000"))
+}
+
+// The budget is for starting a basket. Whoever has one keeps using it.
+func TestABasketCookieNeverSpendsTheBudget(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	productID := stockedProduct(t, database, ws)
+	token := freshBasket(t, database, ws, productID)
+	network := from("203.0.113.30:5000")
+
+	// An unknown article spends nothing, and neither does a basket that is
+	// there.
+	for range 3 {
+		if rec := mustAdd(t, h, ws, "gibt-es-nicht", "", network); rec.Code != http.StatusNotFound {
+			t.Fatalf("unknown article = %d; want 404", rec.Code)
+		}
+		if rec := mustAdd(t, h, ws, "bank", token, network); !added(rec) {
+			t.Fatalf("adding to a basket that is there = %d", rec.Code)
+		}
+	}
+	startBaskets(t, h, ws, 30, network)
+
+	before := cartRows(t, database, ws)
+	if rec := mustAdd(t, h, ws, "bank", token, network); !added(rec) {
+		t.Errorf("a basket that is there, past the budget = %d; want 303", rec.Code)
+	}
+	if rec := mustAdd(t, h, ws, "bank", "a-basket-that-was-swept", network); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("a cookie naming no basket = %d; want 429", rec.Code)
+	}
+	if n := cartRows(t, database, ws); n != before {
+		t.Errorf("%d baskets stored, want the %d from before", n, before)
+	}
+}
+
+// An article that cannot be ordered starts no basket: no row, no cookie and
+// nothing off the budget.
+func TestASoldOutProductStartsNoBasket(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	stockedProduct(t, database, ws)
+	_, soldOutID := basketWith(t, database, ws, 1)
+	if _, err := database.Write.ExecContext(context.Background(),
+		`UPDATE products SET stock = 0 WHERE id = $1`, soldOutID); err != nil {
+		t.Fatal(err)
+	}
+	network := from("203.0.113.32:5000")
+	before := cartRows(t, database, ws)
+
+	for range 5 {
+		rec := mustAdd(t, h, ws, "hocker", "", network)
+		if to := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || to != "/shop/hocker" {
+			t.Fatalf("sold out = %d %q; want 303 to /shop/hocker", rec.Code, to)
+		}
+		if c := rec.Header().Values("Set-Cookie"); len(c) != 0 {
+			t.Fatalf("a sold-out article set cookies: %q", c)
+		}
+	}
+	if n := cartRows(t, database, ws); n != before {
+		t.Errorf("%d baskets stored, want the %d from before", n, before)
+	}
+
+	startBaskets(t, h, ws, 30, network)
+	refusedBasket(t, mustAdd(t, h, ws, "bank", "", network))
+}
+
+// The website's own ceiling holds when the networks are many, and for a request
+// that names no network at all.
+func TestAWebsiteStartsAtMostItsBasketCeiling(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	stockedProduct(t, database, ws)
+	h.cartSites = auth.NewEvictingThrottle(5, time.Hour)
+
+	for i := 1; i <= 5; i++ {
+		startBaskets(t, h, ws, 1, from(fmt.Sprintf("203.0.113.%d:5000", 40+i)))
+	}
+	refusedBasket(t, mustAdd(t, h, ws, "bank", "", from("203.0.113.46:5000")))
+	refusedBasket(t, mustAdd(t, h, ws, "bank", "", from("10.0.0.5:5000")))
+	if n := cartRows(t, database, ws); n != 5 {
+		t.Errorf("%d baskets stored, want 5", n)
+	}
+
+	other := seedWebsite(t, database, "Zweiter Laden")
+	shopSite(t, h, database, other)
+	stockedProduct(t, database, other)
+	startBaskets(t, h, other, 1, from("203.0.113.46:5000"))
+
+	// The website refused the network's requests, so they are off its own
+	// budget again.
+	startBaskets(t, h, other, 4, from("203.0.113.46:5000"))
+	h.cartSites = auth.NewEvictingThrottle(cartWebsitePerHour, time.Hour)
+	startBaskets(t, h, ws, 30-5, from("203.0.113.46:5000"))
+	refusedBasket(t, mustAdd(t, h, ws, "bank", "", from("203.0.113.46:5000")))
+}
+
+// A burst without a cookie from one network writes thirty baskets and not one
+// more.
+func TestParallelCookielessAddsStayWithinTheBudget(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	stockedProduct(t, database, ws)
+	const burst = 40
+
+	type answer struct {
+		rec *httptest.ResponseRecorder
+		err error
+	}
+	answers := make(chan answer, burst)
+	start := make(chan struct{})
+	for range burst {
+		go func() {
+			<-start
+			rec, err := addToBasket(h, ws, "bank", "", from("203.0.113.33:5000"))
+			answers <- answer{rec, err}
+		}()
+	}
+	close(start)
+
+	var taken, refused int
+	for range burst {
+		a := <-answers
+		switch {
+		case a.err != nil:
+			t.Errorf("add to basket: %v", a.err)
+		case added(a.rec):
+			taken++
+		case a.rec.Code == http.StatusTooManyRequests:
+			refused++
+		}
+	}
+	if taken != 30 || refused != 10 {
+		t.Errorf("%d taken and %d refused; want 30 and 10", taken, refused)
+	}
+	if n := cartRows(t, database, ws); n != 30 {
+		t.Errorf("%d baskets stored, want 30", n)
+	}
+}
+
+// The numbers docs/configuration.md and deploy/DEPLOY.md name.
+func TestTheShopBudgetsAreTheDocumentedNumbers(t *testing.T) {
+	if checkoutNetworkPerHour != 10 || cartNetworkPerHour != 30 || cartWebsitePerHour != 1000 {
+		t.Errorf("budgets = %d orders, %d and %d baskets; want 10, 30 and 1000",
+			checkoutNetworkPerHour, cartNetworkPerHour, cartWebsitePerHour)
+	}
+	if shopBudgetWindow != time.Hour {
+		t.Errorf("window = %v; want one hour", shopBudgetWindow)
 	}
 }

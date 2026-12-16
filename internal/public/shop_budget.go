@@ -6,6 +6,7 @@ package public
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/auth"
@@ -47,4 +48,37 @@ func (h *Handler) reserveCheckout(r *http.Request) (*auth.Attempt, bool) {
 	}
 	attempt, _ := h.checkoutNets.Reserve(network, "")
 	return attempt, attempt != nil
+}
+
+// reserveBasket counts one new basket against the request's network and against
+// the website. When either is full it counts nothing and reports false with how
+// long to wait, the longer of the two. A request whose address names no visitor
+// meets the website's bound alone.
+//
+// When ok, the caller settles with release: kept once the basket is written,
+// not kept when it could not be.
+func (h *Handler) reserveBasket(r *http.Request, websiteID int64) (release func(kept bool), wait time.Duration, ok bool) {
+	network := h.visitorNetwork(r)
+	site := strconv.FormatInt(websiteID, 10)
+
+	// The network first, so that one past its own budget does not hold a place
+	// of the website's even for a moment.
+	fromNetwork, wait := h.cartNets.Reserve(network, "")
+	if fromNetwork == nil {
+		return nil, max(wait, h.cartSites.RetryAfter(site, "")), false
+	}
+	fromSite, wait := h.cartSites.Reserve(site, "")
+	if fromSite == nil {
+		fromNetwork.Refund()
+		return nil, wait, false
+	}
+	return func(kept bool) {
+		for _, attempt := range []*auth.Attempt{fromNetwork, fromSite} {
+			if kept {
+				attempt.Fail()
+			} else {
+				attempt.Refund()
+			}
+		}
+	}, 0, true
 }

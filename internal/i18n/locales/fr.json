@@ -1919,6 +1919,7 @@
 "The server, port or user name was changed — please enter the password again.": "Le serveur, le port ou le nom d’utilisateur a changé – veuillez saisir à nouveau le mot de passe.",
 "The setup has expired. Please start again.": "La configuration a expiré. Veuillez recommencer.",
 "The shipping notification could not be stored.": "L'avis d'expédition n'a pas pu être enregistré.",
+"The shop cannot start a new basket just now. Please try again later.": "La boutique ne peut pas créer de nouveau panier pour le moment. Veuillez réessayer plus tard.",
 "The shop is not switched on for this website yet. Enter an address under": "La boutique n'est pas encore activée pour ce site. Saisis une adresse sous",
 "The skipped rows stay where they are; everything else is written.": "Les lignes ignorées restent en l'état ; tout le reste est écrit.",
 "The staff account is deleted for the whole installation, with its sessions. The activity log keeps the staff member's address as the record of what they did.": "Le compte est supprimé pour toute l'installation, avec ses sessions. Le journal d'activité conserve l'adresse de la personne comme trace de ce qu'elle a fait.",

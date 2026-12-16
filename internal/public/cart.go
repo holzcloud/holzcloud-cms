@@ -10,8 +10,10 @@ import (
 	"strconv"
 
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
+	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
 
 // Fixed public routes of the basket. They are literal rather than derived from
@@ -175,18 +177,42 @@ func (h *Handler) HandleCartAdd(w http.ResponseWriter, r *http.Request) error {
 	if product == nil {
 		return h.serve404(w, r, website)
 	}
+	// An article that cannot be ordered goes back to its page before a basket
+	// is looked up: no row, no cookie and nothing off the budget.
+	if !product.Orderable() {
+		http.Redirect(w, r, website.ShopURL()+"/"+product.Slug, http.StatusSeeOther)
+		return nil
+	}
 
-	cart, token, err := h.carts.Ensure(r.Context(), website.ID, shop.TokenFrom(r))
+	cart, err := h.carts.Get(r.Context(), website.ID, shop.TokenFrom(r))
 	if err != nil {
 		return err
 	}
-	shop.SetCartCookie(w, h.secure, token)
+	// The only place a basket is written for a stranger, so the only place to
+	// bound how many there are. A cookie that names a basket never gets here.
+	if cart == nil {
+		release, wait, ok := h.reserveBasket(r, website.ID)
+		if !ok {
+			web.RetryAfter(w, wait)
+			http.Error(w, i18n.T(i18n.Lang(r.Context()),
+				"The shop cannot start a new basket just now. Please try again later."),
+				http.StatusTooManyRequests)
+			return nil
+		}
+		cart, _, err = h.carts.Ensure(r.Context(), website.ID, "")
+		release(err == nil)
+		if err != nil {
+			return err
+		}
+	}
+	shop.SetCartCookie(w, h.secure, cart.Token)
 
 	quantity, _ := strconv.Atoi(r.FormValue("menge"))
 	switch err := h.carts.Add(r.Context(), cart.ID, product.ID, quantity); err {
 	case nil:
 	case shop.ErrNotOrderable:
-		// Back to the product, where the page already says it is unavailable.
+		// Sold out since the look above. Back to the product, where the page
+		// already says it is unavailable.
 		http.Redirect(w, r, website.ShopURL()+"/"+product.Slug, http.StatusSeeOther)
 		return nil
 	default:
