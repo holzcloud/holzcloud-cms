@@ -137,6 +137,36 @@ SPDX-License-Identifier: AGPL-3.0-only
   on 0.1.5). An animated or unreadable GIF is stored as it is and is not offered for
   scaling; a still GIF over the pixel bound is offered for scaling, as every
   other picture is.
+- **The checkout takes orders from strangers, so it is bounded.** One submit
+  makes one order: the basket is read again inside the order's own transaction,
+  and the second of two clicks finds it empty and is sent to the basket
+  (`TestADoubleSubmitMakesOneOrderAndOneMail`). A POST needs the signed stamp
+  that opening the checkout sets, drawn for this website and between two seconds
+  and two hours old; without it the answer is 403 with the fields kept and
+  nothing stored (`TestACheckoutWithoutItsStampIsRefusedAndSendsNothing`,
+  `TestAStampFromAnotherWebsiteIsRefused`). The body is bounded at 64 KiB (413)
+  and every free-text field has a cap in characters
+  (`TestACheckoutBodyOverSixtyFourKiBIs413AndStoresNothing`,
+  `TestAnOverlongFieldIsRefusedInRunes`). One address receives at most 3 order
+  confirmations from a website in 24 hours, a website sends at most
+  `HOLZCLOUD_ORDER_MAILS_PER_HOUR` of them (default 60) in an hour, and one
+  network (an IPv4 address, an IPv6 /64) places at most 10 orders in an hour.
+  All three refusals answer alike — 429, try again later or contact the shop —
+  so the answer does not say whether an address has ordered before, and they
+  store nothing: no order, no stock taken, no mail
+  (`TestEveryLimitRefusesTheSameWay`). An order that fails costs no network
+  budget, and the second click of a double submit lands on the empty basket
+  rather than on a refusal (`TestAFailedOrderGivesTheNetworkBudgetBack`,
+  `TestADoubleSubmitAsTheTenthOrderLandsOnTheEmptyBasket`). Requests without a
+  basket start at most 30 baskets per network and 1000 per website in an hour, a
+  product that cannot be ordered starts none
+  (`TestASoldOutProductStartsNoBasket`), and an hourly job deletes a basket
+  nobody has changed for 30 days. The order confirmation tells a recipient who
+  did not order to pay nothing and reply
+  (`TestTheConfirmationTellsANonOrdererWhatToDo`). The network budgets are kept
+  in memory, so a restart clears them, and behind a reverse proxy they need
+  `HOLZCLOUD_TRUSTED_PROXIES`
+  ([fixed limits of the shop](configuration.md#fixed-limits-of-the-shop)).
 
 ## No runtime dependencies on third parties
 
@@ -160,14 +190,15 @@ website can have of its own; their passwords are stored encrypted under
 ## Why a holzcloud-CMS site needs no cookie banner
 
 This follows from the rule above and is worth stating plainly. The public side
-of a website never sets a cookie because somebody opened a page: the session
-manager is only ever touched by admin handlers, and the CSRF cookie is scoped to
-`Path("/admin")`. A site without a shop or a protected page sets **no cookies at
-all** on the public side. A site with either sets up to three cookies, each only
-as the result of something the visitor does, and none of them needs consent. They
-are listed below. The site also loads nothing from a third party, so there is no
-embedded service that could set one on your behalf and nothing to obtain consent
-for under § 25 TDDDG.
+of a website does not set a cookie because somebody opened a page, with one
+exception: a visitor who already has a basket and opens the checkout gets the
+checkout's stamp. The session manager is only ever touched by admin handlers,
+and the CSRF cookie is scoped to `Path("/admin")`. A site without a shop or a
+protected page sets **no cookies at all** on the public side. A site with either
+sets up to four cookies, each only as the result of something the visitor does,
+and none of them needs consent. They are listed below. The site also loads
+nothing from a third party, so there is no embedded service that could set one
+on your behalf and nothing to obtain consent for under § 25 TDDDG.
 
 Consent is about storing or reading information on the visitor's device and about
 passing data to third parties. A holzcloud-CMS site does neither, so the banner has
@@ -202,26 +233,29 @@ form submissions has passed — twelve months unless you set another, under
 Settings → Privacy → Retention ([below](#retention)). How long an enquiry stays
 relevant is your decision; the period is where you write it down.
 
-### The three public cookies
+### The four public cookies
 
-All three are `HttpOnly` and `SameSite=Lax`, and `Secure` on an installation
-served over TLS. None is set by opening a page, and none is a tracking cookie.
+All four are `HttpOnly` and `SameSite=Lax`, and `Secure` on an installation
+served over TLS. None is a tracking cookie. Only `hc_kasse` is set by opening a
+page, and only for a visitor who has put something in the basket before.
 
 | Cookie | Holds | Lifetime | Set when |
 |--------|-------|----------|----------|
 | `hc_warenkorb` | a random token that points to the basket in the site's own database | 30 days; deleted when the order is placed | the visitor puts an item in the basket |
+| `hc_kasse` | a signed time stamp, and nothing about the person | 2 hours, scoped to the checkout's path; deleted when the order is placed | a visitor who already has a basket opens the checkout |
 | `hc_preise` | the choice between private and business prices | 30 days (it was a year until 0.1.1) | the visitor switches the view, on shops that show both |
 | `hc_frei_N` | a signed token that unlocks the protected page with the number N, and nothing about the person | 12 hours, scoped to that page's path | the visitor enters the right password |
 
-The basket cannot work without its cookie and a page cannot stay unlocked without
-its own, so both are strictly necessary for what the visitor asked for and
+The basket cannot work without its cookie, the order the visitor started cannot
+be placed without the checkout's stamp, and a page cannot stay unlocked without
+its own, so all three are strictly necessary for what the visitor asked for and
 consent-exempt under § 25(2) TDDDG. The price view is set only by the visitor's
 own switch and remembers nothing but that choice; the privacy text lists it with
-the other two.
+the other three.
 
 None of the four legal frameworks a website can follow (see
 [below](#legal-frameworks-the-privacy-page-and-the-imprint)) asks for a banner
-for these three, because each one exempts storage that is strictly necessary
+for these four, because each one exempts storage that is strictly necessary
 for something the visitor asked for:
 
 | Framework | Exemption |
@@ -234,8 +268,8 @@ for something the visitor asked for:
 This is the reading of the research for this release, written into templates;
 it is not legal advice.
 
-Four tests hold the promise that opening a page sets nothing.
-`TestNoPublicGetSetsACookie` drives all eight shipped themes through the real
+Four tests hold the promise that opening a page sets nothing for a visitor
+without a basket. `TestNoPublicGetSetsACookie` drives all eight shipped themes through the real
 router, over two dozen public addresses (home page, archive, search, 404, shop
 lists, basket, feeds, the Do Not Sell or Share page, the request page and
 more; the list is `publicGetMatrix`), and fails if a plain GET sets a cookie.
@@ -245,7 +279,14 @@ US website (see [below](#opt-out-requests)) and checks that its answer sets
 none either, and `TestTheDataRequestPostSetsNoCookie` does the same for the
 request about one's own data ([below](#the-request-form)). A source test, `TestEveryCookieWriterIsAccountedFor`, fails when a
 file that writes a cookie appears that the privacy text does not list, so a
-fourth cookie cannot go out unmentioned.
+fifth cookie cannot go out unmentioned.
+
+The checkout's stamp has its own tests.
+`TestTheCheckoutSetsItsStampOnlyWithABasket` holds that a visitor without a
+basket never gets it, `TestTheStampLivesAsLongAsItsCheck` that the cookie lives
+exactly as long as it is accepted, and
+`TestANormalCustomerCompletesCheckoutInEveryShippedTheme` that a customer of
+each shipped theme still gets an order through with it.
 
 ### The request log
 
