@@ -494,7 +494,7 @@ func cookieNames(headers []string) []string {
 }
 
 // The matrix above is green because there is nothing to see, not because the
-// detector cannot see: the three cookies a visitor can trigger show up in the
+// detector cannot see: the four cookies a visitor can trigger show up in the
 // same detector, on the same router and the same websites.
 func TestVisitorTriggeredCookiesAreVisibleToTheDetector(t *testing.T) {
 	handler, _, _ := testRouterWith(t, routerTweaks{
@@ -517,6 +517,23 @@ func TestVisitorTriggeredCookiesAreVisibleToTheDetector(t *testing.T) {
 		if rec.Code != http.StatusSeeOther || len(got) != 1 || cookieNames(got)[0] != shop.CartCookieName {
 			t.Errorf("POST /warenkorb/hinzufuegen: status %d, cookies %q, want 303 and exactly %s",
 				rec.Code, got, shop.CartCookieName)
+		}
+	})
+
+	t.Run("checkout stamp", func(t *testing.T) {
+		added := postForm(handler, host, "/warenkorb/hinzufuegen",
+			url.Values{"artikel": {cookieTestProductSlug}, "menge": {"1"}})
+		req := httptest.NewRequest(http.MethodGet, "/kasse", nil)
+		req.Host = host
+		for _, c := range added.Result().Cookies() {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		got := cookieFindings(rec)
+		if rec.Code != http.StatusOK || len(got) != 1 || cookieNames(got)[0] != shop.CheckoutStampCookieName {
+			t.Errorf("GET /kasse with a basket: status %d, cookies %q, want 200 and exactly %s",
+				rec.Code, got, shop.CheckoutStampCookieName)
 		}
 	})
 
