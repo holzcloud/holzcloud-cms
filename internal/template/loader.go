@@ -846,9 +846,9 @@ func (l *Loader) Render404(ctx context.Context, websiteID int64, site SiteData) 
 // Only for the few sentences the program mints itself, listed in
 // MintedByTheProgram: the titles of the 404 and maintenance pages, which no
 // template can supply because they are what {{.Page.Title}} is filled WITH, and
-// the checkout's refusal of an order past a limit, which a theme prints where it
-// already prints .Checkout.Notice. Everything else a visitor reads goes through
-// {{t}} in the theme, where a theme author can see it.
+// the checkout's reasons for refusing an order as a whole, which a theme prints
+// where it already prints .Checkout.Notice. Everything else in a theme's own
+// words goes through {{t}} in the theme, where a theme author can see it.
 func (l *Loader) Word(ctx context.Context, websiteID int64, locale, key string) string {
 	read := l.resolveSource(ctx, websiteID)
 	return l.words(ctx, websiteID, read, locale).T(key)

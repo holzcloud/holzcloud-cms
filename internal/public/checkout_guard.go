@@ -7,13 +7,15 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/sharelink"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 )
 
-// What a checkout POST has to show before it is taken as an order.
+// What a checkout POST has to show, and how much it may bring, before it is
+// taken as an order.
 //
 // The stamp is a signed time stamp in a cookie that opening the checkout sets.
 // A cookie and not a form field, because the checkout is drawn by the theme: a
@@ -79,4 +81,39 @@ func (h *Handler) checkoutStampValid(r *http.Request, website *domain.Website) b
 		return false
 	}
 	return h.stampCheck(checkoutStampLabel(website.ID), c.Value, time.Now()) == stampFresh
+}
+
+// checkoutBodyLimit bounds what the order form may send. Every field at its cap
+// is far below it, whatever the encoding.
+const checkoutBodyLimit = 64 << 10
+
+// checkoutCaps is how many characters each free-text field takes, by its name in
+// the form. Generous for any real address and note, and the bound on what a
+// stranger can put into a confirmation that goes to somebody else. The address
+// is bounded by dsr.ValidEmail and the payment method is one of a list.
+var checkoutCaps = []struct {
+	field string
+	max   int
+}{
+	{"name", 200},
+	{"firma", 200},
+	{"uid", 50},
+	{"telefon", 50},
+	{"strasse", 200},
+	{"plz", 20},
+	{"ort", 100},
+	{"land", 60},
+	{"bemerkung", 2000},
+}
+
+// overlongField names the first field over its cap, or "". Characters and not
+// bytes: an umlaut is one.
+func overlongField(v checkoutValues) string {
+	values := v.byField()
+	for _, c := range checkoutCaps {
+		if utf8.RuneCountInString(values[c.field]) > c.max {
+			return c.field
+		}
+	}
+	return ""
 }

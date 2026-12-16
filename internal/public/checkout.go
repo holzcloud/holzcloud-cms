@@ -61,8 +61,18 @@ func (h *Handler) HandleCheckout(w http.ResponseWriter, r *http.Request) error {
 		// never gets the cookie.
 		h.setCheckoutStamp(w, r, website)
 	} else {
+		// Bounded before it is parsed. A length declared over the bound is
+		// refused unread; one that is not declared stops at the bound.
+		if r.ContentLength > checkoutBodyLimit {
+			return unreadableCheckout(w, r, http.StatusRequestEntityTooLarge)
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, checkoutBodyLimit)
 		if err := r.ParseForm(); err != nil {
-			return err
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				return unreadableCheckout(w, r, http.StatusRequestEntityTooLarge)
+			}
+			return unreadableCheckout(w, r, http.StatusBadRequest)
 		}
 		values = readCheckout(r)
 		if !h.checkoutStampValid(r, website) {
@@ -71,6 +81,13 @@ func (h *Handler) HandleCheckout(w http.ResponseWriter, r *http.Request) error {
 				h.themeWord(r, website, "Please check your details and send the order again."),
 				http.StatusForbidden)
 		}
+		// Said as a notice: most of the capped fields have no place for an
+		// error of their own in any shipped theme.
+		if overlongField(values) != "" {
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "An entry is too long. Please shorten it and send the order again."),
+				http.StatusOK)
+		}
 		errs = values.validate(audience, h.payrexxEnabled())
 		if len(errs) == 0 {
 			return h.placeOrder(w, r, website, set, audience, cart, values)
@@ -78,6 +95,13 @@ func (h *Handler) HandleCheckout(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	return h.renderCheckout(w, r, website, set, audience, cart, values, errs, "", http.StatusOK)
+}
+
+// unreadableCheckout answers a body the order form cannot be read from, in the
+// language of the page. There are no fields to give back.
+func unreadableCheckout(w http.ResponseWriter, r *http.Request, status int) error {
+	http.Error(w, i18n.T(i18n.Lang(r.Context()), "The form could not be read."), status)
+	return nil
 }
 
 // checkoutValues is the order form.
@@ -117,6 +141,17 @@ func readCheckout(r *http.Request) checkoutValues {
 		v.Country = "CH"
 	}
 	return v
+}
+
+// byField is the form's values under the names the form sends them with.
+func (v checkoutValues) byField() map[string]string {
+	return map[string]string{
+		"email": v.Email, "name": v.Name, "firma": v.Company,
+		"uid": v.VATNumber, "telefon": v.Phone,
+		"strasse": v.Street, "plz": v.PostalCode,
+		"ort": v.City, "land": v.Country,
+		"bemerkung": v.Note, "zahlungsart": v.Method,
+	}
 }
 
 // validate checks the form. online says whether the payment provider is set up;
@@ -320,14 +355,8 @@ func (h *Handler) renderCheckout(w http.ResponseWriter, r *http.Request, website
 			Business:     audience == shop.Business,
 			ReturnPolicy: set.ReturnPolicy,
 			Methods:      h.paymentMethods(),
-			Values: map[string]string{
-				"email": values.Email, "name": values.Name, "firma": values.Company,
-				"uid": values.VATNumber, "telefon": values.Phone,
-				"strasse": values.Street, "plz": values.PostalCode,
-				"ort": values.City, "land": values.Country,
-				"bemerkung": values.Note, "zahlungsart": values.Method,
-			},
-			Accepted: values.Accepted,
+			Values:       values.byField(),
+			Accepted:     values.Accepted,
 		},
 	}
 	snippets := h.loadSnippets(r, website.ID)

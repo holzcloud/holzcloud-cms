@@ -54,7 +54,9 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 		`{"Your order cannot be taken just now. Please try again later or contact the shop.":` +
 			`"` + refusalInGerman + `",` +
 			`"Please check your details and send the order again.":` +
-			`"` + stampRefusalInGerman + `"}`)}
+			`"` + stampRefusalInGerman + `",` +
+			`"An entry is too long. Please shorten it and send the order again.":` +
+			`"` + tooLongInGerman + `"}`)}
 
 	loader := tmpl.NewLoader(dir, fsys, nil, nil)
 	h := NewHandler(page.NewStore(database), menu.NewStore(database), media.NewStore(database), snippet.NewStore(database), loader, nil, dir, fsys, false)
@@ -75,6 +77,9 @@ const refusalInGerman = "Ihre Bestellung kann im Moment nicht angenommen werden.
 // stampRefusalInGerman is what the test theme says for an order that comes
 // without the checkout's stamp.
 const stampRefusalInGerman = "Bitte prüfen Sie Ihre Angaben und senden Sie die Bestellung noch einmal ab."
+
+// tooLongInGerman is what the test theme says for a field over its cap.
+const tooLongInGerman = "Eine Angabe ist zu lang. Bitte kürzen Sie sie und senden Sie die Bestellung noch einmal ab."
 
 // queueConfirmations puts that many order confirmations to one address into the
 // website's outbox, stamped now, as earlier orders would have.

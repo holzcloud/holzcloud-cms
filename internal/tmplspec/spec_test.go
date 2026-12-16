@@ -32,6 +32,20 @@ func TestSpecDocumentsEveryFieldOfTheContract(t *testing.T) {
 	}
 }
 
+// A sentence the program looks up in a theme's catalogue appears in no template,
+// so `holzcloud template check` never asks for it. The specification is the only
+// place a theme author can learn it from.
+func TestSpecNamesEveryWordTheProgramFillsIn(t *testing.T) {
+	spec := Markdown()
+
+	for _, word := range tmpl.MintedByTheProgram {
+		if !strings.Contains(spec, word) {
+			t.Errorf("the specification never names %q — a theme author has no way "+
+				"to know that the catalogue can translate it", word)
+		}
+	}
+}
+
 // contractPaths returns every dotted path a template can write, e.g.
 // ".Page.Title" and ".Archive.Entries".
 //

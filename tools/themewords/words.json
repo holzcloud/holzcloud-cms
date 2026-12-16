@@ -71,6 +71,12 @@
   "fr": "Tous les mots-clés",
   "it": "Tutte le parole chiave"
  },
+ "An entry is too long. Please shorten it and send the order again.": {
+  "de": "Eine Angabe ist zu lang. Bitte kürzen Sie sie und senden Sie die Bestellung noch einmal ab.",
+  "es": "Uno de los datos es demasiado largo. Acórtalo y vuelve a enviar el pedido.",
+  "fr": "Une saisie est trop longue. Veuillez la raccourcir et envoyer à nouveau la commande.",
+  "it": "Un dato è troppo lungo. Accorcialo e invia di nuovo l'ordine."
+ },
  "Back": {
   "de": "Zurück",
   "es": "Volver",
