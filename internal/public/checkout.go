@@ -89,6 +89,13 @@ func (h *Handler) HandleCheckout(w http.ResponseWriter, r *http.Request) error {
 				h.themeWord(r, website, "An entry is too long. Please shorten it and send the order again."),
 				http.StatusOK)
 		}
+		// The same notice as for a missing stamp: no field has a place of its
+		// own for this, and no browser sends a line break from a one-line field.
+		if brokenLine(values) {
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "Please check your details and send the order again."),
+				http.StatusOK)
+		}
 		errs = values.validate(audience, h.payrexxEnabled())
 		if len(errs) == 0 {
 			return h.placeOrder(w, r, website, set, audience, cart, values)

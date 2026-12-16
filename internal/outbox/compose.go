@@ -39,6 +39,10 @@ type Shop struct {
 // to and what happens next, and one for the operator, who otherwise finds out
 // by looking. Either can be absent — a customer always has an address, an
 // operator only if they filled one in.
+//
+// The customer's message goes to whatever address the orderer typed, which
+// need not be theirs. So it carries no other text they typed: no name, no
+// address, no note. The notification to the operator carries all of it.
 func ForOrder(s Shop, o *shop.Order) []Mail {
 	var out []Mail
 	id := o.ID
@@ -105,7 +109,9 @@ func ForShipment(s Shop, o *shop.Order) []Mail {
 func customerBody(s Shop, o *shop.Order) string {
 	var b strings.Builder
 
-	b.WriteString("Guten Tag " + o.Customer.Name + "\n\n")
+	// No name, here or further down: see ForOrder. The page behind the link
+	// shows what was entered.
+	b.WriteString("Guten Tag\n\n")
 	b.WriteString("Vielen Dank für Ihre Bestellung bei " + s.Name + ".\n")
 	b.WriteString("Bestellnummer " + o.Number + "\n\n")
 
@@ -113,12 +119,6 @@ func customerBody(s Shop, o *shop.Order) string {
 	b.WriteString("\n")
 	b.WriteString(payment(s, o))
 
-	b.WriteString("\nLieferadresse\n")
-	b.WriteString(address(o))
-
-	if o.Customer.Note != "" {
-		b.WriteString("\nIhre Bemerkung\n" + o.Customer.Note + "\n")
-	}
 	if o.ReturnPolicy != "" {
 		b.WriteString("\nRückgabe\n" + o.ReturnPolicy + "\n")
 	}

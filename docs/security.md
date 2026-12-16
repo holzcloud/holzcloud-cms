@@ -147,7 +147,15 @@ SPDX-License-Identifier: AGPL-3.0-only
   `TestAStampFromAnotherWebsiteIsRefused`). The body is bounded at 64 KiB (413)
   and every free-text field has a cap in characters
   (`TestACheckoutBodyOverSixtyFourKiBIs413AndStoresNothing`,
-  `TestAnOverlongFieldIsRefusedInRunes`). One address receives at most 3 order
+  `TestAnOverlongFieldIsRefusedInRunes`), and only the note takes a line break
+  or another control character (`TestALineBreakInASingleLineFieldIsRefused`).
+  The order confirmation goes to whatever address was typed, so it repeats
+  nothing else the orderer typed: no name, no address, no note. The
+  notification to the shop carries all of it
+  (`TestTheConfirmationCarriesNoTextTheOrdererTyped`). The link in the
+  confirmation opens the order's page, which shows what was entered, and the
+  shipping mail an operator sends later carries name and delivery address.
+  One address receives at most 3 order
   confirmations from a website in 24 hours, a website sends at most
   `HOLZCLOUD_ORDER_MAILS_PER_HOUR` of them (default 60) in an hour, and one
   network (an IPv4 address, an IPv6 /64) places at most 10 orders in an hour.

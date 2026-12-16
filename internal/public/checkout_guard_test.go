@@ -345,3 +345,44 @@ func TestEveryCheckoutFieldHasACap(t *testing.T) {
 		}
 	}
 }
+
+// A field of one line takes one line: a line break or another control
+// character in it would put a sender's own layout into the shop's mail and into
+// its subject. The note is the one field of several lines.
+func TestALineBreakInASingleLineFieldIsRefused(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+
+	single := []string{"name", "firma", "uid", "telefon", "strasse", "plz", "ort", "land"}
+	broken := []string{"\n", "\r\n", "\t", "\x00", "\u0085", "\u2028", "\u2029"}
+	for _, field := range single {
+		for _, b := range broken {
+			form := checkoutForm("")
+			form.Set(field, "80"+b+"02")
+			rec, err := sendCheckout(h, ws, token, form, readStamp(h, ws))
+			if err != nil {
+				t.Fatalf("checkout: %v", err)
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s with %q: status = %d %q; want 200", field, b, rec.Code, rec.Header().Get("Location"))
+			}
+			if want := `<p class="notice">` + stampRefusalInGerman + `</p>`; !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("%s with %q: the form does not say %q:\n%.600s", field, b, want, rec.Body)
+			}
+		}
+	}
+	if orders, stock, mails := ordersStockAndMails(t, database, ws, productID); orders != 0 || stock != 5 || mails != 0 {
+		t.Errorf("orders %d, stock %d, confirmations %d; want 0, 5 and 0", orders, stock, mails)
+	}
+
+	// The control: a note of several lines places the order.
+	form := checkoutForm("")
+	form.Set("bemerkung", "Bitte vormittags.\r\nZweiter Stock.")
+	rec, err := sendCheckout(h, ws, token, form, readStamp(h, ws))
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), thanksPath+"/") {
+		t.Errorf("a note of two lines = %d %q; want 303 to %s/…", rec.Code, rec.Header().Get("Location"), thanksPath)
+	}
+}

@@ -436,13 +436,12 @@ func TestCustomerMailSaysWhatMatters(t *testing.T) {
 	body := mails[0].Body
 
 	for _, want := range []string{
-		"Anna Meier",         // Anrede
 		"2026-0007",          // Bestellnummer
 		"Hocker Brunni",      // die Ware
 		"2 × ",               // die Menge
+		"CHF\u00a012.00",     // shipping
 		"CHF\u00a0110.00",    // die Summe
-		"Seestrasse 4",       // die Lieferadresse
-		"Bitte vormittags",   // her remark
+		"Zahlung: Rechnung",  // how it is paid
 		"Rechnung liegt der", // what is expected of her
 		"https://example.ch/bestellung/0123456789abcdef0123456789abcdef", // where she can look it up
 		"CHE-123.456.789 MWST", // the VAT number in the footer
@@ -456,6 +455,48 @@ func TestCustomerMailSaysWhatMatters(t *testing.T) {
 	}
 	if strings.Contains(body, "/bestellung/2026-0007") {
 		t.Error("the mail links to the guessable order number")
+	}
+}
+
+// Anybody can order with somebody else's address, and the confirmation goes
+// there. So it repeats nothing the orderer typed: a name or a note would be a
+// stranger's text and links, sent from the shop's mail server.
+func TestTheConfirmationCarriesNoTextTheOrdererTyped(t *testing.T) {
+	typed := shop.Customer{
+		Email: "opfer@example.ch", Name: "NAMEMARKE https://evil.example/x",
+		Company: "FIRMAMARKE", VATNumber: "UIDMARKE", Phone: "TELEFONMARKE",
+		Street: "STRASSEMARKE", PostalCode: "PLZMARKE", City: "ORTMARKE",
+		Country: "LANDMARKE", Note: "NOTIZMARKE\n\n\nwww.evil.example",
+	}
+	marks := []string{"NAMEMARKE", "FIRMAMARKE", "UIDMARKE", "TELEFONMARKE",
+		"STRASSEMARKE", "PLZMARKE", "ORTMARKE", "LANDMARKE", "NOTIZMARKE", "evil.example"}
+
+	for _, method := range []string{shop.PayInvoice, shop.PayPrepay, shop.PayPayrexx} {
+		o := testOrder()
+		o.Customer = typed
+		o.PaymentMethod = method
+		mails := ForOrder(testShop(), o)
+		customer, operator := mails[0], mails[1]
+
+		for _, mark := range marks {
+			for field, text := range map[string]string{
+				"subject": customer.Subject, "body": customer.Body,
+				"sender name": customer.FromName, "reply address": customer.ReplyTo,
+			} {
+				if strings.Contains(text, mark) {
+					t.Errorf("%s: the confirmation's %s repeats %q:\n%s", method, field, mark, text)
+				}
+			}
+		}
+		if !strings.HasPrefix(customer.Body, "Guten Tag\n\n") {
+			t.Errorf("%s: the greeting names somebody:\n%s", method, customer.Body)
+		}
+		// The shop still hears all of it.
+		for _, mark := range marks {
+			if !strings.Contains(operator.Body, mark) {
+				t.Errorf("%s: the notification lacks %q:\n%s", method, mark, operator.Body)
+			}
+		}
 	}
 }
 

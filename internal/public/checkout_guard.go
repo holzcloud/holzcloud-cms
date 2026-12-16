@@ -6,7 +6,9 @@ package public
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
@@ -89,7 +91,7 @@ const checkoutBodyLimit = 64 << 10
 
 // checkoutCaps is how many characters each free-text field takes, by its name in
 // the form. Generous for any real address and note, and the bound on what a
-// stranger can put into a confirmation that goes to somebody else. The address
+// stranger can have stored and put into the shop's notification. The address
 // is bounded by dsr.ValidEmail and the payment method is one of a list.
 var checkoutCaps = []struct {
 	field string
@@ -116,4 +118,22 @@ func overlongField(v checkoutValues) string {
 		}
 	}
 	return ""
+}
+
+// brokenLine reports whether a field of one line holds a line break or another
+// control character. The note takes several lines; the address has its own
+// check in validate.
+func brokenLine(v checkoutValues) bool {
+	for field, value := range v.byField() {
+		if field != "bemerkung" && field != "email" && strings.ContainsFunc(value, controlOrBreak) {
+			return true
+		}
+	}
+	return false
+}
+
+// controlOrBreak also takes the line and paragraph separators, which break a
+// line without being control characters.
+func controlOrBreak(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }
