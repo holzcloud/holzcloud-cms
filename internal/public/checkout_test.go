@@ -56,7 +56,11 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 			`"Please check your details and send the order again.":` +
 			`"` + stampRefusalInGerman + `",` +
 			`"An entry is too long. Please shorten it and send the order again.":` +
-			`"` + tooLongInGerman + `"}`)}
+			`"` + tooLongInGerman + `",` +
+			`"` + soldOutKey + `":` +
+			`"` + soldOutInGerman + `"}`)}
+	fsys["lang/it.json"] = &fstest.MapFile{Data: []byte(
+		`{"` + soldOutKey + `":"` + soldOutInItalian + `"}`)}
 
 	loader := tmpl.NewLoader(dir, fsys, nil, nil)
 	h := NewHandler(page.NewStore(database), menu.NewStore(database), media.NewStore(database), snippet.NewStore(database), loader, nil, dir, fsys, false)
@@ -80,6 +84,16 @@ const stampRefusalInGerman = "Bitte prüfen Sie Ihre Angaben und senden Sie die 
 
 // tooLongInGerman is what the test theme says for a field over its cap.
 const tooLongInGerman = "Eine Angabe ist zu lang. Bitte kürzen Sie sie und senden Sie die Bestellung noch einmal ab."
+
+// soldOutKey is what the program says when an article in the basket has run
+// out; the article's title goes where the %s is.
+const soldOutKey = "%s is no longer available in the quantity needed. Please adjust your cart."
+
+// soldOutInGerman is what the test theme says in German for a sold-out article.
+const soldOutInGerman = "%s ist nicht mehr in der benötigten Menge verfügbar. Bitte passen Sie den Warenkorb an."
+
+// soldOutInItalian is what the test theme says in Italian for a sold-out article.
+const soldOutInItalian = "%s non è più disponibile nella quantità richiesta. Modifichi il carrello."
 
 // queueConfirmations puts that many order confirmations to one address into the
 // website's outbox, stamped now, as earlier orders would have.
@@ -211,6 +225,45 @@ func ordersStockAndMails(t *testing.T, database *db.DB, ws *domain.Website, prod
 	return count(`SELECT COUNT(*) FROM orders WHERE website_id = $1`, ws.ID),
 		count(`SELECT stock FROM products WHERE id = $1`, productID),
 		count(`SELECT COUNT(*) FROM outbox WHERE website_id = $1 AND kind = $2`, ws.ID, outbox.KindOrderCustomer)
+}
+
+// The program says that an article has run out, the theme translates it, and
+// the language that counts is the page's.
+func TestASoldOutArticleIsNamedInThePagesLanguage(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 1)
+	if _, err := database.Write.ExecContext(context.Background(),
+		`UPDATE products SET stock = 0 WHERE id = $1`, productID); err != nil {
+		t.Fatalf("sell out: %v", err)
+	}
+
+	// The test theme has no lang/en.json, so an English page shows the key.
+	for tag, said := range map[string]string{"": soldOutInGerman, "it": soldOutInItalian, "en": soldOutKey} {
+		req := checkoutRequest(http.MethodPost, ws, token,
+			strings.NewReader(checkoutForm("").Encode()), readStamp(h, ws))
+		req = req.WithContext(withPageLocale(req.Context(), ws, tag))
+		rec := httptest.NewRecorder()
+		if err := h.HandleCheckout(rec, req); err != nil {
+			t.Fatalf("language %q: order: %v", tag, err)
+		}
+		if rec.Code != http.StatusOK {
+			t.Errorf("language %q: status %d, want 200", tag, rec.Code)
+		}
+		body := rec.Body.String()
+		if want := `<p class="notice">` + fmt.Sprintf(said, "Hocker") + `</p>`; !strings.Contains(body, want) {
+			t.Errorf("language %q: the page lacks %s:\n%s", tag, want, body)
+		}
+		if tag != "" && strings.Contains(body, "benötigten") {
+			t.Errorf("language %q: the page speaks German:\n%s", tag, body)
+		}
+		if !strings.Contains(body, `value="Anna Meier"`) {
+			t.Errorf("language %q: the form lost the name:\n%s", tag, body)
+		}
+	}
+
+	if orders, stock, mails := ordersStockAndMails(t, database, ws, productID); orders != 0 || stock != 0 || mails != 0 {
+		t.Errorf("orders %d, stock %d, confirmations %d; want 0, 0, 0", orders, stock, mails)
+	}
 }
 
 // A double click on "order": two submits of one basket that have both read it

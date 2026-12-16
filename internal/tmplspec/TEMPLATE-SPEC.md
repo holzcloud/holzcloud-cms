@@ -191,7 +191,7 @@ missing, and the upload does not stand between you and your own site.
 
 #### Words the program fills in
 
-Five sentences are not asked for by any template: the program puts them into a
+Six sentences are not asked for by any template: the program puts them into a
 page itself and looks each one up in your catalogue first. These are the keys:
 
 ```
@@ -200,11 +200,14 @@ Down for maintenance
 Please check your details and send the order again.
 An entry is too long. Please shorten it and send the order again.
 Your order cannot be taken just now. Please try again later or contact the shop.
+%s is no longer available in the quantity needed. Please adjust your cart.
 ```
 
 The first two arrive as `{{.Page.Title}}` of `404.html` and of the maintenance
-page. The other three arrive in `{{.Checkout.Notice}}` of `checkout.html`, which
-is where a problem with the order as a whole is printed.
+page. The other four arrive in `{{.Checkout.Notice}}` of `checkout.html`, which
+is where a problem with the order as a whole is printed. The last one names the
+article that has run out: the program puts its title where the `%s` is, and a
+translation keeps exactly one `%s`.
 
 Carry them in `lang/<tag>.json` and they are translated; leave one out and the
 English key shows. `holzcloud template check` does not report a missing one,

@@ -2,6 +2,7 @@
  "%d hits": "%d risultati",
  "%d items": "%d articoli",
  "%s each": "%s al pezzo",
+ "%s is no longer available in the quantity needed. Please adjust your cart.": "%s non è più disponibile nella quantità richiesta. Modifichi il carrello.",
  "\u0026larr; Newer": "\u0026larr; Più recenti",
  "(optional)": "(facoltativo)",
  "Add to cart": "Aggiungi al carrello",

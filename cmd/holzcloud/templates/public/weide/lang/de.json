@@ -3,6 +3,7 @@
  "%d items": "%d Artikel",
  "%d posts": "%d Beiträge",
  "%s each": "%s je Stück",
+ "%s is no longer available in the quantity needed. Please adjust your cart.": "%s ist nicht mehr in der benötigten Menge verfügbar. Bitte passen Sie den Warenkorb an.",
  "(optional)": "(freiwillig)",
  "Add to cart": "In den Warenkorb",
  "All": "Alle",

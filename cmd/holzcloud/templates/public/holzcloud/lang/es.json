@@ -3,6 +3,7 @@
  "%d items": "%d artículos",
  "%d posts": "%d entradas",
  "%s each": "%s la unidad",
+ "%s is no longer available in the quantity needed. Please adjust your cart.": "%s ya no está disponible en la cantidad solicitada. Modifique su carrito.",
  "(optional)": "(opcional)",
  "Add to cart": "Añadir al carrito",
  "All": "Todo",

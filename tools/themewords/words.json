@@ -827,6 +827,12 @@
   "fr": "Votre commande ne peut pas être enregistrée pour le moment. Veuillez réessayer plus tard ou contacter la boutique.",
   "it": "Al momento non possiamo accettare il tuo ordine. Riprova più tardi o contatta il negozio."
  },
+ "%s is no longer available in the quantity needed. Please adjust your cart.": {
+  "de": "%s ist nicht mehr in der benötigten Menge verfügbar. Bitte passen Sie den Warenkorb an.",
+  "es": "%s ya no está disponible en la cantidad solicitada. Modifique su carrito.",
+  "fr": "%s n'est plus disponible dans la quantité demandée. Veuillez modifier votre panier.",
+  "it": "%s non è più disponibile nella quantità richiesta. Modifichi il carrello."
+ },
  "nothing was found.": {
   "de": "wurde nichts gefunden.",
   "es": "no se encontró nada.",

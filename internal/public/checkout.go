@@ -297,9 +297,11 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 		var soldOut shop.ErrOutOfStock
 		if ok := asOutOfStock(err, &soldOut); ok {
 			// Back to the form with the reason, not a bare error page: the
-			// basket is still there and one line has to change.
+			// basket is still there and one line has to change. The sentence
+			// comes from the theme's catalogue in the page's language.
 			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
-				soldOut.Error()+". Bitte passen Sie den Warenkorb an.", http.StatusOK)
+				h.themeWordf(r, website, "%s is no longer available in the quantity needed. Please adjust your cart.", soldOut.Title),
+				http.StatusOK)
 		}
 		return fmt.Errorf("place order: %w", err)
 	}
@@ -347,6 +349,13 @@ func (h *Handler) themeWord(r *http.Request, website *domain.Website, key string
 		tag = website.Locale
 	}
 	return h.loader.Word(r.Context(), website.ID, tag, key)
+}
+
+// themeWordf is themeWord for a sentence with a value in it: the frame is
+// translated first and filled after, as the themes' tf does it. A value is an
+// argument and never part of the format.
+func (h *Handler) themeWordf(r *http.Request, website *domain.Website, key string, args ...any) string {
+	return fmt.Sprintf(h.themeWord(r, website, key), args...)
 }
 
 // outboxShop is the website as a message needs to see it.
