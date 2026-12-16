@@ -4,17 +4,24 @@
 package public
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/auth"
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/dsr"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/outbox"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
+	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
 
 const (
@@ -50,18 +57,59 @@ func (h *Handler) HandleCheckout(w http.ResponseWriter, r *http.Request) error {
 	values := checkoutValues{Country: "CH"}
 	var errs map[string]string
 
-	if r.Method == http.MethodPost {
+	if r.Method != http.MethodPost {
+		// Past the empty-basket redirect above, so a visitor without a basket
+		// never gets the cookie.
+		h.setCheckoutStamp(w, r, website)
+	} else {
+		// Bounded before it is parsed. A length declared over the bound is
+		// refused unread; one that is not declared stops at the bound.
+		if r.ContentLength > checkoutBodyLimit {
+			return unreadableCheckout(w, r, http.StatusRequestEntityTooLarge)
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, checkoutBodyLimit)
 		if err := r.ParseForm(); err != nil {
-			return err
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				return unreadableCheckout(w, r, http.StatusRequestEntityTooLarge)
+			}
+			return unreadableCheckout(w, r, http.StatusBadRequest)
 		}
 		values = readCheckout(r)
+		if !h.checkoutStampValid(r, website) {
+			h.setCheckoutStamp(w, r, website)
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "Please check your details and send the order again."),
+				http.StatusForbidden)
+		}
+		// Said as a notice: most of the capped fields have no place for an
+		// error of their own in any shipped theme.
+		if overlongField(values) != "" {
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "An entry is too long. Please shorten it and send the order again."),
+				http.StatusOK)
+		}
+		// The same notice as for a missing stamp: no field has a place of its
+		// own for this, and no browser sends a line break from a one-line field.
+		if brokenLine(values) {
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "Please check your details and send the order again."),
+				http.StatusOK)
+		}
 		errs = values.validate(audience, h.payrexxEnabled())
 		if len(errs) == 0 {
 			return h.placeOrder(w, r, website, set, audience, cart, values)
 		}
 	}
 
-	return h.renderCheckout(w, r, website, set, audience, cart, values, errs, "")
+	return h.renderCheckout(w, r, website, set, audience, cart, values, errs, "", http.StatusOK)
+}
+
+// unreadableCheckout answers a body the order form cannot be read from, in the
+// language of the page. There are no fields to give back.
+func unreadableCheckout(w http.ResponseWriter, r *http.Request, status int) error {
+	http.Error(w, i18n.T(i18n.Lang(r.Context()), "The form could not be read."), status)
+	return nil
 }
 
 // checkoutValues is the order form.
@@ -103,6 +151,17 @@ func readCheckout(r *http.Request) checkoutValues {
 	return v
 }
 
+// byField is the form's values under the names the form sends them with.
+func (v checkoutValues) byField() map[string]string {
+	return map[string]string{
+		"email": v.Email, "name": v.Name, "firma": v.Company,
+		"uid": v.VATNumber, "telefon": v.Phone,
+		"strasse": v.Street, "plz": v.PostalCode,
+		"ort": v.City, "land": v.Country,
+		"bemerkung": v.Note, "zahlungsart": v.Method,
+	}
+}
+
 // validate checks the form. online says whether the payment provider is set up;
 // without it the online method is not a choice the customer can make, and a
 // posted "payrexx" is a form that did not come from our page.
@@ -112,7 +171,8 @@ func (v checkoutValues) validate(audience shop.Audience, online bool) map[string
 	// One bare address, as the privacy search finds and erases it and as a
 	// mail header takes it: the checkout is where the order's address comes
 	// in, so it is the place to keep it clean.
-	if !dsr.ValidEmail(v.Email) {
+	// ValidEmail lets through any character beyond ASCII, unseen ones too.
+	if strings.ContainsFunc(v.Email, outbox.Unseen) || !dsr.ValidEmail(v.Email) {
 		errs["email"] = "Bitte eine E-Mail-Adresse angeben, an die wir die Bestätigung schicken können."
 	}
 	if v.Name == "" {
@@ -162,36 +222,95 @@ func isFourDigits(s string) bool {
 	return true
 }
 
+// checkoutRetryAfter is what an order refused for a limit, on the confirmations
+// or on the network's orders, is told to wait.
+const checkoutRetryAfter = time.Hour
+
 // placeOrder writes the order and sends the customer to the confirmation.
 func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *domain.Website,
 	set shop.Settings, audience shop.Audience, cart *shop.Cart, values checkoutValues) error {
+
+	// The network's budget is reserved inside the order's transaction and not
+	// before it: only there is it known that this submit would place an order.
+	// The write transaction lets one of the two clicks on one basket through
+	// first, and the second finds the basket empty before any hook runs, so it
+	// is never refused for a budget the first one used up. An order that fails,
+	// here or later, gives the reservation back. The hook runs first and makes
+	// no database call.
+	var reserved *auth.Attempt
+	defer func() {
+		if reserved != nil {
+			reserved.Refund() // nothing, after Fail
+		}
+	}()
+	hooks := []shop.OrderHook{func(context.Context, *sql.Tx, *shop.Order) error {
+		attempt, ok := h.reserveCheckout(r)
+		if !ok {
+			return errNetworkBudget
+		}
+		reserved = attempt
+		return nil
+	}}
+
+	// The confirmation and the operator's notification are written now and sent
+	// by the background run. They are queued through the order's own
+	// transaction: they commit with the order or not at all, and the limits on
+	// confirmations are counted where no second order can slip in between. A
+	// refusal for a limit refuses the order, on purpose.
+	if h.outbox != nil {
+		// Built before Place: the site's address may be read from the database,
+		// which nothing inside the transaction may do.
+		shopInfo := outboxShop(h.canonicalBase(r, website), website)
+		shopInfo.Lang = i18n.Lang(r.Context()) // the page's language
+		hooks = append(hooks, func(ctx context.Context, tx *sql.Tx, order *shop.Order) error {
+			return h.outbox.QueueOrder(ctx, tx, outbox.ForOrder(shopInfo, order))
+		})
+	}
 
 	order, err := h.orders.Place(r.Context(), website.ID, set, audience, cart, shop.Customer{
 		Email: values.Email, Name: values.Name, Company: values.Company,
 		VATNumber: values.VATNumber, Phone: values.Phone,
 		Street: values.Street, PostalCode: values.PostalCode,
 		City: values.City, Country: values.Country, Note: values.Note,
-	}, values.Method)
+	}, values.Method, hooks...)
 
 	if err != nil {
+		// Nothing left to order inside the order's own transaction. Usually the
+		// second of two submits of one basket, whose order the first has already
+		// placed and confirmed by mail. It is answered like a checkout without a
+		// basket and writes no cookie, so it undoes nothing the first one did.
+		if errors.Is(err, shop.ErrCartEmpty) {
+			http.Redirect(w, r, cartPath, http.StatusSeeOther)
+			return nil
+		}
+		if limit := refusingLimit(err); limit != "" {
+			// The limit's name and never the address. The visitor is told
+			// neither: all the limits answer alike, so the answer does not say
+			// whether an address has ordered before.
+			slog.Warn("order refused: a limit is reached",
+				"website", website.ID, "limit", limit)
+			web.RetryAfter(w, checkoutRetryAfter)
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "Your order cannot be taken just now. Please try again later or contact the shop."),
+				http.StatusTooManyRequests)
+		}
 		var soldOut shop.ErrOutOfStock
 		if ok := asOutOfStock(err, &soldOut); ok {
 			// Back to the form with the reason, not a bare error page: the
 			// basket is still there and one line has to change.
 			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
-				soldOut.Error()+". Bitte passen Sie den Warenkorb an.")
+				soldOut.Error()+". Bitte passen Sie den Warenkorb an.", http.StatusOK)
 		}
 		return fmt.Errorf("place order: %w", err)
 	}
+	if reserved != nil {
+		reserved.Fail() // the order is written: it counts
+	}
 
 	// The basket is gone; keeping the cookie would show an empty one forever.
+	// The stamp has done its work with it.
 	shop.ClearCartCookie(w, h.secure)
-
-	// Written now, sent by the background run. If it cannot be written the
-	// order still stands: an order nobody was told about is a problem the
-	// operator can see in the admin, an order that was refused because the mail
-	// failed is a sale that did not happen.
-	h.announceOrder(r, website, order)
+	h.clearCheckoutStamp(w, r, website)
 
 	// Online payment goes to the provider instead of straight to the
 	// confirmation. The order already exists, so a customer who abandons the
@@ -206,19 +325,28 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 	return nil
 }
 
-// announceOrder puts the confirmation and the notification in the outbox.
-//
-// Never fatal. Everything it does is a nice-to-have compared with the order,
-// which at this point already exists and is already paid for or not.
-func (h *Handler) announceOrder(r *http.Request, website *domain.Website, order *shop.Order) {
-	if h.outbox == nil {
-		return
+// refusingLimit names the limit that refused an order, on the confirmations or
+// on the network's orders, or "" when err is something else.
+func refusingLimit(err error) string {
+	switch {
+	case errors.Is(err, errNetworkBudget):
+		return "network"
+	case errors.Is(err, outbox.ErrRecipientLimit):
+		return "recipient"
+	case errors.Is(err, outbox.ErrWebsiteLimit):
+		return "website"
 	}
-	for _, m := range outbox.ForOrder(outboxShop(h.canonicalBase(r, website), website), order) {
-		if _, err := h.outbox.Queue(r.Context(), m); err != nil {
-			slog.Error("order mail not queued", "order", order.Number, "kind", m.Kind, "err", err)
-		}
+	return ""
+}
+
+// themeWord is one of the theme's words the program mints itself, in the
+// language of the page being served.
+func (h *Handler) themeWord(r *http.Request, website *domain.Website, key string) string {
+	tag := LocaleFrom(r.Context())
+	if tag == "" {
+		tag = website.Locale
 	}
+	return h.loader.Word(r.Context(), website.ID, tag, key)
 }
 
 // outboxShop is the website as a message needs to see it.
@@ -241,10 +369,11 @@ func asOutOfStock(err error, target *shop.ErrOutOfStock) bool {
 	return false
 }
 
-// renderCheckout draws the order form.
+// renderCheckout draws the order form, answered with status once the page has
+// rendered.
 func (h *Handler) renderCheckout(w http.ResponseWriter, r *http.Request, website *domain.Website,
 	set shop.Settings, audience shop.Audience, cart *shop.Cart,
-	values checkoutValues, errs map[string]string, notice string) error {
+	values checkoutValues, errs map[string]string, notice string, status int) error {
 
 	totals := cart.Total(set, audience)
 
@@ -255,20 +384,14 @@ func (h *Handler) renderCheckout(w http.ResponseWriter, r *http.Request, website
 		Shop:  h.shopData(r, website),
 		Cart:  h.cartView(r.Context(), website, set, audience, cart, totals),
 		Checkout: tmpl.CheckoutData{
-			Action:       checkoutPath,
+			Action:       h.localePath(r, website, checkoutPath),
 			Errors:       errs,
 			Notice:       notice,
 			Business:     audience == shop.Business,
 			ReturnPolicy: set.ReturnPolicy,
 			Methods:      h.paymentMethods(),
-			Values: map[string]string{
-				"email": values.Email, "name": values.Name, "firma": values.Company,
-				"uid": values.VATNumber, "telefon": values.Phone,
-				"strasse": values.Street, "plz": values.PostalCode,
-				"ort": values.City, "land": values.Country,
-				"bemerkung": values.Note, "zahlungsart": values.Method,
-			},
-			Accepted: values.Accepted,
+			Values:       values.byField(),
+			Accepted:     values.Accepted,
 		},
 	}
 	snippets := h.loadSnippets(r, website.ID)
@@ -282,6 +405,7 @@ func (h *Handler) renderCheckout(w http.ResponseWriter, r *http.Request, website
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	_, err = w.Write(content)
 	return err
 }

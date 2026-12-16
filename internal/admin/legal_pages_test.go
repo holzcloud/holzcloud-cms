@@ -159,7 +159,7 @@ func TestTheCompareDraftIsTheCurrentTemplate(t *testing.T) {
 	if p.ContentMarkdown != want {
 		t.Errorf("the draft is not the composed template of the website's functions and frameworks")
 	}
-	for _, name := range []string{"hc_warenkorb", "hc_preise", "hc_frei_"} {
+	for _, name := range []string{"hc_warenkorb", "hc_kasse", "hc_preise", "hc_frei_"} {
 		if !strings.Contains(p.ContentMarkdown, name) {
 			t.Errorf("the draft does not name the cookie %q", name)
 		}

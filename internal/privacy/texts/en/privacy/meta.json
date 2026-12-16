@@ -8,6 +8,7 @@
   "cookie_header": "| Name | Purpose | Lifetime | Why no consent is needed |",
   "processor_header": "| Recipient | Task | Data passed on | Contract |",
   "purpose_basket": "Set when you put something in the basket. Remembers your basket until you order or it expires.",
+  "purpose_checkout": "Set when you open the checkout with something in your basket. Holds a signed time stamp showing that the order form came from this website, nothing about you. It goes when the order is placed, at the latest after two hours.",
   "purpose_price_view": "Set when you switch the price view. Remembers whether you are shown prices for private customers or for business customers.",
   "purpose_unlock": "Set when you enter the password of a protected page. N stands for the number of the protected page. Remembers that you have unlocked the page.",
   "why_no_consent": "Strictly necessary for what you asked for",

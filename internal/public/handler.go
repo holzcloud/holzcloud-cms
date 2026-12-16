@@ -109,6 +109,12 @@ type Handler struct {
 	// forgets the one spent from longest ago rather than refuse a new one
 	// (auth.NewEvictingThrottle).
 	uploadNets *auth.Throttle
+	// checkoutNets is one network's hourly budget of orders, cartNets its
+	// budget of new baskets and cartSites a website's (shop_budget.go). Keys
+	// and eviction as for uploadNets.
+	checkoutNets *auth.Throttle
+	cartNets     *auth.Throttle
+	cartSites    *auth.Throttle
 	// resolver supplies the canonical host. It may be nil, in which case the
 	// requested host is used.
 	resolver *domain.Resolver
@@ -152,6 +158,9 @@ func NewHandler(pageStore *page.Store, menuStore *menu.Store, mediaStore *media.
 		unlockThrottle: auth.NewThrottle(gateClientMax, gatePageMax, gateWindow),
 		uploads:        newUploadGate(uploadSlots, uploadNetworkSlots),
 		uploadNets:     auth.NewEvictingThrottle(uploadNetworkPerHour, time.Hour),
+		checkoutNets:   auth.NewEvictingThrottle(checkoutNetworkPerHour, shopBudgetWindow),
+		cartNets:       auth.NewEvictingThrottle(cartNetworkPerHour, shopBudgetWindow),
+		cartSites:      auth.NewEvictingThrottle(cartWebsitePerHour, shopBudgetWindow),
 	}
 }
 

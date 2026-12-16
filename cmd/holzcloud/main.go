@@ -251,6 +251,7 @@ func main() {
 	// (see mailSender further down); with no account configured the outbox
 	// stays put and the shop keeps working, only nobody hears about an order.
 	outboxStore := outbox.NewStore(database)
+	outboxStore.SetHourlyCeiling(cfg.OrderMailsPerHour)
 	// Two signers with distinct labels: a preview token must never open a
 	// protected page, and an unlock cookie must never show a draft.
 	shareSigner := sharelink.New(append([]byte("share:"), csrfKey...))
@@ -720,6 +721,27 @@ func main() {
 					slog.Info("partial media files swept", "removed", p)
 				}
 				return errors.Join(err, perr)
+			},
+		},
+		jobs.Job{
+			// A request without a basket cookie writes a carts row. The hourly
+			// budget for new baskets bounds how fast they appear, and this job
+			// how long an abandoned one stays: a basket outlives CartLifetime
+			// only while requests with its cookie keep touching it, and one
+			// untouched that long has outlived its cookie too, so nothing in
+			// flight is swept.
+			//
+			// Hourly and at start, for the retention job's reason: a service
+			// restarted more often than daily would never reach a daily tick.
+			Name:       "cart-sweep",
+			Every:      time.Hour,
+			RunAtStart: true,
+			Fn: func(ctx context.Context) error {
+				n, err := cartStore.Sweep(ctx)
+				if n > 0 {
+					slog.Info("abandoned baskets swept", "removed", n)
+				}
+				return err
 			},
 		},
 	)

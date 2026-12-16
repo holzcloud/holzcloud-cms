@@ -6,6 +6,7 @@ package shop
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 )
@@ -267,5 +268,69 @@ func TestStaleTokenYieldsAFreshBasket(t *testing.T) {
 	}
 	if same != token || again.ID != cart.ID {
 		t.Error("a known token did not return its own basket")
+	}
+}
+
+// A basket goes once nobody has touched it for its lifetime, lines and all.
+// One that was added to since stays, and so does a young one.
+func TestSweepRemovesOnlyBasketsUntouchedForTheirLifetime(t *testing.T) {
+	carts, products, ws := newCart(t)
+	ctx := context.Background()
+	p := seedProduct(t, products, ws, "hocker", StatusPublished, nil)
+
+	t0 := time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
+	now := t0
+	carts.now = func() time.Time { return now }
+
+	fill := func() *Cart {
+		t.Helper()
+		cart, _, err := carts.Ensure(ctx, ws, "")
+		if err != nil {
+			t.Fatalf("Ensure: %v", err)
+		}
+		if err := carts.Add(ctx, cart.ID, p.ID, 1); err != nil {
+			t.Fatalf("Add: %v", err)
+		}
+		return cart
+	}
+	left := fill()
+	revisited := fill()
+
+	now = t0.Add(29 * 24 * time.Hour)
+	if err := carts.Add(ctx, revisited.ID, p.ID, 1); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	now = t0.Add(CartLifetime)
+	young := fill()
+
+	now = t0.Add(CartLifetime + time.Minute)
+	n, err := carts.Sweep(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("Sweep = %d, %v; want 1", n, err)
+	}
+
+	lines := func(cartID int64) int {
+		t.Helper()
+		var n int
+		if err := carts.DB.Read.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM cart_items WHERE cart_id = $1`, cartID).Scan(&n); err != nil {
+			t.Fatalf("count lines: %v", err)
+		}
+		return n
+	}
+	if got, err := carts.Get(ctx, ws, left.Token); err != nil || got != nil {
+		t.Errorf("the untouched basket is still there: %+v, %v", got, err)
+	}
+	if n := lines(left.ID); n != 0 {
+		t.Errorf("%d lines of the swept basket are left", n)
+	}
+	for name, cart := range map[string]*Cart{"the revisited basket": revisited, "the young basket": young} {
+		if got, err := carts.Get(ctx, ws, cart.Token); err != nil || got == nil || lines(cart.ID) != 1 {
+			t.Errorf("%s is gone or lost its line: %+v, %v", name, got, err)
+		}
+	}
+
+	if n, err := carts.Sweep(ctx); err != nil || n != 0 {
+		t.Errorf("a second Sweep = %d, %v; want 0", n, err)
 	}
 }

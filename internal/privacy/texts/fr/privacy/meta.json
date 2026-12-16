@@ -8,6 +8,7 @@
   "cookie_header": "| Nom | Finalité | Durée | Pourquoi sans consentement |",
   "processor_header": "| Destinataire | Tâche | Données transmises | Contrat |",
   "purpose_basket": "Déposé lorsque vous mettez un article dans le panier. Mémorise votre panier jusqu’à ce que vous commandiez ou qu’il expire.",
+  "purpose_checkout": "Déposé lorsque vous ouvrez la caisse avec un article dans le panier. Contient un horodatage signé qui atteste que le formulaire de commande provient de ce site, et rien sur vous. Il disparaît dès que la commande est passée, au plus tard après deux heures.",
   "purpose_price_view": "Déposé lorsque vous changez l’affichage des prix. Mémorise si les prix vous sont présentés pour les particuliers ou pour les entreprises.",
   "purpose_unlock": "Déposé lorsque vous saisissez le mot de passe d’une page protégée. N correspond au numéro de la page protégée. Mémorise que vous avez déverrouillé la page.",
   "why_no_consent": "Strictement nécessaire à ce que vous avez demandé",

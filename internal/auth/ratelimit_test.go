@@ -622,3 +622,20 @@ func TestAnEvictingThrottleKeepsARefusedClientThatGoesOnSending(t *testing.T) {
 		t.Errorf("a refusal moved the login's key: %s is at the back", back)
 	}
 }
+
+// An evicting throttle has no account axis. Asking it how long to wait asks
+// that axis as well, with a limit of zero and nothing recorded.
+func TestAnEvictingThrottleSaysHowLongToWait(t *testing.T) {
+	th := NewEvictingThrottle(1, time.Hour)
+	if wait := th.RetryAfter("192.0.2.1", ""); wait != 0 {
+		t.Errorf("before any attempt: wait %v, want none", wait)
+	}
+	a, _ := th.Reserve("192.0.2.1", "")
+	if a == nil {
+		t.Fatal("the first attempt was refused")
+	}
+	a.Fail()
+	if wait := th.RetryAfter("192.0.2.1", ""); wait <= 59*time.Minute || wait > time.Hour {
+		t.Errorf("when full: wait %v, want about an hour", wait)
+	}
+}

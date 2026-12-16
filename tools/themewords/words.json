@@ -71,6 +71,12 @@
   "fr": "Tous les mots-clés",
   "it": "Tutte le parole chiave"
  },
+ "An entry is too long. Please shorten it and send the order again.": {
+  "de": "Eine Angabe ist zu lang. Bitte kürzen Sie sie und senden Sie die Bestellung noch einmal ab.",
+  "es": "Uno de los datos es demasiado largo. Acórtalo y vuelve a enviar el pedido.",
+  "fr": "Une saisie est trop longue. Veuillez la raccourcir et envoyer à nouveau la commande.",
+  "it": "Un dato è troppo lungo. Accorcialo e invia di nuovo l'ordine."
+ },
  "Back": {
   "de": "Zurück",
   "es": "Volver",
@@ -418,6 +424,12 @@
   "es": "Pedir con obligación de pago",
   "fr": "Commander avec obligation de paiement",
   "it": "Ordina con obbligo di pagamento"
+ },
+ "Please check your details and send the order again.": {
+  "de": "Bitte prüfen Sie Ihre Angaben und senden Sie die Bestellung noch einmal ab.",
+  "es": "Revisa tus datos y vuelve a enviar el pedido.",
+  "fr": "Veuillez vérifier vos informations et envoyer à nouveau la commande.",
+  "it": "Controlla i tuoi dati e invia di nuovo l'ordine."
  },
  "Post": {
   "de": "Beitrag",
@@ -808,6 +820,12 @@
   "es": "IVA incluido",
   "fr": "TVA incluse",
   "it": "IVA inclusa"
+ },
+ "Your order cannot be taken just now. Please try again later or contact the shop.": {
+  "de": "Ihre Bestellung kann im Moment nicht angenommen werden. Bitte versuchen Sie es später noch einmal oder melden Sie sich beim Shop.",
+  "es": "Ahora mismo no podemos aceptar tu pedido. Inténtalo de nuevo más tarde o ponte en contacto con la tienda.",
+  "fr": "Votre commande ne peut pas être enregistrée pour le moment. Veuillez réessayer plus tard ou contacter la boutique.",
+  "it": "Al momento non possiamo accettare il tuo ordine. Riprova più tardi o contatta il negozio."
  },
  "nothing was found.": {
   "de": "wurde nichts gefunden.",

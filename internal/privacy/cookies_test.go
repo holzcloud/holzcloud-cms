@@ -26,12 +26,13 @@ func allFeatures() Features {
 
 func TestCookieRegisterReadsTheCodesConstants(t *testing.T) {
 	got := Cookies(allFeatures())
-	if len(got) != 3 {
-		t.Fatalf("want 3 cookies, got %d: %+v", len(got), got)
+	if len(got) != 4 {
+		t.Fatalf("want 4 cookies, got %d: %+v", len(got), got)
 	}
 	// The order is part of the contract: the text prints rows in it.
 	wantConst := []Cookie{
 		{Name: shop.CartCookieName, Lifetime: shop.CartLifetime, Trigger: TriggerBasket},
+		{Name: shop.CheckoutStampCookieName, Lifetime: shop.CheckoutStampLifetime, Trigger: TriggerCheckout},
 		{Name: shop.AudienceCookieName, Lifetime: shop.AudienceLifetime, Trigger: TriggerPriceView},
 		{Name: page.UnlockCookiePrefix + "N", Lifetime: page.UnlockLifetime, Trigger: TriggerUnlock},
 	}
@@ -39,6 +40,7 @@ func TestCookieRegisterReadsTheCodesConstants(t *testing.T) {
 	// only followed.
 	wantLiteral := []Cookie{
 		{Name: "hc_warenkorb", Lifetime: 30 * 24 * time.Hour, Trigger: TriggerBasket},
+		{Name: "hc_kasse", Lifetime: 2 * time.Hour, Trigger: TriggerCheckout},
 		{Name: "hc_preise", Lifetime: 30 * 24 * time.Hour, Trigger: TriggerPriceView},
 		{Name: "hc_frei_N", Lifetime: 12 * time.Hour, Trigger: TriggerUnlock},
 	}
@@ -66,11 +68,11 @@ func TestRegisterFollowsTheFeatures(t *testing.T) {
 		want string
 	}{
 		{"none", Features{}, ""},
-		{"shop", Features{Shop: true}, "hc_warenkorb"},
-		{"shop and price choice", Features{Shop: true, PriceChoice: true}, "hc_warenkorb,hc_preise"},
+		{"shop", Features{Shop: true}, "hc_warenkorb,hc_kasse"},
+		{"shop and price choice", Features{Shop: true, PriceChoice: true}, "hc_warenkorb,hc_kasse,hc_preise"},
 		{"price choice without shop", Features{PriceChoice: true}, ""},
 		{"protected pages", Features{ProtectedPages: true}, "hc_frei_N"},
-		{"payment and forms add none", Features{Shop: true, Payment: true, Forms: true}, "hc_warenkorb"},
+		{"payment and forms add none", Features{Shop: true, Payment: true, Forms: true}, "hc_warenkorb,hc_kasse"},
 		{"payment without shop", Features{Payment: true, Forms: true}, ""},
 	}
 	for _, c := range cases {
@@ -89,10 +91,11 @@ func TestRegisterFollowsTheFeatures(t *testing.T) {
 // allow list replaced it, it names no cookie at all, and plugin_response_test.go
 // holds that a plugin's Set-Cookie is still dropped.
 var writerFiles = map[string]bool{
-	"internal/shop/cart.go":     true,
-	"internal/shop/pricing.go":  true,
-	"internal/public/access.go": true,
-	"internal/admin/oidc.go":    true,
+	"internal/shop/cart.go":             true,
+	"internal/shop/pricing.go":          true,
+	"internal/public/access.go":         true,
+	"internal/public/checkout_guard.go": true,
+	"internal/admin/oidc.go":            true,
 }
 
 // cookieWriting reports whether Go source writes a cookie: a call of a function

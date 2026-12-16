@@ -96,8 +96,8 @@ func TestStarterPrivacyPageFollowsTheWebsiteFunctions(t *testing.T) {
 		t.Errorf("status = %q, want draft", p.Status)
 	}
 	cookies := privacy.Cookies(features)
-	if len(cookies) != 3 {
-		t.Fatalf("the register lists %d cookies for this website, want 3", len(cookies))
+	if len(cookies) != 4 {
+		t.Fatalf("the register lists %d cookies for this website, want 4", len(cookies))
 	}
 	for _, c := range cookies {
 		if !strings.Contains(p.ContentMarkdown, c.Name) {

@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"strconv"
 	"testing"
 )
 
@@ -48,6 +49,67 @@ func callsIdent(n ast.Node, name string) bool {
 		return !found
 	})
 	return found
+}
+
+// callsSelector reports whether n calls x.sel.
+func callsSelector(n ast.Node, x, sel string) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return !found
+		}
+		if s, ok := call.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == sel {
+			if id, ok := s.X.(*ast.Ident); ok && id.Name == x {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// jobNamed returns the jobs.Job literal inside n whose Name is that string, or
+// nil.
+func jobNamed(n ast.Node, name string) *ast.CompositeLit {
+	var job *ast.CompositeLit
+	ast.Inspect(n, func(n ast.Node) bool {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok {
+			return job == nil
+		}
+		typ, ok := lit.Type.(*ast.SelectorExpr)
+		if !ok || typ.Sel.Name != "Job" {
+			return job == nil
+		}
+		for _, el := range lit.Elts {
+			kv, ok := el.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			key, isKey := kv.Key.(*ast.Ident)
+			value, isString := kv.Value.(*ast.BasicLit)
+			if isKey && isString && key.Name == "Name" && value.Value == strconv.Quote(name) {
+				job = lit
+			}
+		}
+		return job == nil
+	})
+	return job
+}
+
+// TestMainSweepsAbandonedBaskets: a request without a basket cookie writes a
+// carts row, and only the sweep removes one nobody comes back to. The method
+// works alike whether or not anything calls it.
+func TestMainSweepsAbandonedBaskets(t *testing.T) {
+	_, file := parseMainFile(t)
+	job := jobNamed(topLevelFunc(t, file, "main"), "cart-sweep")
+	if job == nil {
+		t.Fatal(`main schedules no job named "cart-sweep"`)
+	}
+	if !callsSelector(job, "cartStore", "Sweep") {
+		t.Error("the cart-sweep job does not call cartStore.Sweep")
+	}
 }
 
 // TestMainRunsTheSingleSignOnStartUpCheck: the check that refuses to start

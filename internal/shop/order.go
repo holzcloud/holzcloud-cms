@@ -47,6 +47,11 @@ func (e ErrOutOfStock) Error() string {
 	return e.Title + " ist nicht mehr in der benötigten Menge verfügbar"
 }
 
+// ErrCartEmpty is what Place returns when the basket has no orderable line
+// inside the order's transaction, among other reasons because another submit of
+// the same basket committed first.
+var ErrCartEmpty = errors.New("the basket is empty")
+
 // Customer is what the buyer entered.
 type Customer struct {
 	Email      string
@@ -128,6 +133,13 @@ func (s *OrderStore) clock() time.Time {
 	return s.now().UTC()
 }
 
+// OrderHook is work that has to commit or roll back with the order it is given.
+//
+// It runs inside Place's write transaction and may use only that transaction,
+// never DB.Write: the write pool has one connection, and Place is holding it. An
+// error from a hook refuses the order as a whole.
+type OrderHook func(ctx context.Context, tx *sql.Tx, order *Order) error
+
 // Place turns a basket into an order.
 //
 // Everything happens in one transaction: the order, its frozen lines, the stock
@@ -135,18 +147,25 @@ func (s *OrderStore) clock() time.Time {
 // has taken an order it cannot ship, or has reserved goods for an order that
 // was never written — and the two are indistinguishable afterwards.
 //
+// The lines ordered are the ones the basket holds inside that transaction, not
+// the ones in cart: the caller read those before it, and another submit of the
+// same basket may have ordered them since. Only cart's identity is taken from
+// the argument.
+//
 // The stock check is a conditional UPDATE rather than a read followed by a
 // write, so two people buying the last piece at the same moment cannot both
 // succeed. The one who loses is told which article, not merely that something
 // went wrong.
+//
+// The hooks run last, when the order and its lines are written and the basket is
+// empty; see OrderHook.
 func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
-	audience Audience, cart *Cart, customer Customer, method string) (*Order, error) {
+	audience Audience, cart *Cart, customer Customer, method string, hooks ...OrderHook) (*Order, error) {
 
 	if cart.Empty() {
-		return nil, errors.New("der Warenkorb ist leer")
+		return nil, ErrCartEmpty
 	}
 
-	totals := cart.Total(set, audience)
 	now := s.clock()
 
 	tx, err := s.carts.DB.Write.BeginTx(ctx, nil)
@@ -155,9 +174,23 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 	}
 	defer tx.Rollback()
 
+	// Read the lines again, now that no other order can be written until this
+	// one commits: the transaction begins immediately on the only write
+	// connection. Everything up to the commit goes through tx, because a
+	// statement on the write pool would wait for the connection held here.
+	items, err := s.carts.items(ctx, tx, cart.ID)
+	if err != nil {
+		return nil, err
+	}
+	current := &Cart{ID: cart.ID, Token: cart.Token, Items: items}
+	if current.Empty() {
+		return nil, ErrCartEmpty
+	}
+	totals := current.Total(set, audience)
+
 	// Reserve the goods first. Writing the order and then finding the stock
 	// gone would mean rolling back a number that has already been shown.
-	for _, it := range cart.Items {
+	for _, it := range current.Items {
 		if it.Product.Stock == nil {
 			continue
 		}
@@ -239,7 +272,7 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 		CreatedAt:    now, UpdatedAt: now,
 	}
 
-	for i, it := range cart.Items {
+	for i, it := range current.Items {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO order_items (order_id, product_id, title, subtitle, sku,
 				quantity, tax_bp, unit_gross, unit_net, line_net, line_tax, line_gross, position)
@@ -258,9 +291,25 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 		})
 	}
 
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM cart_items WHERE cart_id = $1`, cart.ID); err != nil {
+	cleared, err := tx.ExecContext(ctx,
+		`DELETE FROM cart_items WHERE cart_id = $1`, current.ID)
+	if err != nil {
 		return nil, fmt.Errorf("clear cart: %w", err)
+	}
+	removed, err := cleared.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("clear cart: %w", err)
+	}
+	// Fewer rows than lines read means somebody else emptied the basket, and
+	// this order is not to be written.
+	if removed < int64(len(current.Items)) {
+		return nil, ErrCartEmpty
+	}
+
+	for _, hook := range hooks {
+		if err := hook(ctx, tx, order); err != nil {
+			return nil, fmt.Errorf("order %s: %w", order.Number, err)
+		}
 	}
 
 	if err := tx.Commit(); err != nil {

@@ -28,6 +28,15 @@ const CartCookieName = "hc_warenkorb"
 // years of one-item baskets from crawlers.
 const CartLifetime = 30 * 24 * time.Hour
 
+// CheckoutStampCookieName carries the checkout's signed time stamp, set when a
+// visitor with a basket opens the checkout; an order is accepted only with it.
+// The privacy register reads this name and the lifetime below.
+const CheckoutStampCookieName = "hc_kasse"
+
+// CheckoutStampLifetime is how long that cookie stays, which is as long as the
+// stamp in it verifies.
+const CheckoutStampLifetime = 2 * time.Hour
+
 // maxQuantity is the largest quantity one line may hold.
 //
 // Not a business rule but a guard: a form field is attacker-controlled, and
@@ -238,12 +247,18 @@ func (s *CartStore) byToken(ctx context.Context, websiteID int64, token string) 
 		return nil, fmt.Errorf("read cart: %w", err)
 	}
 
-	items, err := s.items(ctx, cart.ID)
+	items, err := s.items(ctx, s.DB.Read, cart.ID)
 	if err != nil {
 		return nil, err
 	}
 	cart.Items = items
 	return &cart, nil
+}
+
+// querier is what the line query runs on: the read pool, or the transaction an
+// order is being written in.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // items reads the lines, dropping any whose product has been withdrawn.
@@ -256,8 +271,8 @@ func (s *CartStore) byToken(ctx context.Context, websiteID int64, token string) 
 //
 // The status condition is in the query rather than in a loop afterwards, for
 // the same reason the catalogue's is.
-func (s *CartStore) items(ctx context.Context, cartID int64) ([]CartItem, error) {
-	rows, err := s.DB.Read.QueryContext(ctx,
+func (s *CartStore) items(ctx context.Context, q querier, cartID int64) ([]CartItem, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT `+prefixed("p")+`, ci.quantity
 		 FROM cart_items ci
 		 JOIN products p ON p.id = ci.product_id

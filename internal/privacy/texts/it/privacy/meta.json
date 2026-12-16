@@ -8,6 +8,7 @@
   "cookie_header": "| Nome | Scopo | Durata | Perché senza consenso |",
   "processor_header": "| Destinatario | Compito | Dati trasmessi | Contratto |",
   "purpose_basket": "Viene impostato quando mette qualcosa nel carrello. Ricorda il Suo carrello finché non ordina o finché non scade.",
+  "purpose_checkout": "Viene impostato quando apre la cassa con qualcosa nel carrello. Contiene una marca temporale firmata che attesta che il modulo d’ordine proviene da questo sito web, e nulla su di Lei. Scompare quando l’ordine è inviato, al più tardi dopo due ore.",
   "purpose_price_view": "Viene impostato quando cambia la visualizzazione dei prezzi. Ricorda se Le vengono mostrati i prezzi per clienti privati o per clienti commerciali.",
   "purpose_unlock": "Viene impostato quando inserisce la password di una pagina protetta. N sta per il numero della pagina protetta. Ricorda che Lei ha sbloccato la pagina.",
   "why_no_consent": "Tecnicamente necessario per ciò che ha richiesto",

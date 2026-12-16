@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/db/dbtest"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
@@ -435,13 +436,12 @@ func TestCustomerMailSaysWhatMatters(t *testing.T) {
 	body := mails[0].Body
 
 	for _, want := range []string{
-		"Anna Meier",         // Anrede
 		"2026-0007",          // Bestellnummer
 		"Hocker Brunni",      // die Ware
 		"2 × ",               // die Menge
+		"CHF\u00a012.00",     // shipping
 		"CHF\u00a0110.00",    // die Summe
-		"Seestrasse 4",       // die Lieferadresse
-		"Bitte vormittags",   // her remark
+		"Zahlung: Rechnung",  // how it is paid
 		"Rechnung liegt der", // what is expected of her
 		"https://example.ch/bestellung/0123456789abcdef0123456789abcdef", // where she can look it up
 		"CHE-123.456.789 MWST", // the VAT number in the footer
@@ -455,6 +455,48 @@ func TestCustomerMailSaysWhatMatters(t *testing.T) {
 	}
 	if strings.Contains(body, "/bestellung/2026-0007") {
 		t.Error("the mail links to the guessable order number")
+	}
+}
+
+// Anybody can order with somebody else's address, and the confirmation goes
+// there. So it repeats nothing the orderer typed: a name or a note would be a
+// stranger's text and links, sent from the shop's mail server.
+func TestTheConfirmationCarriesNoTextTheOrdererTyped(t *testing.T) {
+	typed := shop.Customer{
+		Email: "opfer@example.ch", Name: "NAMEMARKE https://evil.example/x",
+		Company: "FIRMAMARKE", VATNumber: "UIDMARKE", Phone: "TELEFONMARKE",
+		Street: "STRASSEMARKE", PostalCode: "PLZMARKE", City: "ORTMARKE",
+		Country: "LANDMARKE", Note: "NOTIZMARKE\n\n\nwww.evil.example",
+	}
+	marks := []string{"NAMEMARKE", "FIRMAMARKE", "UIDMARKE", "TELEFONMARKE",
+		"STRASSEMARKE", "PLZMARKE", "ORTMARKE", "LANDMARKE", "NOTIZMARKE", "evil.example"}
+
+	for _, method := range []string{shop.PayInvoice, shop.PayPrepay, shop.PayPayrexx} {
+		o := testOrder()
+		o.Customer = typed
+		o.PaymentMethod = method
+		mails := ForOrder(testShop(), o)
+		customer, operator := mails[0], mails[1]
+
+		for _, mark := range marks {
+			for field, text := range map[string]string{
+				"subject": customer.Subject, "body": customer.Body,
+				"sender name": customer.FromName, "reply address": customer.ReplyTo,
+			} {
+				if strings.Contains(text, mark) {
+					t.Errorf("%s: the confirmation's %s repeats %q:\n%s", method, field, mark, text)
+				}
+			}
+		}
+		if !strings.HasPrefix(customer.Body, "Guten Tag\n\n") {
+			t.Errorf("%s: the greeting names somebody:\n%s", method, customer.Body)
+		}
+		// The shop still hears all of it.
+		for _, mark := range marks {
+			if !strings.Contains(operator.Body, mark) {
+				t.Errorf("%s: the notification lacks %q:\n%s", method, mark, operator.Body)
+			}
+		}
 	}
 }
 
@@ -610,5 +652,324 @@ func TestRetryRefusesAMessageOfAnotherWebsite(t *testing.T) {
 	}
 	if m.LastError == "" {
 		t.Error("the foreign error text was cleared")
+	}
+}
+
+// queueOrder queues an order's mails the way Place's hook does: through a write
+// transaction, committed only when the queue accepted all of them.
+func queueOrder(ctx context.Context, s *Store, mails ...Mail) error {
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.QueueOrder(ctx, tx, mails); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func confirmation(websiteID int64, recipient string) Mail {
+	return Mail{WebsiteID: websiteID, Kind: KindOrderCustomer, Recipient: recipient,
+		Subject: "Ihre Bestellung", Body: "Vielen Dank."}
+}
+
+func notification(websiteID int64, recipient string) Mail {
+	m := confirmation(websiteID, recipient)
+	m.Kind = KindOrderOperator
+	return m
+}
+
+// rows counts one website's outbox rows of one kind.
+func rows(t *testing.T, s *Store, websiteID int64, kind string) int {
+	t.Helper()
+	var n int
+	if err := s.DB.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM outbox WHERE website_id = $1 AND kind = $2`,
+		websiteID, kind).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func secondWebsite(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.DB.Write.Exec(
+		`INSERT INTO websites (id, name, description) VALUES (2, 'Zweiter', '')`); err != nil {
+		t.Fatalf("second website: %v", err)
+	}
+}
+
+func TestTheFourthOrderMailToOneAddressIsRefused(t *testing.T) {
+	s := store(t)
+	secondWebsite(t, s)
+	ctx := context.Background()
+	first := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+	clockAt(s, first)
+
+	const address = "kundin@example.ch"
+	for i := range 3 {
+		// The operator's notification goes to the same address: it is neither
+		// counted nor refused.
+		if err := queueOrder(ctx, s, confirmation(1, address), notification(1, address)); err != nil {
+			t.Fatalf("order %d: %v", i+1, err)
+		}
+		clockAt(s, first.Add(time.Duration(i+1)*time.Minute))
+	}
+
+	if err := queueOrder(ctx, s, confirmation(1, "Kundin@Example.ch"), notification(1, address)); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("fourth confirmation = %v; want ErrRecipientLimit", err)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer); got != 3 {
+		t.Errorf("%d confirmations queued, want 3", got)
+	}
+	if got := rows(t, s, 1, KindOrderOperator); got != 3 {
+		t.Errorf("%d notifications queued, want 3", got)
+	}
+	if err := queueOrder(ctx, s, notification(1, address)); err != nil {
+		t.Errorf("a notification alone was refused: %v", err)
+	}
+	if err := queueOrder(ctx, s, confirmation(2, address)); err != nil {
+		t.Errorf("the same address on another website was refused: %v", err)
+	}
+
+	// Stamped exactly at the cutoff, the first confirmation still counts.
+	clockAt(s, first.Add(RecipientWindow))
+	if err := queueOrder(ctx, s, confirmation(1, address)); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("24 hours after the first = %v; want ErrRecipientLimit", err)
+	}
+	clockAt(s, first.Add(RecipientWindow+time.Second))
+	if err := queueOrder(ctx, s, confirmation(1, address)); err != nil {
+		t.Errorf("24 hours and a second after the first: %v", err)
+	}
+}
+
+// SQLite's NOCASE folds ASCII only, and an address may carry other letters.
+func TestTheCapFoldsLettersBeyondASCII(t *testing.T) {
+	s := store(t)
+	ctx := context.Background()
+	for i := range 3 {
+		if err := queueOrder(ctx, s, confirmation(1, "jürg@example.ch")); err != nil {
+			t.Fatalf("order %d: %v", i+1, err)
+		}
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "JÜRG@example.ch")); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("fourth confirmation = %v; want ErrRecipientLimit", err)
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "jörg@example.ch")); err != nil {
+		t.Errorf("another address was refused: %v", err)
+	}
+}
+
+// One mailbox is written many ways, and all of them count against it: the rows
+// already stored are compared the same way as the address being ordered with.
+func TestTheCapCountsAMailboxHoweverItIsWritten(t *testing.T) {
+	spellings := []string{
+		"victim@example.com",
+		"Victim@EXAMPLE.com",
+		"victim+1@example.com",
+		"victim+a+b@example.com",
+		"victim@example.com.",
+		"victim@exam\u00ADple.com", // soft hyphen
+		"victim@exam\u200Bple.com", // zero-width space
+		"victim@exam\uFE0Fple.com", // variation selector
+	}
+	ctx := context.Background()
+
+	for _, stored := range spellings {
+		s := store(t)
+		for range RecipientCap {
+			queue(t, s, stored)
+		}
+		for _, ordered := range spellings {
+			if err := queueOrder(ctx, s, confirmation(1, ordered)); !errors.Is(err, ErrRecipientLimit) {
+				t.Errorf("%+q stored three times, then %+q = %v; want ErrRecipientLimit", stored, ordered, err)
+			}
+		}
+	}
+
+	s := store(t)
+	for _, stored := range []string{"victim+a@example.com", "victim+b@example.com", "victim@example.com"} {
+		queue(t, s, stored)
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "victim+c@example.com")); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("three tags of one mailbox, then a fourth = %v; want ErrRecipientLimit", err)
+	}
+	// Other mailboxes, and a local part that only begins with "+": there is
+	// nothing in front of it to be the mailbox.
+	for range RecipientCap {
+		queue(t, s, "+eins@example.com")
+	}
+	for _, other := range []string{"victim2@example.com", "victim@example.org", "+zwei@example.com"} {
+		if err := queueOrder(ctx, s, confirmation(1, other)); err != nil {
+			t.Errorf("%s was refused: %v", other, err)
+		}
+	}
+
+	// The key is for counting only.
+	const typed = "Neu+Laden@Example.com"
+	if err := queueOrder(ctx, s, confirmation(1, typed)); err != nil {
+		t.Fatalf("%s: %v", typed, err)
+	}
+	var stored string
+	if err := s.DB.Read.QueryRowContext(ctx,
+		`SELECT recipient FROM outbox ORDER BY id DESC LIMIT 1`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != typed {
+		t.Errorf("the mail goes to %q, want the address as typed %q", stored, typed)
+	}
+}
+
+func TestParallelOrdersToOneAddressStayWithinTheCap(t *testing.T) {
+	s := store(t)
+	ctx := context.Background()
+
+	errs := make([]error, 6)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs[i] = queueOrder(ctx, s, confirmation(1, "neu@example.ch"))
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	var accepted, refused int
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, ErrRecipientLimit):
+			refused++
+		default:
+			t.Errorf("unexpected: %v", err)
+		}
+	}
+	if accepted != 3 || refused != 3 {
+		t.Errorf("%d accepted and %d refused, want 3 and 3", accepted, refused)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer); got != 3 {
+		t.Errorf("%d confirmations queued, want 3", got)
+	}
+}
+
+// The write pool has one connection, and the order's transaction holds it. A
+// QueueOrder that reached for the pool would wait for itself.
+func TestQueueOrderWritesThroughTheTransaction(t *testing.T) {
+	s := store(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := s.QueueOrder(ctx, tx, []Mail{
+		confirmation(1, "kundin@example.ch"), notification(1, "laden@example.ch"),
+	}); err != nil {
+		t.Fatalf("QueueOrder: %v", err)
+	}
+	var within int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox`).Scan(&within); err != nil {
+		t.Fatal(err)
+	}
+	if within != 2 {
+		t.Errorf("%d rows inside the transaction, want 2", within)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer) + rows(t, s, 1, KindOrderOperator); got != 0 {
+		t.Errorf("%d rows left after the rollback, want none", got)
+	}
+}
+
+func TestAWebsiteSendsAtMostItsHourlyCeiling(t *testing.T) {
+	s := store(t)
+	secondWebsite(t, s)
+	s.SetHourlyCeiling(2)
+	ctx := context.Background()
+	first := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+
+	for i, address := range []string{"eins@example.ch", "zwei@example.ch"} {
+		clockAt(s, first.Add(time.Duration(i)*time.Minute))
+		if err := queueOrder(ctx, s, confirmation(1, address), notification(1, "laden@example.ch")); err != nil {
+			t.Fatalf("order %d: %v", i+1, err)
+		}
+	}
+
+	third := confirmation(1, "drei@example.ch")
+	if err := queueOrder(ctx, s, third); !errors.Is(err, ErrWebsiteLimit) {
+		t.Errorf("third confirmation in the hour = %v; want ErrWebsiteLimit", err)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer); got != 2 {
+		t.Errorf("%d confirmations queued, want 2", got)
+	}
+	if err := queueOrder(ctx, s, notification(1, "laden@example.ch")); err != nil {
+		t.Errorf("a notification alone was refused: %v", err)
+	}
+	if err := queueOrder(ctx, s, confirmation(2, "drei@example.ch")); err != nil {
+		t.Errorf("another website was refused: %v", err)
+	}
+
+	clockAt(s, first.Add(time.Hour))
+	if err := queueOrder(ctx, s, third); !errors.Is(err, ErrWebsiteLimit) {
+		t.Errorf("an hour after the first = %v; want ErrWebsiteLimit", err)
+	}
+	clockAt(s, first.Add(time.Hour+time.Second))
+	if err := queueOrder(ctx, s, third); err != nil {
+		t.Errorf("an hour and a second after the first: %v", err)
+	}
+
+	// Below 1 is the default again, which is far above what is queued here.
+	s.SetHourlyCeiling(0)
+	if got := s.hourlyCeiling(); got != DefaultHourlyCeiling {
+		t.Errorf("ceiling = %d, want %d", got, DefaultHourlyCeiling)
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "vier@example.ch")); err != nil {
+		t.Errorf("under the default ceiling: %v", err)
+	}
+}
+
+// Anybody can order with somebody else's address. The person who gets that
+// confirmation is told to pay nothing and to say so, in the language of the
+// page the order was placed on.
+func TestTheConfirmationTellsANonOrdererWhatToDo(t *testing.T) {
+	const sentence = "If you did not place this order, pay nothing and reply to this e-mail to let us know."
+	languages := []string{"de", "fr", "it", "es", "en"}
+
+	for _, lang := range languages {
+		want := i18n.T(lang, sentence)
+		if lang != "en" && want == sentence {
+			t.Errorf("%s: the catalogue does not translate the sentence", lang)
+		}
+		if strings.Contains(want, "http") || strings.Contains(want, "@") {
+			t.Errorf("%s: the sentence asks to follow or to write somewhere else: %q", lang, want)
+		}
+
+		s := testShop()
+		s.Lang = lang
+		mails := ForOrder(s, testOrder())
+		customer, operator := mails[0].Body, mails[1].Body
+		if got := strings.Count(customer, want); got != 1 {
+			t.Errorf("%s: the confirmation says %q %d times, want once:\n%s", lang, want, got, customer)
+			continue
+		}
+		at := strings.Index(customer, want)
+		if at < strings.Index(customer, "Gesamt:") || at > strings.Index(customer, "Freundliche Grüsse") {
+			t.Errorf("%s: the sentence is not between the order and the signature:\n%s", lang, customer)
+		}
+		shipped := ForShipment(s, testOrder())[0].Body
+		for _, other := range languages {
+			if o := i18n.T(other, sentence); strings.Contains(operator, o) || strings.Contains(shipped, o) {
+				t.Errorf("%s: another message carries the sentence %q", lang, o)
+			}
+		}
 	}
 }

@@ -150,17 +150,30 @@ var keyCall = regexp.MustCompile(`\{\{-?\s*t(?:h|f)?\s+"((?:[^"\\]|\\.)*)"`)
 
 // MintedByTheProgram are words a theme needs that no template asks for.
 //
-// The titles of the 404 and the maintenance page are filled IN to
-// {{.Page.Title}} by Render404 and RenderMaintenance, so they appear in no
-// template and KeysUsed cannot see them — and a theme that does not translate
-// them serves a French page titled "Seite nicht gefunden", which is the defect //nolint:german — the title this rule removes
-// the whole catalogue exists to remove. So they count as used, and an entry for
-// one of them is not left over.
+// The program fills each of them into a page, so KeysUsed cannot see them in any
+// template. "Page not found" and "Down for maintenance" are the titles Render404
+// and RenderMaintenance put into {{.Page.Title}}; a theme that does not
+// translate them serves a French page titled "Seite nicht gefunden", which is the defect //nolint:german — the title this rule removes
+// the whole catalogue exists to remove. The other three are what the checkout
+// says when it refuses an order as a whole: it came without the checkout's own
+// stamp, a field is too long, or a limit on the confirmations is reached. The
+// program decides to say it and hands it to the theme as .Checkout.Notice, the
+// place every theme already prints such a problem, so the theme's data contract
+// stays as it is and no theme written earlier breaks. All five count as used,
+// and an entry for one of them is not left over.
 //
-// Two, and adding a third means the program has started minting a visitor's
-// sentence somewhere a theme author cannot see it. That is worth noticing
-// rather than adding to a list.
-var MintedByTheProgram = []string{"Down for maintenance", "Page not found"}
+// Adding another means the program has started minting a visitor's sentence
+// somewhere a theme author cannot see it. That is worth noticing rather than
+// adding to a list, and TEMPLATE-SPEC.md §2.5 names each of them.
+//
+// tools/themewords writes every one of them into every shipped theme.
+var MintedByTheProgram = []string{
+	"An entry is too long. Please shorten it and send the order again.",
+	"Down for maintenance",
+	"Page not found",
+	"Please check your details and send the order again.",
+	"Your order cannot be taken just now. Please try again later or contact the shop.",
+}
 
 func mintedByTheProgram(key string) bool {
 	for _, k := range MintedByTheProgram {

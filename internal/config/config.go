@@ -66,6 +66,11 @@ type Config struct {
 	// HOLZCLOUD_ARGON2_MEMORY, so the peak is the product.
 	Argon2Concurrency int
 
+	// OrderMailsPerHour is HOLZCLOUD_ORDER_MAILS_PER_HOUR: how many order
+	// confirmations one website queues per hour, default 60. An order past it
+	// is refused as a whole.
+	OrderMailsPerHour int
+
 	// TrustedProxies are the peer addresses whose X-Forwarded-For header may be
 	// believed. HOLZCLOUD_TRUSTED_PROXIES, comma-separated CIDR list.
 	TrustedProxies []netip.Prefix
@@ -372,6 +377,14 @@ func Load() (Config, error) {
 	}
 	cfg.Argon2Concurrency = int(concurrency)
 
+	mails := envUint32("HOLZCLOUD_ORDER_MAILS_PER_HOUR", 60, &errs)
+	cfg.OrderMailsPerHour = 60
+	if mails >= 1 && mails <= 10000 {
+		cfg.OrderMailsPerHour = int(mails)
+	} else {
+		errs = append(errs, fmt.Errorf("HOLZCLOUD_ORDER_MAILS_PER_HOUR: %d is outside 1 to 10000", mails))
+	}
+
 	cfg.TrustedProxies, err = parsePrefixes(getEnv("HOLZCLOUD_TRUSTED_PROXIES", defaultTrustedProxies))
 	if err != nil {
 		errs = append(errs, err)
@@ -669,6 +682,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Uint64("argon2_iterations", uint64(c.Argon2Iterations)),
 		slog.Uint64("argon2_parallelism", uint64(c.Argon2Parallelism)),
 		slog.Int("argon2_concurrency", c.Argon2Concurrency),
+		slog.Int("order_mails_per_hour", c.OrderMailsPerHour),
 		slog.Uint64("min_free_bytes", c.MinFreeBytes),
 		// The instance name is not a secret; the key is, and is never logged —
 		// not even truncated. A log file goes to places a key must not.

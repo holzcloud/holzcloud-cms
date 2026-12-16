@@ -26,6 +26,7 @@ no configuration file: a process with the right environment is the whole setup.
 | `HOLZCLOUD_ARGON2_ITERATIONS` | `1` | Argon2id time cost |
 | `HOLZCLOUD_ARGON2_PARALLELISM` | `2` | Argon2id parallelism |
 | `HOLZCLOUD_ARGON2_CONCURRENCY` | `2` | How many password checks may run at once (1 to 64). Each uses `HOLZCLOUD_ARGON2_MEMORY`, so the peak is the product: 2 times 64 MB by default. A check that finds every slot busy waits up to 1.5 seconds (a signed-in person's own action up to 10) and is then answered "busy, try again"; it is never counted as a wrong password. The start-up log line "password checks bounded" states the peak, including older hashes made with a larger memory setting |
+| `HOLZCLOUD_ORDER_MAILS_PER_HOUR` | `60` | How many order confirmations one website sends per hour (1 to 10000). An order past it is refused (no order, no stock taken, no mail) and the customer is asked to try again later or contact the shop. Fixed beside it, and not a setting: one address receives at most 3 order confirmations from a website in 24 hours, and an order past that is refused the same way. The other fixed limits of the shop are listed [below the table](#fixed-limits-of-the-shop) |
 | `HOLZCLOUD_SMTP_HOST` | — | Mail server. Empty means no mail is sent at all |
 | `HOLZCLOUD_SMTP_PORT` | `587` | Port of the mail server |
 | `HOLZCLOUD_SMTP_USER` | — | Login name; empty for a relay without authentication |
@@ -41,6 +42,32 @@ no configuration file: a process with the right environment is the whole setup.
 | `HOLZCLOUD_SSO_PROVISION` | `false` | Create an account for an identity this installation has never seen |
 | `HOLZCLOUD_SSO_DEFAULT_WEBSITE` | — | The website such an account is assigned to. Required whenever provisioning is on, and the service refuses to start without it |
 | `HOLZCLOUD_SSO_SIGN_OUT_PATH` | `/outpost.goauthentik.io/sign_out` | Where signing out sends the browser. A path on this server, never a URL |
+
+### Fixed limits of the shop
+
+These are not settings. A network is an IPv4 address or an IPv6 /64, and each
+hourly number counts the hour before the request.
+
+| Limit | Number |
+|-------|--------|
+| Order confirmations one address receives from a website (letter case and a "+tag" make no second address) | 3 in 24 hours |
+| Orders one network places | 10 an hour |
+| New baskets one network starts | 30 an hour |
+| New baskets one website starts, from all networks together | 1000 an hour |
+| A basket nobody has changed | deleted after 30 days, by an hourly job |
+
+An order refused for a limit is answered 429 with "try again later or contact
+the shop" and stores nothing: no order, no stock taken, no mail. An order that
+fails for any reason does not count against the network. A basket that cannot be
+started is answered 429 too; a visitor who already has a basket is never
+affected. The hourly counts live in memory, so a restart clears them.
+
+Behind a reverse proxy, `HOLZCLOUD_TRUSTED_PROXIES` must name it, or the limits
+per network cannot tell visitors apart. A proxy on a loopback, private or
+link-local address that is not listed gets no network limit, so only the limits
+per address and per website apply. One on a public address that is not listed
+counts as one network, and the whole shop then takes 10 orders and 30 new
+baskets an hour.
 
 ## Single sign-on
 
@@ -92,6 +119,10 @@ does so to exactly the one server entered here. For a visitor's browser nothing
 changes: every resource still comes from this server, and the content security
 policy is unchanged. What is sent is plain text, never HTML — tracking pixels and
 remotely loaded images have as little business in a mailbox as on a page.
+
+If a website with a shop has no address under *Report orders to*, replies to its
+order confirmations arrive at the sender address (the website's own account or
+`HOLZCLOUD_SMTP_FROM`), so that mailbox must be read.
 
 The state is shown in the admin under *E-mail*, together with a test send to your
 own address.
