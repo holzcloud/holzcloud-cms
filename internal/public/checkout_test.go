@@ -1,0 +1,235 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package public
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/holzcloud/holzcloud-cms/internal/db"
+	"github.com/holzcloud/holzcloud-cms/internal/db/dbtest"
+	"github.com/holzcloud/holzcloud-cms/internal/domain"
+	"github.com/holzcloud/holzcloud-cms/internal/media"
+	"github.com/holzcloud/holzcloud-cms/internal/menu"
+	"github.com/holzcloud/holzcloud-cms/internal/money"
+	"github.com/holzcloud/holzcloud-cms/internal/outbox"
+	"github.com/holzcloud/holzcloud-cms/internal/page"
+	"github.com/holzcloud/holzcloud-cms/internal/shop"
+	"github.com/holzcloud/holzcloud-cms/internal/snippet"
+	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
+	"github.com/holzcloud/holzcloud-cms/internal/value"
+)
+
+// newCheckoutHandler builds a handler the way newTestHandler does, over testFS
+// plus the views the basket and the checkout are drawn with, for a website with
+// the shop switched on and the outbox attached.
+func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
+	t.Helper()
+
+	dir := t.TempDir()
+	database := dbtest.OpenAt(t, filepath.Join(dir, "test.sqlite"))
+
+	fsys := testFS()
+	fsys["checkout.html"] = &fstest.MapFile{Data: []byte(
+		`{{define "content"}}<p class="notice">{{.Checkout.Notice}}</p>` +
+			`{{range $field, $message := .Checkout.Errors}}<p class="error" data-field="{{$field}}">{{$message}}</p>{{end}}` +
+			`<form method="POST" action="{{.Checkout.Action}}">` +
+			`<input name="name" value="{{index .Checkout.Values "name"}}"></form>{{end}}`)}
+	fsys["cart.html"] = &fstest.MapFile{Data: []byte(
+		`{{define "content"}}<p class="lines">{{len .Cart.Lines}}</p>{{end}}`)}
+
+	loader := tmpl.NewLoader(dir, fsys, nil, nil)
+	h := NewHandler(page.NewStore(database), menu.NewStore(database), media.NewStore(database), snippet.NewStore(database), loader, nil, dir, fsys, false)
+	h.SetValueStore(value.NewStore(database))
+
+	ws := seedWebsite(t, database, "Laden")
+	shopSite(t, h, database, ws)
+	h.SetOutbox(outbox.NewStore(database))
+	return h, database, ws
+}
+
+// basketWith seeds a product with that much stock and puts one of it into a
+// fresh basket. It returns the basket's token and the product's id.
+func basketWith(t *testing.T, database *db.DB, ws *domain.Website, stock int) (string, int64) {
+	t.Helper()
+	ctx := context.Background()
+
+	products := shop.NewStore(database)
+	id, err := products.Create(ctx, &shop.Product{
+		WebsiteID: ws.ID, Slug: "hocker", Title: "Hocker",
+		PriceGross: 4900, TaxRate: money.RateStandard, Stock: &stock, Status: "published",
+	})
+	if err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	carts := shop.NewCartStore(products)
+	cart, token, err := carts.Ensure(ctx, ws.ID, "")
+	if err != nil {
+		t.Fatalf("create basket: %v", err)
+	}
+	if err := carts.Add(ctx, cart.ID, id, 1); err != nil {
+		t.Fatalf("add to basket: %v", err)
+	}
+	return token, id
+}
+
+// checkoutAddresses numbers the addresses checkoutPost makes up.
+var checkoutAddresses atomic.Int64
+
+// checkoutPost sends one complete checkout form with the basket's cookie. An
+// empty email gets a new address on every call, so that no test meets a limit
+// per address by accident. It reports the error instead of failing the test,
+// because tests call it from their own goroutines.
+func checkoutPost(h *Handler, ws *domain.Website, token, email string) (*httptest.ResponseRecorder, error) {
+	if email == "" {
+		email = fmt.Sprintf("kundin%d@example.ch", checkoutAddresses.Add(1))
+	}
+	form := url.Values{
+		"email": {email}, "name": {"Anna Meier"},
+		"strasse": {"Seestrasse 4"}, "plz": {"8002"}, "ort": {"Zürich"}, "land": {"CH"},
+		"zahlungsart": {shop.PayInvoice}, "bestaetigt": {"1"},
+	}
+	req := httptest.NewRequest(http.MethodPost, checkoutPath, strings.NewReader(form.Encode()))
+	req.Host = "demo.test"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: shop.CartCookieName, Value: token})
+	ctx := withPageLocale(req.Context(), ws, "")
+	req = req.WithContext(domain.WebsiteToContext(ctx, ws))
+
+	rec := httptest.NewRecorder()
+	err := h.HandleCheckout(rec, req)
+	return rec, err
+}
+
+// ordersStockAndMails reads what a checkout leaves behind.
+func ordersStockAndMails(t *testing.T, database *db.DB, ws *domain.Website, productID int64) (orders, stock, mails int) {
+	t.Helper()
+	count := func(query string, args ...any) int {
+		var n int
+		if err := database.Read.QueryRowContext(context.Background(), query, args...).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return n
+	}
+	return count(`SELECT COUNT(*) FROM orders WHERE website_id = $1`, ws.ID),
+		count(`SELECT stock FROM products WHERE id = $1`, productID),
+		count(`SELECT COUNT(*) FROM outbox WHERE website_id = $1 AND kind = $2`, ws.ID, outbox.KindOrderCustomer)
+}
+
+// A double click on "order": two submits of one basket that have both read it
+// before either of them has placed its order. One order, one article out of
+// stock, one confirmation; the other submit lands on the empty basket.
+func TestADoubleSubmitMakesOneOrderAndOneMail(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+
+	// The write pool has one connection. Holding it keeps both submits waiting
+	// in front of their order's transaction, after they have read the basket.
+	hold, err := database.Write.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Rollback()
+	waiting := database.Write.Stats().WaitCount
+
+	type answer struct {
+		rec *httptest.ResponseRecorder
+		err error
+	}
+	answers := make(chan answer, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			<-start
+			rec, err := checkoutPost(h, ws, token, "")
+			answers <- answer{rec, err}
+		}()
+	}
+	close(start)
+
+	deadline := time.After(10 * time.Second)
+	for database.Write.Stats().WaitCount < waiting+2 {
+		select {
+		case <-deadline:
+			t.Fatal("the two submits did not both get as far as placing their order")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if err := hold.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	var placed, turnedBack int
+	var seen []string
+	for i := range 2 {
+		select {
+		case a := <-answers:
+			if a.err != nil {
+				t.Fatalf("checkout: %v", a.err)
+			}
+			to := a.rec.Header().Get("Location")
+			seen = append(seen, fmt.Sprintf("%d %s", a.rec.Code, to))
+			switch {
+			case a.rec.Code == http.StatusSeeOther && strings.HasPrefix(to, thanksPath+"/"):
+				placed++
+			case a.rec.Code == http.StatusSeeOther && to == cartPath:
+				turnedBack++
+			}
+		case <-deadline:
+			t.Fatalf("only %d of 2 submits returned within the deadline", i)
+		}
+	}
+	if placed != 1 || turnedBack != 1 {
+		t.Errorf("answers = %q; want one 303 to %s/… and one 303 to %s", seen, thanksPath, cartPath)
+	}
+
+	orders, stock, mails := ordersStockAndMails(t, database, ws, productID)
+	if orders != 1 {
+		t.Errorf("%d orders, want 1", orders)
+	}
+	if stock != 4 {
+		t.Errorf("stock is %d, want 4", stock)
+	}
+	if mails != 1 {
+		t.Errorf("%d confirmations queued, want 1", mails)
+	}
+}
+
+// The same form sent again after it succeeded, as a reload or a second click
+// after the answer does: the basket is empty, and nothing else happens.
+func TestTheSecondSubmitIsSentToTheEmptyBasket(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+
+	first, err := checkoutPost(h, ws, token, "kundin@example.ch")
+	if err != nil {
+		t.Fatalf("first submit: %v", err)
+	}
+	if to := first.Header().Get("Location"); first.Code != http.StatusSeeOther || !strings.HasPrefix(to, thanksPath+"/") {
+		t.Fatalf("first submit = %d %q; want 303 to %s/…", first.Code, to, thanksPath)
+	}
+
+	second, err := checkoutPost(h, ws, token, "kundin@example.ch")
+	if err != nil {
+		t.Fatalf("second submit: %v", err)
+	}
+	if to := second.Header().Get("Location"); second.Code != http.StatusSeeOther || to != cartPath {
+		t.Errorf("second submit = %d %q; want 303 to %s", second.Code, to, cartPath)
+	}
+	if c := second.Header().Values("Set-Cookie"); len(c) != 0 {
+		t.Errorf("the second submit set cookies: %q", c)
+	}
+	if orders, _, _ := ordersStockAndMails(t, database, ws, productID); orders != 1 {
+		t.Errorf("%d orders, want 1", orders)
+	}
+}
