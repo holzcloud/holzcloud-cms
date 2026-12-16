@@ -137,6 +137,8 @@ func purposeKey(t Trigger) string {
 	switch t {
 	case TriggerBasket:
 		return "purpose_basket"
+	case TriggerCheckout:
+		return "purpose_checkout"
 	case TriggerPriceView:
 		return "purpose_price_view"
 	case TriggerUnlock:

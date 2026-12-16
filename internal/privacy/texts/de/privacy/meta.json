@@ -8,6 +8,7 @@
   "cookie_header": "| Name | Zweck | Laufzeit | Warum ohne Einwilligung |",
   "processor_header": "| Empfänger | Aufgabe | Übermittelte Daten | Vertrag |",
   "purpose_basket": "Wird gesetzt, wenn du etwas in den Warenkorb legst. Merkt sich deinen Warenkorb, bis du bestellst oder er verfällt.",
+  "purpose_checkout": "Wird gesetzt, wenn du mit etwas im Warenkorb die Kasse öffnest. Enthält einen signierten Zeitstempel, der zeigt, dass das Bestellformular von dieser Website stammt, und nichts über dich. Verschwindet, wenn du bestellt hast, spätestens nach zwei Stunden.",
   "purpose_price_view": "Wird gesetzt, wenn du die Preisansicht wechselst. Merkt sich, ob dir Preise für Privatkunden oder für Geschäftskunden gezeigt werden.",
   "purpose_unlock": "Wird gesetzt, wenn du das Passwort einer geschützten Seite eingibst. N steht für die Nummer der geschützten Seite. Merkt sich, dass du die Seite freigeschaltet hast.",
   "why_no_consent": "Technisch erforderlich für das, was du angefragt hast",

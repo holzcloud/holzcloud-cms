@@ -419,6 +419,12 @@
   "fr": "Commander avec obligation de paiement",
   "it": "Ordina con obbligo di pagamento"
  },
+ "Please check your details and send the order again.": {
+  "de": "Bitte prüfen Sie Ihre Angaben und senden Sie die Bestellung noch einmal ab.",
+  "es": "Revisa tus datos y vuelve a enviar el pedido.",
+  "fr": "Veuillez vérifier vos informations et envoyer à nouveau la commande.",
+  "it": "Controlla i tuoi dati e invia di nuovo l'ordine."
+ },
  "Post": {
   "de": "Beitrag",
   "es": "Entrada",

@@ -169,6 +169,7 @@ var keyCall = regexp.MustCompile(`\{\{-?\s*t(?:h|f)?\s+"((?:[^"\\]|\\.)*)"`)
 var MintedByTheProgram = []string{
 	"Down for maintenance",
 	"Page not found",
+	"Please check your details and send the order again.",
 	"Your order cannot be taken just now. Please try again later or contact the shop.",
 }
 

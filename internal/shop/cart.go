@@ -28,6 +28,15 @@ const CartCookieName = "hc_warenkorb"
 // years of one-item baskets from crawlers.
 const CartLifetime = 30 * 24 * time.Hour
 
+// CheckoutStampCookieName carries the checkout's signed time stamp, set when a
+// visitor with a basket opens the checkout; an order is accepted only with it.
+// The privacy register reads this name and the lifetime below.
+const CheckoutStampCookieName = "hc_kasse"
+
+// CheckoutStampLifetime is how long that cookie stays, which is as long as the
+// stamp in it verifies.
+const CheckoutStampLifetime = 2 * time.Hour
+
 // maxQuantity is the largest quantity one line may hold.
 //
 // Not a business rule but a guard: a form field is attacker-controlled, and

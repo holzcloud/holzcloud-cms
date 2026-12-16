@@ -51,7 +51,7 @@ func tableCells(row string) []string {
 // framework's own section. What the column has to say about every
 // cookie, and the rest of this test, is unchanged.
 func TestCookieRowsMatchTheRegister(t *testing.T) {
-	known := []string{"hc_warenkorb", "hc_preise", "hc_frei_N"}
+	known := []string{"hc_warenkorb", "hc_kasse", "hc_preise", "hc_frei_N"}
 	for _, lang := range languagesOf(t, KindPrivacy) {
 		header := meta(KindPrivacy, lang, "cookie_header")
 		noCookies := meta(KindPrivacy, lang, "no_cookies")
@@ -107,9 +107,10 @@ func TestCookieRowsMatchTheRegister(t *testing.T) {
 	all := deText(allFeatures())
 	for _, want := range []string{
 		"Wird gesetzt, wenn du etwas in den Warenkorb legst.",
+		"Wird gesetzt, wenn du mit etwas im Warenkorb die Kasse öffnest.",
 		"Wird gesetzt, wenn du die Preisansicht wechselst.",
 		"Wird gesetzt, wenn du das Passwort einer geschützten Seite eingibst.",
-		"| 30 Tage |", "| 12 Stunden |",
+		"| 30 Tage |", "| 2 Stunden |", "| 12 Stunden |",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("full text lacks %q", want)

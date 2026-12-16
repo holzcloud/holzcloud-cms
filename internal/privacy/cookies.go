@@ -58,6 +58,9 @@ const (
 	TriggerPriceView Trigger = "price-view"
 	// TriggerUnlock is the visitor entering a page password.
 	TriggerUnlock Trigger = "unlock"
+	// TriggerCheckout is the visitor opening the checkout with something in
+	// the basket.
+	TriggerCheckout Trigger = "checkout"
 )
 
 // Cookie is one entry of the register.
@@ -70,12 +73,13 @@ type Cookie struct {
 }
 
 // Cookies returns the cookies a website with these features can store in a
-// visitor's browser, in a fixed order: basket, price view, unlock.
+// visitor's browser, in a fixed order: basket, checkout, price view, unlock.
 func Cookies(f Features) []Cookie {
 	f = f.normalised()
 	var out []Cookie
 	if f.Shop {
 		out = append(out, Cookie{Name: shop.CartCookieName, Lifetime: shop.CartLifetime, Trigger: TriggerBasket})
+		out = append(out, Cookie{Name: shop.CheckoutStampCookieName, Lifetime: shop.CheckoutStampLifetime, Trigger: TriggerCheckout})
 	}
 	if f.PriceChoice {
 		out = append(out, Cookie{Name: shop.AudienceCookieName, Lifetime: shop.AudienceLifetime, Trigger: TriggerPriceView})

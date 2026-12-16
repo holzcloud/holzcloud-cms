@@ -56,11 +56,21 @@ func (h *Handler) HandleCheckout(w http.ResponseWriter, r *http.Request) error {
 	values := checkoutValues{Country: "CH"}
 	var errs map[string]string
 
-	if r.Method == http.MethodPost {
+	if r.Method != http.MethodPost {
+		// Past the empty-basket redirect above, so a visitor without a basket
+		// never gets the cookie.
+		h.setCheckoutStamp(w, r, website)
+	} else {
 		if err := r.ParseForm(); err != nil {
 			return err
 		}
 		values = readCheckout(r)
+		if !h.checkoutStampValid(r, website) {
+			h.setCheckoutStamp(w, r, website)
+			return h.renderCheckout(w, r, website, set, audience, cart, values, nil,
+				h.themeWord(r, website, "Please check your details and send the order again."),
+				http.StatusForbidden)
+		}
 		errs = values.validate(audience, h.payrexxEnabled())
 		if len(errs) == 0 {
 			return h.placeOrder(w, r, website, set, audience, cart, values)
@@ -230,7 +240,9 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 	}
 
 	// The basket is gone; keeping the cookie would show an empty one forever.
+	// The stamp has done its work with it.
 	shop.ClearCartCookie(w, h.secure)
+	h.clearCheckoutStamp(w, r, website)
 
 	// Online payment goes to the provider instead of straight to the
 	// confirmation. The order already exists, so a customer who abandons the
@@ -302,7 +314,7 @@ func (h *Handler) renderCheckout(w http.ResponseWriter, r *http.Request, website
 		Shop:  h.shopData(r, website),
 		Cart:  h.cartView(r.Context(), website, set, audience, cart, totals),
 		Checkout: tmpl.CheckoutData{
-			Action:       checkoutPath,
+			Action:       h.localePath(r, website, checkoutPath),
 			Errors:       errs,
 			Notice:       notice,
 			Business:     audience == shop.Business,

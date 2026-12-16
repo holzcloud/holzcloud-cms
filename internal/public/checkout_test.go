@@ -6,6 +6,7 @@ package public
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +26,7 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/outbox"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
+	"github.com/holzcloud/holzcloud-cms/internal/sharelink"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 	"github.com/holzcloud/holzcloud-cms/internal/snippet"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
@@ -50,7 +52,9 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 		`{{define "content"}}<p class="lines">{{len .Cart.Lines}}</p>{{end}}`)}
 	fsys["lang/de.json"] = &fstest.MapFile{Data: []byte(
 		`{"Your order cannot be taken just now. Please try again later or contact the shop.":` +
-			`"` + refusalInGerman + `"}`)}
+			`"` + refusalInGerman + `",` +
+			`"Please check your details and send the order again.":` +
+			`"` + stampRefusalInGerman + `"}`)}
 
 	loader := tmpl.NewLoader(dir, fsys, nil, nil)
 	h := NewHandler(page.NewStore(database), menu.NewStore(database), media.NewStore(database), snippet.NewStore(database), loader, nil, dir, fsys, false)
@@ -59,6 +63,7 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 	ws := seedWebsite(t, database, "Laden")
 	shopSite(t, h, database, ws)
 	h.SetOutbox(outbox.NewStore(database))
+	h.SetOptOutSigner(sharelink.New([]byte("checkout-test")))
 	return h, database, ws
 }
 
@@ -66,6 +71,10 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 // confirmations refuses.
 const refusalInGerman = "Ihre Bestellung kann im Moment nicht angenommen werden. " +
 	"Bitte versuchen Sie es später noch einmal oder melden Sie sich beim Shop."
+
+// stampRefusalInGerman is what the test theme says for an order that comes
+// without the checkout's stamp.
+const stampRefusalInGerman = "Bitte prüfen Sie Ihre Angaben und senden Sie die Bestellung noch einmal ab."
 
 // queueConfirmations puts that many order confirmations to one address into the
 // website's outbox, stamped now, as earlier orders would have.
@@ -110,29 +119,61 @@ func basketWith(t *testing.T, database *db.DB, ws *domain.Website, stock int) (s
 // checkoutAddresses numbers the addresses checkoutPost makes up.
 var checkoutAddresses atomic.Int64
 
-// checkoutPost sends one complete checkout form with the basket's cookie. An
-// empty email gets a new address on every call, so that no test meets a limit
-// per address by accident. It reports the error instead of failing the test,
-// because tests call it from their own goroutines.
-func checkoutPost(h *Handler, ws *domain.Website, token, email string) (*httptest.ResponseRecorder, error) {
+// checkoutForm is one complete order form. An empty email gets a new address on
+// every call, so that no test meets a limit per address by accident.
+func checkoutForm(email string) url.Values {
 	if email == "" {
 		email = fmt.Sprintf("kundin%d@example.ch", checkoutAddresses.Add(1))
 	}
-	form := url.Values{
+	return url.Values{
 		"email": {email}, "name": {"Anna Meier"},
 		"strasse": {"Seestrasse 4"}, "plz": {"8002"}, "ort": {"Zürich"}, "land": {"CH"},
 		"zahlungsart": {shop.PayInvoice}, "bestaetigt": {"1"},
 	}
-	req := httptest.NewRequest(http.MethodPost, checkoutPath, strings.NewReader(form.Encode()))
-	req.Host = "demo.test"
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(&http.Cookie{Name: shop.CartCookieName, Value: token})
-	ctx := withPageLocale(req.Context(), ws, "")
-	req = req.WithContext(domain.WebsiteToContext(ctx, ws))
+}
 
+// stampCookie carries a checkout stamp as the browser sends it back.
+func stampCookie(value string) *http.Cookie {
+	return &http.Cookie{Name: shop.CheckoutStampCookieName, Value: value}
+}
+
+// readStamp is the cookie of a visitor who opened the checkout ten seconds ago.
+func readStamp(h *Handler, ws *domain.Website) *http.Cookie {
+	return stampCookie(CheckoutStamp(h.optoutSigner, ws.ID, time.Now().Add(-10*time.Second)))
+}
+
+// checkoutRequest is a request to the checkout of that website, in the main
+// language, with the basket's cookie and whatever else the caller adds.
+func checkoutRequest(method string, ws *domain.Website, token string, body io.Reader, cookies ...*http.Cookie) *http.Request {
+	req := httptest.NewRequest(method, checkoutPath, body)
+	req.Host = "demo.test"
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if token != "" {
+		req.AddCookie(&http.Cookie{Name: shop.CartCookieName, Value: token})
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	ctx := withPageLocale(req.Context(), ws, "")
+	return req.WithContext(domain.WebsiteToContext(ctx, ws))
+}
+
+// sendCheckout posts form with the basket's cookie and the given further
+// cookies.
+func sendCheckout(h *Handler, ws *domain.Website, token string, form url.Values, cookies ...*http.Cookie) (*httptest.ResponseRecorder, error) {
+	req := checkoutRequest(http.MethodPost, ws, token, strings.NewReader(form.Encode()), cookies...)
 	rec := httptest.NewRecorder()
 	err := h.HandleCheckout(rec, req)
 	return rec, err
+}
+
+// checkoutPost sends one complete checkout form as a visitor does who opened
+// the checkout ten seconds ago. It reports the error instead of failing the
+// test, because tests call it from their own goroutines.
+func checkoutPost(h *Handler, ws *domain.Website, token, email string) (*httptest.ResponseRecorder, error) {
+	return sendCheckout(h, ws, token, checkoutForm(email), readStamp(h, ws))
 }
 
 // ordersStockAndMails reads what a checkout leaves behind.
