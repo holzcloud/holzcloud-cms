@@ -14,7 +14,7 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/licenses"
 )
 
-const regenerate = "run GOTOOLCHAIN=go1.26.11 go run ./tools/licenses and commit the result"
+const regenerate = "run GOTOOLCHAIN=go1.26.12 go run ./tools/licenses and commit the result"
 
 // TestEveryLinkedModuleIsInTheNotices holds the binary to what it carries: a
 // module in the build information of this test binary without its licence text
