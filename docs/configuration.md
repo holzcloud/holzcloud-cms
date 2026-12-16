@@ -50,7 +50,7 @@ hourly number counts the hour before the request.
 
 | Limit | Number |
 |-------|--------|
-| Order confirmations one address receives from a website | 3 in 24 hours |
+| Order confirmations one address receives from a website (letter case and a "+tag" make no second address) | 3 in 24 hours |
 | Orders one network places | 10 an hour |
 | New baskets one network starts | 30 an hour |
 | New baskets one website starts, from all networks together | 1000 an hour |

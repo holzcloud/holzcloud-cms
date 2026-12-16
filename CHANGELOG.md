@@ -29,6 +29,7 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Eine E-Mail-Adresse erhält höchstens drei Bestellbestätigungen am Tag, und jede Website hat eine Obergrenze pro Stunde; eine Bestellung darüber wird mit der Bitte abgewiesen, es später noch einmal zu versuchen.
 - Die Bestellbestätigung sagt, was zu tun ist, wenn man nicht selbst bestellt hat: nichts bezahlen und auf die E-Mail antworten.
 - Die Bestellbestätigung nennt weder Name noch Adresse noch Bemerkung; die Meldung an den Shop enthält weiterhin alles.
+- Die drei Bestätigungen am Tag zählen je Postfach, auch bei anderer Grossschreibung oder mit «+Zusatz»; Adressen mit unsichtbaren Zeichen werden abgewiesen.
 - Einzeilige Felder der Kasse nehmen keine Zeilenumbrüche und Steuerzeichen mehr an.
 - Eine Bestellung wird nur noch von der Kassenseite selbst angenommen, und das Bestellformular ist in der Grösse und je Feld in der Länge begrenzt.
 - Anfragen ohne Warenkorb legen höchstens 30 neue Warenkörbe pro Netz und 1000 pro Website und Stunde an.

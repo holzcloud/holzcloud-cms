@@ -171,7 +171,8 @@ func (v checkoutValues) validate(audience shop.Audience, online bool) map[string
 	// One bare address, as the privacy search finds and erases it and as a
 	// mail header takes it: the checkout is where the order's address comes
 	// in, so it is the place to keep it clean.
-	if !dsr.ValidEmail(v.Email) {
+	// ValidEmail lets through any character beyond ASCII, unseen ones too.
+	if strings.ContainsFunc(v.Email, outbox.Unseen) || !dsr.ValidEmail(v.Email) {
 		errs["email"] = "Bitte eine E-Mail-Adresse angeben, an die wir die Bestätigung schicken können."
 	}
 	if v.Name == "" {

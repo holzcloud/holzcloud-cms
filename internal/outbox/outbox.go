@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode"
 
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
@@ -202,23 +202,12 @@ func (s *Store) admit(ctx context.Context, tx *sql.Tx, m Mail) error {
 	return nil
 }
 
-// confirmationsTo counts the confirmations one website has queued for an address
-// since the cutoff. Addresses are compared without regard to case.
+// confirmationsTo counts the confirmations one website has queued for a mailbox
+// since the cutoff.
+//
+// The comparison is made here and not in SQL: it has to hold for the rows as
+// they were typed, and SQLite's NOCASE folds ASCII only.
 func confirmationsTo(ctx context.Context, tx *sql.Tx, websiteID int64, recipient, cutoff string) (int, error) {
-	if isASCII(recipient) {
-		// NOCASE, so that outbox_by_recipient serves the search.
-		var n int
-		err := tx.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM outbox
-			 WHERE website_id = $1 AND recipient = $2 COLLATE NOCASE
-			   AND kind = $3 AND created_at >= $4`,
-			websiteID, recipient, KindOrderCustomer, cutoff).Scan(&n)
-		return n, err
-	}
-
-	// SQLite's NOCASE folds ASCII only. For an address with other letters the
-	// comparison is made here, or an umlaut written large and written small
-	// would give one mailbox two caps.
 	rows, err := tx.QueryContext(ctx,
 		`SELECT recipient FROM outbox
 		 WHERE website_id = $1 AND kind = $2 AND created_at >= $3`,
@@ -228,26 +217,49 @@ func confirmationsTo(ctx context.Context, tx *sql.Tx, websiteID int64, recipient
 	}
 	defer rows.Close()
 
+	mailbox := mailboxKey(recipient)
 	n := 0
 	for rows.Next() {
 		var queued string
 		if err := rows.Scan(&queued); err != nil {
 			return 0, err
 		}
-		if strings.EqualFold(queued, recipient) {
+		if strings.EqualFold(mailboxKey(queued), mailbox) {
 			n++
 		}
 	}
 	return n, rows.Err()
 }
 
-func isASCII(s string) bool {
-	for i := range len(s) {
-		if s[i] >= utf8.RuneSelf {
-			return false
+// mailboxKey is an address without what only varies the spelling of its
+// mailbox: a "+tag" in the local part, a dot ending the domain and characters
+// that cannot be seen. Letter case is left to the comparison. It is for counting
+// alone; the mail goes to the address as typed.
+func mailboxKey(address string) string {
+	address = strings.Map(func(r rune) rune {
+		if Unseen(r) {
+			return -1
 		}
+		return r
+	}, address)
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 {
+		return address
 	}
-	return true
+	local, domain := address[:at], address[at+1:]
+	// A "+" at the very start is the local part itself, not a tag to it.
+	if plus := strings.IndexByte(local, '+'); plus > 0 {
+		local = local[:plus]
+	}
+	return local + "@" + strings.TrimRight(domain, ".")
+}
+
+// Unseen reports whether r is a character that cannot be seen in an address: a
+// control, format or space character, or one that a mail server may drop from a
+// domain. With one of them a mailbox gets a second spelling.
+func Unseen(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Z,
+		unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // execer is what insert writes through: the write pool or a transaction on it.

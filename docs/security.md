@@ -156,7 +156,14 @@ SPDX-License-Identifier: AGPL-3.0-only
   confirmation opens the order's page, which shows what was entered, and the
   shipping mail an operator sends later carries name and delivery address.
   One address receives at most 3 order
-  confirmations from a website in 24 hours, a website sends at most
+  confirmations from a website in 24 hours. That counts per mailbox: letter
+  case, a "+tag" in the local part and a dot ending the domain make no
+  difference (`TestTheCapCountsAMailboxHoweverItIsWritten`), and the checkout
+  refuses an address with a control, format or space character in it
+  (`TestAnAddressWithAnInvisibleCharacterIsRefused`). Other spellings a mail
+  server may still join, such as an internationalised domain written as
+  punycode, count apart and are bounded by the hourly ceiling. A website sends
+  at most
   `HOLZCLOUD_ORDER_MAILS_PER_HOUR` of them (default 60) in an hour, and one
   network (an IPv4 address, an IPv6 /64) places at most 10 orders in an hour.
   All three refusals answer alike — 429, try again later or contact the shop —

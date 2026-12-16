@@ -761,6 +761,66 @@ func TestTheCapFoldsLettersBeyondASCII(t *testing.T) {
 	}
 }
 
+// One mailbox is written many ways, and all of them count against it: the rows
+// already stored are compared the same way as the address being ordered with.
+func TestTheCapCountsAMailboxHoweverItIsWritten(t *testing.T) {
+	spellings := []string{
+		"victim@example.com",
+		"Victim@EXAMPLE.com",
+		"victim+1@example.com",
+		"victim+a+b@example.com",
+		"victim@example.com.",
+		"victim@exam\u00ADple.com", // soft hyphen
+		"victim@exam\u200Bple.com", // zero-width space
+		"victim@exam\uFE0Fple.com", // variation selector
+	}
+	ctx := context.Background()
+
+	for _, stored := range spellings {
+		s := store(t)
+		for range RecipientCap {
+			queue(t, s, stored)
+		}
+		for _, ordered := range spellings {
+			if err := queueOrder(ctx, s, confirmation(1, ordered)); !errors.Is(err, ErrRecipientLimit) {
+				t.Errorf("%+q stored three times, then %+q = %v; want ErrRecipientLimit", stored, ordered, err)
+			}
+		}
+	}
+
+	s := store(t)
+	for _, stored := range []string{"victim+a@example.com", "victim+b@example.com", "victim@example.com"} {
+		queue(t, s, stored)
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "victim+c@example.com")); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("three tags of one mailbox, then a fourth = %v; want ErrRecipientLimit", err)
+	}
+	// Other mailboxes, and a local part that only begins with "+": there is
+	// nothing in front of it to be the mailbox.
+	for range RecipientCap {
+		queue(t, s, "+eins@example.com")
+	}
+	for _, other := range []string{"victim2@example.com", "victim@example.org", "+zwei@example.com"} {
+		if err := queueOrder(ctx, s, confirmation(1, other)); err != nil {
+			t.Errorf("%s was refused: %v", other, err)
+		}
+	}
+
+	// The key is for counting only.
+	const typed = "Neu+Laden@Example.com"
+	if err := queueOrder(ctx, s, confirmation(1, typed)); err != nil {
+		t.Fatalf("%s: %v", typed, err)
+	}
+	var stored string
+	if err := s.DB.Read.QueryRowContext(ctx,
+		`SELECT recipient FROM outbox ORDER BY id DESC LIMIT 1`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != typed {
+		t.Errorf("the mail goes to %q, want the address as typed %q", stored, typed)
+	}
+}
+
 func TestParallelOrdersToOneAddressStayWithinTheCap(t *testing.T) {
 	s := store(t)
 	ctx := context.Background()

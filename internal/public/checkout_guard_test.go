@@ -386,3 +386,40 @@ func TestALineBreakInASingleLineFieldIsRefused(t *testing.T) {
 		t.Errorf("a note of two lines = %d %q; want 303 to %s/…", rec.Code, rec.Header().Get("Location"), thanksPath)
 	}
 }
+
+// A character nobody sees makes a second spelling of one mailbox, which a mail
+// server may deliver to the first.
+func TestAnAddressWithAnInvisibleCharacterIsRefused(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+
+	for _, r := range []string{
+		"\u00AD", // soft hyphen
+		"\u200B", // zero-width space
+		"\u200D", // zero-width joiner
+		"\uFEFF", // byte order mark
+		"\u00A0", // no-break space
+		"\u3000", // ideographic space
+		"\u2028", // line separator
+		"\u0085", // next line
+		"\x00",
+		"\uFE0F", // variation selector
+		"\u034F", // combining grapheme joiner
+	} {
+		form := checkoutForm("")
+		form.Set("email", "victim@exam"+r+"ple.com")
+		rec, err := sendCheckout(h, ws, token, form, readStamp(h, ws))
+		if err != nil {
+			t.Fatalf("checkout: %v", err)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%+q in the address: status = %d %q; want 200", r, rec.Code, rec.Header().Get("Location"))
+		}
+		if !strings.Contains(rec.Body.String(), `data-field="email"`) {
+			t.Errorf("%+q: the form says nothing about the address:\n%.600s", r, rec.Body)
+		}
+	}
+	if orders, stock, mails := ordersStockAndMails(t, database, ws, productID); orders != 0 || stock != 5 || mails != 0 {
+		t.Errorf("orders %d, stock %d, confirmations %d; want 0, 5 and 0", orders, stock, mails)
+	}
+}
