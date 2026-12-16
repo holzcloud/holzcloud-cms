@@ -39,6 +39,7 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Wird eine Bestellung zweimal abgeschickt (Doppelklick), entsteht nur noch eine Bestellung; der zweite Klick zeigt den leeren Warenkorb.
 - Warenkörbe, die 30 Tage niemand angerührt hat, werden gelöscht.
 - Ein ausverkaufter Artikel legt keinen leeren Warenkorb mehr an.
+- Die Kasse nimmt keine E-Mail-Adresse mit mehr als 254 Zeichen mehr an.
 
 ### Gut zu wissen
 

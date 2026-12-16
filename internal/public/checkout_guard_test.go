@@ -14,6 +14,7 @@ import (
 
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
+	"github.com/holzcloud/holzcloud-cms/internal/dsr"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 )
@@ -316,20 +317,20 @@ func TestEveryCheckoutFieldHasACap(t *testing.T) {
 	token, productID := basketWith(t, database, ws, 5)
 
 	caps := map[string]int{
-		"name": 200, "firma": 200, "uid": 50, "telefon": 50, "strasse": 200,
+		"email": 254, "name": 200, "firma": 200, "uid": 50, "telefon": 50, "strasse": 200,
 		"plz": 20, "ort": 100, "land": 60, "bemerkung": 2000,
 	}
 	if len(checkoutCaps) != len(caps) {
 		t.Errorf("%d fields have a cap, want %d", len(checkoutCaps), len(caps))
 	}
-	// Every field of the form is capped here, but for the address, which
-	// dsr.ValidEmail bounds, and the payment method, which is one of a list.
+	// Every field of the form is capped here, but for the payment method, which
+	// is one of a list.
 	fields := checkoutValues{}.byField()
-	if len(fields) != len(caps)+2 {
-		t.Errorf("the form has %d fields, want %d", len(fields), len(caps)+2)
+	if len(fields) != len(caps)+1 {
+		t.Errorf("the form has %d fields, want %d", len(fields), len(caps)+1)
 	}
 	for field := range fields {
-		if _, capped := caps[field]; !capped && field != "email" && field != "zahlungsart" {
+		if _, capped := caps[field]; !capped && field != "zahlungsart" {
 			t.Errorf("the field %q has no cap", field)
 		}
 	}
@@ -421,5 +422,32 @@ func TestAnAddressWithAnInvisibleCharacterIsRefused(t *testing.T) {
 	}
 	if orders, stock, mails := ordersStockAndMails(t, database, ws, productID); orders != 0 || stock != 5 || mails != 0 {
 		t.Errorf("orders %d, stock %d, confirmations %d; want 0, 5 and 0", orders, stock, mails)
+	}
+}
+
+// dsr.ValidEmail checks the shape of an address and not its length, and the
+// privacy search takes no longer one than dsr.MaxEmail: a longer one would be
+// an order that cannot be found or erased.
+func TestAnOverlongAddressIsRefused(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+
+	address := func(length int) string {
+		const domain = "@example.ch"
+		return strings.Repeat("a", length-len(domain)) + domain
+	}
+	tooLong := address(dsr.MaxEmail + 1)
+	if !dsr.ValidEmail(tooLong) {
+		t.Fatal("the address is not otherwise valid, so this would prove nothing")
+	}
+	postOverlong(t, h, database, ws, token, productID, "email", tooLong)
+
+	rec, err := sendCheckout(h, ws, token, checkoutForm(address(dsr.MaxEmail)), readStamp(h, ws))
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), thanksPath+"/") {
+		t.Errorf("an address of %d characters = %d %q; want 303 to %s/…",
+			dsr.MaxEmail, rec.Code, rec.Header().Get("Location"), thanksPath)
 	}
 }

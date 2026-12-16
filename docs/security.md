@@ -147,7 +147,8 @@ SPDX-License-Identifier: AGPL-3.0-only
   `TestAStampFromAnotherWebsiteIsRefused`). The body is bounded at 64 KiB (413)
   and every free-text field has a cap in characters
   (`TestACheckoutBodyOverSixtyFourKiBIs413AndStoresNothing`,
-  `TestAnOverlongFieldIsRefusedInRunes`), and only the note takes a line break
+  `TestAnOverlongFieldIsRefusedInRunes`, the e-mail address at 254:
+  `TestAnOverlongAddressIsRefused`), and only the note takes a line break
   or another control character (`TestALineBreakInASingleLineFieldIsRefused`).
   The order confirmation goes to whatever address was typed, so it repeats
   nothing else the orderer typed: no name, no address, no note. The

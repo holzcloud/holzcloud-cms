@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
+	"github.com/holzcloud/holzcloud-cms/internal/dsr"
 	"github.com/holzcloud/holzcloud-cms/internal/sharelink"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 )
@@ -91,12 +92,15 @@ const checkoutBodyLimit = 64 << 10
 
 // checkoutCaps is how many characters each free-text field takes, by its name in
 // the form. Generous for any real address and note, and the bound on what a
-// stranger can have stored and put into the shop's notification. The address
-// is bounded by dsr.ValidEmail and the payment method is one of a list.
+// stranger can have stored and put into the shop's notification. The payment
+// method is one of a list.
 var checkoutCaps = []struct {
 	field string
 	max   int
 }{
+	// dsr.ValidEmail checks no length, and the privacy search takes no longer
+	// address than this.
+	{"email", dsr.MaxEmail},
 	{"name", 200},
 	{"firma", 200},
 	{"uid", 50},
