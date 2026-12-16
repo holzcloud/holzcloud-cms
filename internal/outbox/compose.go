@@ -6,6 +6,7 @@ package outbox
 import (
 	"strings"
 
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
 )
@@ -27,6 +28,9 @@ type Shop struct {
 	PaymentDetails string
 	VATNumber      string
 	Currency       money.Currency
+	// Lang is the language of the page the order was placed on; empty means
+	// the English source.
+	Lang string
 }
 
 // ForOrder builds the messages a new order produces.
@@ -121,6 +125,11 @@ func customerBody(s Shop, o *shop.Order) string {
 	if s.URL != "" {
 		b.WriteString("\nIhre Bestellung online:\n" + s.URL + "/bestellung/" + o.Token + "\n")
 	}
+
+	// Anybody can order with somebody else's address, and this message then
+	// reaches a person who knows nothing of it. It asks them for nothing but to
+	// pay nothing and to answer: no link to follow, nowhere to sign in.
+	b.WriteString("\n" + i18n.T(s.Lang, "If you did not place this order, pay nothing and reply to this e-mail to let us know.") + "\n")
 
 	b.WriteString(signature(s))
 	return b.String()

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/db/dbtest"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
@@ -832,5 +833,42 @@ func TestAWebsiteSendsAtMostItsHourlyCeiling(t *testing.T) {
 	}
 	if err := queueOrder(ctx, s, confirmation(1, "vier@example.ch")); err != nil {
 		t.Errorf("under the default ceiling: %v", err)
+	}
+}
+
+// Anybody can order with somebody else's address. The person who gets that
+// confirmation is told to pay nothing and to say so, in the language of the
+// page the order was placed on.
+func TestTheConfirmationTellsANonOrdererWhatToDo(t *testing.T) {
+	const sentence = "If you did not place this order, pay nothing and reply to this e-mail to let us know."
+	languages := []string{"de", "fr", "it", "es", "en"}
+
+	for _, lang := range languages {
+		want := i18n.T(lang, sentence)
+		if lang != "en" && want == sentence {
+			t.Errorf("%s: the catalogue does not translate the sentence", lang)
+		}
+		if strings.Contains(want, "http") || strings.Contains(want, "@") {
+			t.Errorf("%s: the sentence asks to follow or to write somewhere else: %q", lang, want)
+		}
+
+		s := testShop()
+		s.Lang = lang
+		mails := ForOrder(s, testOrder())
+		customer, operator := mails[0].Body, mails[1].Body
+		if got := strings.Count(customer, want); got != 1 {
+			t.Errorf("%s: the confirmation says %q %d times, want once:\n%s", lang, want, got, customer)
+			continue
+		}
+		at := strings.Index(customer, want)
+		if at < strings.Index(customer, "Gesamt:") || at > strings.Index(customer, "Freundliche Grüsse") {
+			t.Errorf("%s: the sentence is not between the order and the signature:\n%s", lang, customer)
+		}
+		shipped := ForShipment(s, testOrder())[0].Body
+		for _, other := range languages {
+			if o := i18n.T(other, sentence); strings.Contains(operator, o) || strings.Contains(shipped, o) {
+				t.Errorf("%s: another message carries the sentence %q", lang, o)
+			}
+		}
 	}
 }

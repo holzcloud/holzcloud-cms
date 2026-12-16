@@ -19,6 +19,7 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/db/dbtest"
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/media"
 	"github.com/holzcloud/holzcloud-cms/internal/menu"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
@@ -334,5 +335,29 @@ func TestAnOrderOverTheHourlyCeilingIsRefusedTheSameWay(t *testing.T) {
 	orders, stock, mails := ordersStockAndMails(t, database, ws, productID)
 	if orders != 0 || stock != 5 || mails != 3 {
 		t.Errorf("orders %d, stock %d, confirmations %d; want 0, 5 and 3", orders, stock, mails)
+	}
+}
+
+// The sentence in the confirmation for somebody who did not order follows the
+// page the order was placed on.
+func TestTheConfirmationSpeaksThePagesLanguage(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	ws.Locale = "fr"
+	token, _ := basketWith(t, database, ws, 5)
+
+	rec, err := checkoutPost(h, ws, token, "kundin@example.ch")
+	if err != nil || rec.Code != http.StatusSeeOther {
+		t.Fatalf("checkout = %d, %v; want 303", rec.Code, err)
+	}
+	var body string
+	if err := database.Read.QueryRowContext(context.Background(),
+		`SELECT body FROM outbox WHERE website_id = $1 AND kind = $2`,
+		ws.ID, outbox.KindOrderCustomer).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	const sentence = "If you did not place this order, pay nothing and reply to this e-mail to let us know."
+	want := i18n.T("fr", sentence)
+	if want == sentence || !strings.Contains(body, want) {
+		t.Errorf("the confirmation does not say it in French:\n%s", body)
 	}
 }

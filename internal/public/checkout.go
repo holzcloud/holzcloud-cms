@@ -15,6 +15,7 @@ import (
 
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/dsr"
+	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/money"
 	"github.com/holzcloud/holzcloud-cms/internal/outbox"
 	"github.com/holzcloud/holzcloud-cms/internal/shop"
@@ -185,6 +186,7 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 		// Built before Place: the site's address may be read from the database,
 		// which nothing inside the transaction may do.
 		shopInfo := outboxShop(h.canonicalBase(r, website), website)
+		shopInfo.Lang = i18n.Lang(r.Context()) // the page's language
 		hooks = append(hooks, func(ctx context.Context, tx *sql.Tx, order *shop.Order) error {
 			return h.outbox.QueueOrder(ctx, tx, outbox.ForOrder(shopInfo, order))
 		})
