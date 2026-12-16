@@ -378,11 +378,12 @@ func Load() (Config, error) {
 	cfg.Argon2Concurrency = int(concurrency)
 
 	mails := envUint32("HOLZCLOUD_ORDER_MAILS_PER_HOUR", 60, &errs)
-	if mails < 1 || mails > 10000 {
+	cfg.OrderMailsPerHour = 60
+	if mails >= 1 && mails <= 10000 {
+		cfg.OrderMailsPerHour = int(mails)
+	} else {
 		errs = append(errs, fmt.Errorf("HOLZCLOUD_ORDER_MAILS_PER_HOUR: %d is outside 1 to 10000", mails))
-		mails = 60
 	}
-	cfg.OrderMailsPerHour = int(mails)
 
 	cfg.TrustedProxies, err = parsePrefixes(getEnv("HOLZCLOUD_TRUSTED_PROXIES", defaultTrustedProxies))
 	if err != nil {
