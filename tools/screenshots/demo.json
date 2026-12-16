@@ -1,0 +1,38 @@
+{
+  "media": [
+    {"filename": "glocke.jpg", "original_name": "glocke.jpg", "mime_type": "image/jpeg", "alt_text": "Eine Velohupe aus Messing"},
+    {"filename": "licht.jpg", "original_name": "licht.jpg", "mime_type": "image/jpeg", "alt_text": "Ein Akkulicht für den Lenker"},
+    {"filename": "service-kit.jpg", "original_name": "service-kit.jpg", "mime_type": "image/jpeg", "alt_text": "Das Service-Kit für Pendler, geöffnet"},
+    {"filename": "laufrad.jpg", "original_name": "laufrad.jpg", "mime_type": "image/jpeg", "alt_text": "Ein handgebautes Laufrad"},
+    {"filename": "sattel.jpg", "original_name": "sattel.jpg", "mime_type": "image/jpeg", "alt_text": "Ein Ledersattel"},
+    {"filename": "velo-02.jpg", "original_name": "velo-02.jpg", "mime_type": "image/jpeg", "alt_text": "Ein fertiges Velo mit grünem Rahmen"},
+    {"filename": "werkstatt-02.jpg", "original_name": "werkstatt-02.jpg", "mime_type": "image/jpeg", "alt_text": "Der Montageständer"},
+    {"filename": "werkstatt-03.jpg", "original_name": "werkstatt-03.jpg", "mime_type": "image/jpeg", "alt_text": "Das Werkzeugregal"}
+  ],
+  "albums": [
+    {"name": "Fertige Velos", "items": [{"media": "velo-01.jpg"}, {"media": "velo-02.jpg"}]},
+    {"name": "In der Werkstatt", "items": [{"media": "werkstatt-01.jpg"}, {"media": "werkstatt-02.jpg"}, {"media": "werkstatt-03.jpg"}, {"media": "sattel.jpg"}]}
+  ],
+  "content_types": [
+    {"key": "kurs", "name": "Kurs", "plural": "Kurse"}
+  ],
+  "fields": [
+    {"key": "dauer", "label": "Dauer", "kind": "zahl", "applies_to": "beides", "hint": "In Minuten, wie es auf der Werkstatttafel steht"},
+    {"key": "schwierigkeit", "label": "Schwierigkeit", "kind": "auswahl", "applies_to": "seite", "choices": ["leicht", "mittel", "anspruchsvoll"]},
+    {"key": "braucht_teile", "label": "Braucht Teile", "kind": "janein", "applies_to": "seite"},
+    {"key": "teile", "label": "Teile", "kind": "gruppe", "applies_to": "seite", "hint": "Eine Zeile pro Teil", "sub": [{"key": "bezeichnung", "label": "Bezeichnung", "kind": "text"}, {"key": "anzahl", "label": "Anzahl", "kind": "zahl"}]},
+    {"key": "verwandte_seite", "label": "Verwandte Seite", "kind": "verweis", "applies_to": "beitrag", "hint": "Folgt der Seite, wenn sie umbenannt wird"},
+    {"key": "datum", "label": "Datum", "kind": "datum", "applies_to": "kurs", "required": true}
+  ],
+  "products": [
+    {"title": "Service-Kit Pendler", "slug": "service-kit", "picture": "service-kit", "price": 6400, "stock": 2, "status": "published"},
+    {"title": "Handgebautes Laufrad", "slug": "laufrad", "picture": "laufrad", "price": 37800, "stock": 0, "status": "published"},
+    {"title": "Akkulicht vorne", "slug": "akkulicht", "picture": "licht", "price": 4500, "stock": 1, "status": "published"},
+    {"title": "Velohupe aus Messing", "slug": "glocke", "picture": "glocke", "price": 1800, "stock": 12, "status": "published"},
+    {"title": "Ledersattel", "slug": "ledersattel", "picture": "sattel", "price": 9000, "stock": 8, "status": "published"},
+    {"title": "Gepäckträger", "slug": "gepaecktraeger", "picture": "", "price": 5400, "stock": 6, "status": "draft"},
+    {"title": "Gutschein Service", "slug": "gutschein", "picture": "", "price": 8000, "stock": 20, "status": "draft"}
+  ],
+  "message": {"subject": "Termin", "body": "Kann ich das Velo am Freitag bringen?"},
+  "added_line": "Termine nach Absprache, auch am Samstagvormittag."
+}
