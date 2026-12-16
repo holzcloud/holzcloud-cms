@@ -47,6 +47,9 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 			`<input name="name" value="{{index .Checkout.Values "name"}}"></form>{{end}}`)}
 	fsys["cart.html"] = &fstest.MapFile{Data: []byte(
 		`{{define "content"}}<p class="lines">{{len .Cart.Lines}}</p>{{end}}`)}
+	fsys["lang/de.json"] = &fstest.MapFile{Data: []byte(
+		`{"Your order cannot be taken just now. Please try again later or contact the shop.":` +
+			`"` + refusalInGerman + `"}`)}
 
 	loader := tmpl.NewLoader(dir, fsys, nil, nil)
 	h := NewHandler(page.NewStore(database), menu.NewStore(database), media.NewStore(database), snippet.NewStore(database), loader, nil, dir, fsys, false)
@@ -56,6 +59,26 @@ func newCheckoutHandler(t *testing.T) (*Handler, *db.DB, *domain.Website) {
 	shopSite(t, h, database, ws)
 	h.SetOutbox(outbox.NewStore(database))
 	return h, database, ws
+}
+
+// refusalInGerman is what the test theme says for an order that a limit on the
+// confirmations refuses.
+const refusalInGerman = "Ihre Bestellung kann im Moment nicht angenommen werden. " +
+	"Bitte versuchen Sie es später noch einmal oder melden Sie sich beim Shop."
+
+// queueConfirmations puts that many order confirmations to one address into the
+// website's outbox, stamped now, as earlier orders would have.
+func queueConfirmations(t *testing.T, database *db.DB, ws *domain.Website, recipient string, n int) {
+	t.Helper()
+	box := outbox.NewStore(database)
+	for range n {
+		if _, err := box.Queue(context.Background(), outbox.Mail{
+			WebsiteID: ws.ID, Kind: outbox.KindOrderCustomer, Recipient: recipient,
+			Subject: "Ihre Bestellung", Body: "Vielen Dank.",
+		}); err != nil {
+			t.Fatalf("queue mail: %v", err)
+		}
+	}
 }
 
 // basketWith seeds a product with that much stock and puts one of it into a
@@ -231,5 +254,47 @@ func TestTheSecondSubmitIsSentToTheEmptyBasket(t *testing.T) {
 	}
 	if orders, _, _ := ordersStockAndMails(t, database, ws, productID); orders != 1 {
 		t.Errorf("%d orders, want 1", orders)
+	}
+}
+
+// The confirmation goes wherever the visitor says, so an address gets only so
+// many of them a day. The order past that is refused whole: nothing stored,
+// nothing taken from stock, nothing sent, and the form comes back with what was
+// entered and a sentence in the page's language.
+func TestAnOrderOverTheRecipientCapIsRefusedWithNothingStored(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+	queueConfirmations(t, database, ws, "kunde@example.ch", 3)
+
+	rec, err := checkoutPost(h, ws, token, "KUNDE@example.ch")
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if rec.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d %q; want 429", rec.Code, rec.Header().Get("Location"))
+	}
+	if got := rec.Header().Get("Retry-After"); got != "3600" {
+		t.Errorf("Retry-After = %q; want 3600", got)
+	}
+	body := rec.Body.String()
+	if want := `<p class="notice">` + refusalInGerman + `</p>`; !strings.Contains(body, want) {
+		t.Errorf("the form does not say %q:\n%s", want, body)
+	}
+	if !strings.Contains(body, `value="Anna Meier"`) {
+		t.Errorf("the entered name is gone:\n%s", body)
+	}
+	if c := rec.Header().Values("Set-Cookie"); len(c) != 0 {
+		t.Errorf("the refused order set cookies: %q", c)
+	}
+
+	orders, stock, mails := ordersStockAndMails(t, database, ws, productID)
+	if orders != 0 {
+		t.Errorf("%d orders, want 0", orders)
+	}
+	if stock != 5 {
+		t.Errorf("stock is %d, want 5", stock)
+	}
+	if mails != 3 {
+		t.Errorf("%d confirmations in the outbox, want the 3 from before", mails)
 	}
 }

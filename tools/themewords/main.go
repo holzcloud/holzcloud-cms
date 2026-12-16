@@ -42,16 +42,6 @@ const themeRoot = "cmd/holzcloud/templates/public"
 // beside the themes, because it is not part of any one of them.
 const sourceFile = "tools/themewords/words.json"
 
-// mintedByTheProgram are words a theme needs and its templates never ask for.
-//
-// The titles of the 404 and the maintenance page are filled IN to
-// {{.Page.Title}} by internal/template, so KeysUsed cannot see them: no
-// template contains them, and yet every theme has to translate them or a French
-// site serves a page titled "Seite nicht gefunden". //nolint:german — the title this rule removes
-// They are the only two, and
-// Loader.Word is the only thing that reads them.
-var mintedByTheProgram = []string{"Page not found", "Down for maintenance"}
-
 // languages are the tags written out. English is not among them: the key IS the
 // English, and a file that repeated every key as its own value would be a
 // hundred and thirty-seven chances to let the two drift apart.
@@ -86,7 +76,8 @@ func main() {
 		if len(keys) == 0 {
 			continue
 		}
-		for _, k := range mintedByTheProgram {
+		// The words no template asks for and every theme still has to carry.
+		for _, k := range tmpl.MintedByTheProgram {
 			if !contains(keys, k) {
 				keys = append(keys, k)
 			}

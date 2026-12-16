@@ -93,6 +93,7 @@
  "Welcome to %s.": "Bienvenue chez %s.",
  "What are you looking for?": "Que cherchez-vous ?",
  "Your order": "Votre commande",
+ "Your order cannot be taken just now. Please try again later or contact the shop.": "Votre commande ne peut pas être enregistrée pour le moment. Veuillez réessayer plus tard ou contacter la boutique.",
  "Your remark": "Votre remarque",
  "excl. VAT": "hors TVA",
  "free": "offerte",

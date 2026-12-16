@@ -612,3 +612,178 @@ func TestRetryRefusesAMessageOfAnotherWebsite(t *testing.T) {
 		t.Error("the foreign error text was cleared")
 	}
 }
+
+// queueOrder queues an order's mails the way Place's hook does: through a write
+// transaction, committed only when the queue accepted all of them.
+func queueOrder(ctx context.Context, s *Store, mails ...Mail) error {
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.QueueOrder(ctx, tx, mails); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func confirmation(websiteID int64, recipient string) Mail {
+	return Mail{WebsiteID: websiteID, Kind: KindOrderCustomer, Recipient: recipient,
+		Subject: "Ihre Bestellung", Body: "Vielen Dank."}
+}
+
+func notification(websiteID int64, recipient string) Mail {
+	m := confirmation(websiteID, recipient)
+	m.Kind = KindOrderOperator
+	return m
+}
+
+// rows counts one website's outbox rows of one kind.
+func rows(t *testing.T, s *Store, websiteID int64, kind string) int {
+	t.Helper()
+	var n int
+	if err := s.DB.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM outbox WHERE website_id = $1 AND kind = $2`,
+		websiteID, kind).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func secondWebsite(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.DB.Write.Exec(
+		`INSERT INTO websites (id, name, description) VALUES (2, 'Zweiter', '')`); err != nil {
+		t.Fatalf("second website: %v", err)
+	}
+}
+
+func TestTheFourthOrderMailToOneAddressIsRefused(t *testing.T) {
+	s := store(t)
+	secondWebsite(t, s)
+	ctx := context.Background()
+	first := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+	clockAt(s, first)
+
+	const address = "kundin@example.ch"
+	for i := range 3 {
+		// The operator's notification goes to the same address: it is neither
+		// counted nor refused.
+		if err := queueOrder(ctx, s, confirmation(1, address), notification(1, address)); err != nil {
+			t.Fatalf("order %d: %v", i+1, err)
+		}
+		clockAt(s, first.Add(time.Duration(i+1)*time.Minute))
+	}
+
+	if err := queueOrder(ctx, s, confirmation(1, "Kundin@Example.ch"), notification(1, address)); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("fourth confirmation = %v; want ErrRecipientLimit", err)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer); got != 3 {
+		t.Errorf("%d confirmations queued, want 3", got)
+	}
+	if got := rows(t, s, 1, KindOrderOperator); got != 3 {
+		t.Errorf("%d notifications queued, want 3", got)
+	}
+	if err := queueOrder(ctx, s, notification(1, address)); err != nil {
+		t.Errorf("a notification alone was refused: %v", err)
+	}
+	if err := queueOrder(ctx, s, confirmation(2, address)); err != nil {
+		t.Errorf("the same address on another website was refused: %v", err)
+	}
+
+	// Stamped exactly at the cutoff, the first confirmation still counts.
+	clockAt(s, first.Add(RecipientWindow))
+	if err := queueOrder(ctx, s, confirmation(1, address)); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("24 hours after the first = %v; want ErrRecipientLimit", err)
+	}
+	clockAt(s, first.Add(RecipientWindow+time.Second))
+	if err := queueOrder(ctx, s, confirmation(1, address)); err != nil {
+		t.Errorf("24 hours and a second after the first: %v", err)
+	}
+}
+
+// SQLite's NOCASE folds ASCII only, and an address may carry other letters.
+func TestTheCapFoldsLettersBeyondASCII(t *testing.T) {
+	s := store(t)
+	ctx := context.Background()
+	for i := range 3 {
+		if err := queueOrder(ctx, s, confirmation(1, "jürg@example.ch")); err != nil {
+			t.Fatalf("order %d: %v", i+1, err)
+		}
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "JÜRG@example.ch")); !errors.Is(err, ErrRecipientLimit) {
+		t.Errorf("fourth confirmation = %v; want ErrRecipientLimit", err)
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "jörg@example.ch")); err != nil {
+		t.Errorf("another address was refused: %v", err)
+	}
+}
+
+func TestParallelOrdersToOneAddressStayWithinTheCap(t *testing.T) {
+	s := store(t)
+	ctx := context.Background()
+
+	errs := make([]error, 6)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs[i] = queueOrder(ctx, s, confirmation(1, "neu@example.ch"))
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	var accepted, refused int
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, ErrRecipientLimit):
+			refused++
+		default:
+			t.Errorf("unexpected: %v", err)
+		}
+	}
+	if accepted != 3 || refused != 3 {
+		t.Errorf("%d accepted and %d refused, want 3 and 3", accepted, refused)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer); got != 3 {
+		t.Errorf("%d confirmations queued, want 3", got)
+	}
+}
+
+// The write pool has one connection, and the order's transaction holds it. A
+// QueueOrder that reached for the pool would wait for itself.
+func TestQueueOrderWritesThroughTheTransaction(t *testing.T) {
+	s := store(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := s.QueueOrder(ctx, tx, []Mail{
+		confirmation(1, "kundin@example.ch"), notification(1, "laden@example.ch"),
+	}); err != nil {
+		t.Fatalf("QueueOrder: %v", err)
+	}
+	var within int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox`).Scan(&within); err != nil {
+		t.Fatal(err)
+	}
+	if within != 2 {
+		t.Errorf("%d rows inside the transaction, want 2", within)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer) + rows(t, s, 1, KindOrderOperator); got != 0 {
+		t.Errorf("%d rows left after the rollback, want none", got)
+	}
+}

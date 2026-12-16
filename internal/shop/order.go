@@ -133,6 +133,13 @@ func (s *OrderStore) clock() time.Time {
 	return s.now().UTC()
 }
 
+// OrderHook is work that has to commit or roll back with the order it is given.
+//
+// It runs inside Place's write transaction and may use only that transaction,
+// never DB.Write: the write pool has one connection, and Place is holding it. An
+// error from a hook refuses the order as a whole.
+type OrderHook func(ctx context.Context, tx *sql.Tx, order *Order) error
+
 // Place turns a basket into an order.
 //
 // Everything happens in one transaction: the order, its frozen lines, the stock
@@ -149,8 +156,11 @@ func (s *OrderStore) clock() time.Time {
 // write, so two people buying the last piece at the same moment cannot both
 // succeed. The one who loses is told which article, not merely that something
 // went wrong.
+//
+// The hooks run last, when the order and its lines are written and the basket is
+// empty; see OrderHook.
 func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
-	audience Audience, cart *Cart, customer Customer, method string) (*Order, error) {
+	audience Audience, cart *Cart, customer Customer, method string, hooks ...OrderHook) (*Order, error) {
 
 	if cart.Empty() {
 		return nil, ErrCartEmpty
@@ -294,6 +304,12 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 	// this order is not to be written.
 	if removed < int64(len(current.Items)) {
 		return nil, ErrCartEmpty
+	}
+
+	for _, hook := range hooks {
+		if err := hook(ctx, tx, order); err != nil {
+			return nil, fmt.Errorf("order %s: %w", order.Number, err)
+		}
 	}
 
 	if err := tx.Commit(); err != nil {

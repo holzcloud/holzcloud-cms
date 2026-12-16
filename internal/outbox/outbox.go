@@ -20,7 +20,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
@@ -49,6 +51,29 @@ const MaxAttempts = 5
 
 const timeLayout = "2006-01-02T15:04:05Z"
 
+// The limits on order confirmations.
+//
+// The confirmation is the one message a stranger can have sent to an address of
+// their choosing: they order with it. So an address gets only so many of them,
+// and a website queues only so many in an hour, whatever the addresses are.
+const (
+	// RecipientCap is how many order confirmations one address receives from
+	// one website within RecipientWindow. It is not a setting.
+	RecipientCap    = 3
+	RecipientWindow = 24 * time.Hour
+	// DefaultHourlyCeiling is how many order confirmations one website queues
+	// within ceilingWindow unless SetHourlyCeiling says otherwise.
+	DefaultHourlyCeiling = 60
+	ceilingWindow        = time.Hour
+)
+
+// What QueueOrder refuses with. Neither names an address: the text ends up in
+// logs.
+var (
+	ErrRecipientLimit = errors.New("the address has had as many order confirmations as a day allows")
+	ErrWebsiteLimit   = errors.New("the website has queued as many order confirmations as an hour allows")
+)
+
 // Mail is one message.
 type Mail struct {
 	ID        int64
@@ -76,9 +101,24 @@ type Mail struct {
 type Store struct {
 	DB  *db.DB
 	now func() time.Time
+	// ceiling is the hourly ceiling of order confirmations per website; 0
+	// means DefaultHourlyCeiling.
+	ceiling int
 }
 
 func NewStore(database *db.DB) *Store { return &Store{DB: database} }
+
+// SetHourlyCeiling sets how many order confirmations one website queues per
+// hour. A value below 1 means DefaultHourlyCeiling. It is not safe to call
+// while orders are being taken: set it once, at start-up.
+func (s *Store) SetHourlyCeiling(n int) { s.ceiling = max(n, 0) }
+
+func (s *Store) hourlyCeiling() int {
+	if s.ceiling < 1 {
+		return DefaultHourlyCeiling
+	}
+	return s.ceiling
+}
 
 func (s *Store) clock() time.Time {
 	if s.now != nil {
@@ -96,17 +136,137 @@ func (s *Store) Queue(ctx context.Context, m Mail) (int64, error) {
 	if m.Recipient == "" {
 		return 0, nil
 	}
-	now := s.clock()
-	res, err := s.DB.Write.ExecContext(ctx,
+	res, err := s.insert(ctx, s.DB.Write, m)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// QueueOrder accepts the messages of one order through the order's own write
+// transaction, so that they are stored if and only if the order is.
+//
+// A customer confirmation past RecipientCap for its address, or past the
+// website's hourly ceiling, is refused with ErrRecipientLimit or
+// ErrWebsiteLimit, and the caller has to roll the transaction back. Counting and
+// inserting happen in the same transaction because a count taken outside it can
+// be passed by two orders at once. Only customer confirmations are counted and
+// refused. Messages without a recipient are dropped, as in Queue.
+//
+// Everything goes through tx. The write pool has one connection, so a statement
+// on s.DB.Write would wait for the transaction that is waiting for it.
+func (s *Store) QueueOrder(ctx context.Context, tx *sql.Tx, mails []Mail) error {
+	for _, m := range mails {
+		if m.Recipient == "" {
+			continue
+		}
+		if m.Kind == KindOrderCustomer {
+			if err := s.admit(ctx, tx, m); err != nil {
+				return err
+			}
+		}
+		if _, err := s.insert(ctx, tx, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// admit says whether one more order confirmation may be queued.
+//
+// Times are stored in timeLayout in UTC, which sorts as text, so a row stamped
+// exactly at the start of a window is still inside it.
+func (s *Store) admit(ctx context.Context, tx *sql.Tx, m Mail) error {
+	now := s.clock().UTC()
+
+	toAddress, err := confirmationsTo(ctx, tx, m.WebsiteID, m.Recipient,
+		now.Add(-RecipientWindow).Format(timeLayout))
+	if err != nil {
+		return fmt.Errorf("count confirmations to the address: %w", err)
+	}
+	if toAddress >= RecipientCap {
+		return ErrRecipientLimit
+	}
+
+	var fromWebsite int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM outbox
+		 WHERE website_id = $1 AND kind = $2 AND created_at >= $3`,
+		m.WebsiteID, KindOrderCustomer, now.Add(-ceilingWindow).Format(timeLayout),
+	).Scan(&fromWebsite); err != nil {
+		return fmt.Errorf("count the website's confirmations: %w", err)
+	}
+	if fromWebsite >= s.hourlyCeiling() {
+		return ErrWebsiteLimit
+	}
+	return nil
+}
+
+// confirmationsTo counts the confirmations one website has queued for an address
+// since the cutoff. Addresses are compared without regard to case.
+func confirmationsTo(ctx context.Context, tx *sql.Tx, websiteID int64, recipient, cutoff string) (int, error) {
+	if isASCII(recipient) {
+		// NOCASE, so that outbox_by_recipient serves the search.
+		var n int
+		err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM outbox
+			 WHERE website_id = $1 AND recipient = $2 COLLATE NOCASE
+			   AND kind = $3 AND created_at >= $4`,
+			websiteID, recipient, KindOrderCustomer, cutoff).Scan(&n)
+		return n, err
+	}
+
+	// SQLite's NOCASE folds ASCII only. For an address with other letters the
+	// comparison is made here, or an umlaut written large and written small
+	// would give one mailbox two caps.
+	rows, err := tx.QueryContext(ctx,
+		`SELECT recipient FROM outbox
+		 WHERE website_id = $1 AND kind = $2 AND created_at >= $3`,
+		websiteID, KindOrderCustomer, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	n := 0
+	for rows.Next() {
+		var queued string
+		if err := rows.Scan(&queued); err != nil {
+			return 0, err
+		}
+		if strings.EqualFold(queued, recipient) {
+			n++
+		}
+	}
+	return n, rows.Err()
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// execer is what insert writes through: the write pool or a transaction on it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// insert stores one message as pending and due now.
+func (s *Store) insert(ctx context.Context, to execer, m Mail) (sql.Result, error) {
+	res, err := to.ExecContext(ctx,
 		`INSERT INTO outbox (website_id, kind, order_id, recipient, from_name,
 		                     reply_to, subject, body, status, next_attempt_at, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $9)`,
 		m.WebsiteID, m.Kind, m.OrderID, m.Recipient, m.FromName, m.ReplyTo,
-		m.Subject, m.Body, now.Format(timeLayout))
+		m.Subject, m.Body, s.clock().UTC().Format(timeLayout))
 	if err != nil {
-		return 0, fmt.Errorf("queue mail: %w", err)
+		return nil, fmt.Errorf("queue mail: %w", err)
 	}
-	return res.LastInsertId()
+	return res, nil
 }
 
 const columns = `id, website_id, kind, order_id, recipient, from_name, reply_to,

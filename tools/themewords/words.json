@@ -809,6 +809,12 @@
   "fr": "TVA incluse",
   "it": "IVA inclusa"
  },
+ "Your order cannot be taken just now. Please try again later or contact the shop.": {
+  "de": "Ihre Bestellung kann im Moment nicht angenommen werden. Bitte versuchen Sie es später noch einmal oder melden Sie sich beim Shop.",
+  "es": "Ahora mismo no podemos aceptar tu pedido. Inténtalo de nuevo más tarde o ponte en contacto con la tienda.",
+  "fr": "Votre commande ne peut pas être enregistrée pour le moment. Veuillez réessayer plus tard ou contacter la boutique.",
+  "it": "Al momento non possiamo accettare il tuo ordine. Riprova più tardi o contatta il negozio."
+ },
  "nothing was found.": {
   "de": "wurde nichts gefunden.",
   "es": "no se encontró nada.",

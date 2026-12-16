@@ -5,6 +5,7 @@ package shop
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -562,5 +563,49 @@ func TestAnErasedOrderReadsItsDates(t *testing.T) {
 		if o.ID == kept.ID && (o.ErasedAt != nil || o.RetainUntil != nil) {
 			t.Errorf("a normal order reads as erased: %v %v", o.ErasedAt, o.RetainUntil)
 		}
+	}
+}
+
+// A hook runs inside the order's transaction: what it refuses is not placed.
+func TestAHookErrorLeavesNothingBehind(t *testing.T) {
+	orders, carts, products, ws := newOrders(t)
+	ctx := context.Background()
+	p := seedProduct(t, products, ws, "hocker", StatusPublished, intp(5))
+	cart := filled(t, carts, ws, p, 2)
+
+	refused := errors.New("refused by the hook")
+	var seen int
+	hook := func(_ context.Context, _ *sql.Tx, o *Order) error {
+		seen = len(o.Items)
+		return refused
+	}
+	order, err := orders.Place(ctx, ws, settings(), Private, cart, customer(), PayInvoice, hook)
+	if !errors.Is(err, refused) {
+		t.Errorf("Place = %v, %v; want the hook's error", order, err)
+	}
+	if seen != 1 {
+		t.Errorf("the hook saw %d lines, want the order's 1", seen)
+	}
+
+	list, err := orders.List(ctx, ws, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Errorf("%d orders, want none", len(list))
+	}
+	after, err := products.Get(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Stock == nil || *after.Stock != 5 {
+		t.Errorf("stock is %v, want 5", after.Stock)
+	}
+	left, err := carts.Get(ctx, ws, cart.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left == nil || len(left.Items) != 1 {
+		t.Errorf("the basket lost its line: %+v", left)
 	}
 }

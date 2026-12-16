@@ -154,13 +154,23 @@ var keyCall = regexp.MustCompile(`\{\{-?\s*t(?:h|f)?\s+"((?:[^"\\]|\\.)*)"`)
 // {{.Page.Title}} by Render404 and RenderMaintenance, so they appear in no
 // template and KeysUsed cannot see them — and a theme that does not translate
 // them serves a French page titled "Seite nicht gefunden", which is the defect //nolint:german — the title this rule removes
-// the whole catalogue exists to remove. So they count as used, and an entry for
-// one of them is not left over.
+// the whole catalogue exists to remove. The checkout's refusal of an order past
+// a limit on the confirmations is the third: the program decides to say it, and
+// hands it to the theme as .Checkout.Notice, the place every theme already
+// prints a problem with the order as a whole, so the theme's data contract stays
+// as it is. So they count as used, and an entry for one of them is not left
+// over.
 //
-// Two, and adding a third means the program has started minting a visitor's
-// sentence somewhere a theme author cannot see it. That is worth noticing
-// rather than adding to a list.
-var MintedByTheProgram = []string{"Down for maintenance", "Page not found"}
+// Adding another means the program has started minting a visitor's sentence
+// somewhere a theme author cannot see it. That is worth noticing rather than
+// adding to a list.
+//
+// tools/themewords writes every one of them into every shipped theme.
+var MintedByTheProgram = []string{
+	"Down for maintenance",
+	"Page not found",
+	"Your order cannot be taken just now. Please try again later or contact the shop.",
+}
 
 func mintedByTheProgram(key string) bool {
 	for _, k := range MintedByTheProgram {
