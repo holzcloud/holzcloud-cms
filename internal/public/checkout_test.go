@@ -298,3 +298,41 @@ func TestAnOrderOverTheRecipientCapIsRefusedWithNothingStored(t *testing.T) {
 		t.Errorf("%d confirmations in the outbox, want the 3 from before", mails)
 	}
 }
+
+// Which limit refused an order is nobody's business at the checkout: an answer
+// that differed would say whether an address has ordered before.
+func TestAnOrderOverTheHourlyCeilingIsRefusedTheSameWay(t *testing.T) {
+	h, database, ws := newCheckoutHandler(t)
+	token, productID := basketWith(t, database, ws, 5)
+	queueConfirmations(t, database, ws, "kunde@example.ch", 3)
+
+	capped, err := checkoutPost(h, ws, token, "kunde@example.ch")
+	if err != nil {
+		t.Fatalf("checkout over the cap: %v", err)
+	}
+	// Three are queued already, so a ceiling of one is long reached.
+	h.outbox.SetHourlyCeiling(1)
+	full, err := checkoutPost(h, ws, token, "")
+	if err != nil {
+		t.Fatalf("checkout over the ceiling: %v", err)
+	}
+
+	if full.Code != http.StatusTooManyRequests || full.Code != capped.Code {
+		t.Errorf("status = %d over the ceiling and %d over the cap; want 429 for both", full.Code, capped.Code)
+	}
+	if got := full.Header().Get("Retry-After"); got != "3600" || got != capped.Header().Get("Retry-After") {
+		t.Errorf("Retry-After = %q over the ceiling and %q over the cap; want 3600 for both",
+			got, capped.Header().Get("Retry-After"))
+	}
+	if !strings.Contains(full.Body.String(), refusalInGerman) {
+		t.Errorf("the form does not say %q:\n%s", refusalInGerman, full.Body)
+	}
+	if full.Body.String() != capped.Body.String() {
+		t.Errorf("the two refusals differ:\n%s\n%s", full.Body, capped.Body)
+	}
+
+	orders, stock, mails := ordersStockAndMails(t, database, ws, productID)
+	if orders != 0 || stock != 5 || mails != 3 {
+		t.Errorf("orders %d, stock %d, confirmations %d; want 0, 5 and 3", orders, stock, mails)
+	}
+}

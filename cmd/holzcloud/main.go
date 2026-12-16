@@ -251,6 +251,7 @@ func main() {
 	// (see mailSender further down); with no account configured the outbox
 	// stays put and the shop keeps working, only nobody hears about an order.
 	outboxStore := outbox.NewStore(database)
+	outboxStore.SetHourlyCeiling(cfg.OrderMailsPerHour)
 	// Two signers with distinct labels: a preview token must never open a
 	// protected page, and an unlock cookie must never show a draft.
 	shareSigner := sharelink.New(append([]byte("share:"), csrfKey...))

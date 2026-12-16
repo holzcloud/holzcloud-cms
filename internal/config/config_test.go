@@ -521,3 +521,49 @@ func TestArgon2ConcurrencyIsRefusedOutsideItsRange(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderMailsPerHourDefaultsToSixty(t *testing.T) {
+	t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.OrderMailsPerHour != 60 {
+		t.Errorf("OrderMailsPerHour = %d, want 60", cfg.OrderMailsPerHour)
+	}
+	if rendered := slog.AnyValue(cfg).Resolve().String(); !strings.Contains(rendered, "order_mails_per_hour") {
+		t.Errorf("startup log is missing order_mails_per_hour: %s", rendered)
+	}
+}
+
+func TestOrderMailsPerHourIsRefusedOutsideItsRange(t *testing.T) {
+	for _, bad := range []string{"0", "10001", "sechzig"} {
+		t.Run(bad, func(t *testing.T) {
+			t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+			t.Setenv("HOLZCLOUD_ORDER_MAILS_PER_HOUR", bad)
+			// A second bad value: the refusals are collected, not first-come.
+			t.Setenv("HOLZCLOUD_ARGON2_ITERATIONS", "0")
+
+			_, err := config.Load()
+			if err == nil {
+				t.Fatalf("HOLZCLOUD_ORDER_MAILS_PER_HOUR=%q was accepted", bad)
+			}
+			for _, want := range []string{"HOLZCLOUD_ORDER_MAILS_PER_HOUR", "HOLZCLOUD_ARGON2_ITERATIONS"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error should name %s: %v", want, err)
+				}
+			}
+		})
+	}
+	for good, want := range map[string]int{"1": 1, "10000": 10000} {
+		t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+		t.Setenv("HOLZCLOUD_ORDER_MAILS_PER_HOUR", good)
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("HOLZCLOUD_ORDER_MAILS_PER_HOUR=%s refused: %v", good, err)
+		}
+		if cfg.OrderMailsPerHour != want {
+			t.Errorf("OrderMailsPerHour = %d, want %d", cfg.OrderMailsPerHour, want)
+		}
+	}
+}

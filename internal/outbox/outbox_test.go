@@ -787,3 +787,50 @@ func TestQueueOrderWritesThroughTheTransaction(t *testing.T) {
 		t.Errorf("%d rows left after the rollback, want none", got)
 	}
 }
+
+func TestAWebsiteSendsAtMostItsHourlyCeiling(t *testing.T) {
+	s := store(t)
+	secondWebsite(t, s)
+	s.SetHourlyCeiling(2)
+	ctx := context.Background()
+	first := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+
+	for i, address := range []string{"eins@example.ch", "zwei@example.ch"} {
+		clockAt(s, first.Add(time.Duration(i)*time.Minute))
+		if err := queueOrder(ctx, s, confirmation(1, address), notification(1, "laden@example.ch")); err != nil {
+			t.Fatalf("order %d: %v", i+1, err)
+		}
+	}
+
+	third := confirmation(1, "drei@example.ch")
+	if err := queueOrder(ctx, s, third); !errors.Is(err, ErrWebsiteLimit) {
+		t.Errorf("third confirmation in the hour = %v; want ErrWebsiteLimit", err)
+	}
+	if got := rows(t, s, 1, KindOrderCustomer); got != 2 {
+		t.Errorf("%d confirmations queued, want 2", got)
+	}
+	if err := queueOrder(ctx, s, notification(1, "laden@example.ch")); err != nil {
+		t.Errorf("a notification alone was refused: %v", err)
+	}
+	if err := queueOrder(ctx, s, confirmation(2, "drei@example.ch")); err != nil {
+		t.Errorf("another website was refused: %v", err)
+	}
+
+	clockAt(s, first.Add(time.Hour))
+	if err := queueOrder(ctx, s, third); !errors.Is(err, ErrWebsiteLimit) {
+		t.Errorf("an hour after the first = %v; want ErrWebsiteLimit", err)
+	}
+	clockAt(s, first.Add(time.Hour+time.Second))
+	if err := queueOrder(ctx, s, third); err != nil {
+		t.Errorf("an hour and a second after the first: %v", err)
+	}
+
+	// Below 1 is the default again, which is far above what is queued here.
+	s.SetHourlyCeiling(0)
+	if got := s.hourlyCeiling(); got != DefaultHourlyCeiling {
+		t.Errorf("ceiling = %d, want %d", got, DefaultHourlyCeiling)
+	}
+	if err := queueOrder(ctx, s, confirmation(1, "vier@example.ch")); err != nil {
+		t.Errorf("under the default ceiling: %v", err)
+	}
+}
