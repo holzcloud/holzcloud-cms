@@ -723,6 +723,27 @@ func main() {
 				return errors.Join(err, perr)
 			},
 		},
+		jobs.Job{
+			// A request without a basket cookie writes a carts row. The hourly
+			// budget for new baskets bounds how fast they appear, and this job
+			// how long an abandoned one stays: a basket outlives CartLifetime
+			// only while requests with its cookie keep touching it, and one
+			// untouched that long has outlived its cookie too, so nothing in
+			// flight is swept.
+			//
+			// Hourly and at start, for the retention job's reason: a service
+			// restarted more often than daily would never reach a daily tick.
+			Name:       "cart-sweep",
+			Every:      time.Hour,
+			RunAtStart: true,
+			Fn: func(ctx context.Context) error {
+				n, err := cartStore.Sweep(ctx)
+				if n > 0 {
+					slog.Info("abandoned baskets swept", "removed", n)
+				}
+				return err
+			},
+		},
 	)
 	// Before the listener starts nothing can be in flight, so everything in
 	// the upload spool is the leftover of a run that was killed. A failure is
