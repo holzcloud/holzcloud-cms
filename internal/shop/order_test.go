@@ -5,6 +5,8 @@ package shop
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -197,6 +199,150 @@ func TestOnlyOneOrderGetsTheLastPiece(t *testing.T) {
 	after, _ := products.Get(ctx, p.ID)
 	if after.Stock == nil || *after.Stock != 0 {
 		t.Errorf("stock ended at %v, want 0", after.Stock)
+	}
+}
+
+// The basket a caller holds may already have been ordered. Placing it again
+// writes nothing.
+func TestASecondPlaceOfTheSameCartFindsItEmpty(t *testing.T) {
+	orders, carts, products, ws := newOrders(t)
+	ctx := context.Background()
+	p := seedProduct(t, products, ws, "hocker", StatusPublished, intp(5))
+	cart := filled(t, carts, ws, p, 2)
+
+	if _, err := orders.Place(ctx, ws, settings(), Private, cart, customer(), PayInvoice); err != nil {
+		t.Fatalf("Place: %v", err)
+	}
+	// The same *Cart, which still lists its line.
+	again, err := orders.Place(ctx, ws, settings(), Private, cart, customer(), PayInvoice)
+	if !errors.Is(err, ErrCartEmpty) {
+		t.Errorf("second Place = %v, %v; want ErrCartEmpty", again, err)
+	}
+
+	list, err := orders.List(ctx, ws, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Errorf("%d orders, want 1", len(list))
+	}
+	after, _ := products.Get(ctx, p.ID)
+	if after.Stock == nil {
+		t.Fatal("the stock is no longer counted")
+	}
+	if *after.Stock != 3 {
+		t.Errorf("stock is %d, want 3", *after.Stock)
+	}
+}
+
+// Several submits of one basket that all read it before any of them wrote: one
+// order, and the stock goes down once.
+func TestTwoPlacesOfOneCartAtOnceMakeOneOrder(t *testing.T) {
+	orders, carts, products, ws := newOrders(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	p := seedProduct(t, products, ws, "hocker", StatusPublished, intp(20))
+	cart := filled(t, carts, ws, p, 2)
+
+	const submits = 6
+	type result struct {
+		submit int
+		order  *Order
+		err    error
+	}
+	results := make(chan result, submits)
+	start := make(chan struct{})
+	var ready sync.WaitGroup
+	ready.Add(submits)
+	for i := range submits {
+		go func() {
+			ready.Done()
+			<-start
+			order, err := orders.Place(ctx, ws, settings(), Private, cart, customer(), PayInvoice)
+			results <- result{i, order, err}
+		}()
+	}
+	ready.Wait()
+	close(start)
+
+	// A little past the context's deadline, so that a submit that honours it
+	// still reports its error.
+	deadline := time.After(12 * time.Second)
+	pending := []int{0, 1, 2, 3, 4, 5}
+	won, empty := 0, 0
+	for range submits {
+		select {
+		case r := <-results:
+			pending = slices.DeleteFunc(pending, func(i int) bool { return i == r.submit })
+			switch {
+			case r.err == nil && r.order != nil:
+				won++
+			case errors.Is(r.err, ErrCartEmpty):
+				empty++
+			default:
+				t.Errorf("submit %d: unexpected result %v, %v", r.submit, r.order, r.err)
+			}
+		case <-deadline:
+			t.Fatalf("submits %v did not return before the deadline", pending)
+		}
+	}
+	if won != 1 || empty != submits-1 {
+		t.Errorf("%d orders and %d ErrCartEmpty from %d submits; want 1 and %d", won, empty, submits, submits-1)
+	}
+
+	after, _ := products.Get(context.Background(), p.ID)
+	if after.Stock == nil {
+		t.Fatal("the stock is no longer counted")
+	}
+	if *after.Stock != 18 {
+		t.Errorf("stock is %d, want 18", *after.Stock)
+	}
+	var mails int
+	if err := products.DB.Read.QueryRow(`SELECT COUNT(*) FROM outbox`).Scan(&mails); err != nil {
+		t.Fatal(err)
+	}
+	if mails != 0 {
+		t.Errorf("Place queued %d mails; it queues none", mails)
+	}
+}
+
+// What is ordered is what the basket holds when the order is written, not what
+// it held when the caller read it.
+func TestPlaceTakesTheBasketAsItIsInsideTheTransaction(t *testing.T) {
+	orders, carts, products, ws := newOrders(t)
+	ctx := context.Background()
+	p := seedProduct(t, products, ws, "hocker", StatusPublished, intp(5)) // 49.00
+	stale := filled(t, carts, ws, p, 1)
+	if err := carts.SetQuantity(ctx, stale.ID, p.ID, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	set := settings()
+	set.ShippingGross = 0
+	order, err := orders.Place(ctx, ws, set, Private, stale, customer(), PayInvoice)
+	if err != nil {
+		t.Fatalf("Place: %v", err)
+	}
+	got, err := orders.ByNumber(ctx, ws, order.Number)
+	if err != nil || got == nil {
+		t.Fatalf("ByNumber: %v %v", got, err)
+	}
+
+	if len(got.Items) != 1 || got.Items[0].Quantity != 3 {
+		t.Errorf("stored lines = %+v, want one line of 3", got.Items)
+	}
+	if len(order.Items) != 1 || order.Items[0].Quantity != 3 {
+		t.Errorf("returned lines = %+v, want one line of 3", order.Items)
+	}
+	if got.Totals.TotalGross != 3*4900 || order.Totals.TotalGross != 3*4900 {
+		t.Errorf("total is %d stored and %d returned, want %d", got.Totals.TotalGross, order.Totals.TotalGross, 3*4900)
+	}
+	after, _ := products.Get(ctx, p.ID)
+	if after.Stock == nil {
+		t.Fatal("the stock is no longer counted")
+	}
+	if *after.Stock != 2 {
+		t.Errorf("stock is %d, want 2", *after.Stock)
 	}
 }
 
