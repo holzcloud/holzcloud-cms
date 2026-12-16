@@ -4,6 +4,7 @@
 package public
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -174,6 +175,14 @@ func (h *Handler) placeOrder(w http.ResponseWriter, r *http.Request, website *do
 	}, values.Method)
 
 	if err != nil {
+		// Nothing left to order inside the order's own transaction. Usually the
+		// second of two submits of one basket, whose order the first has already
+		// placed and confirmed by mail. It is answered like a checkout without a
+		// basket and writes no cookie, so it undoes nothing the first one did.
+		if errors.Is(err, shop.ErrCartEmpty) {
+			http.Redirect(w, r, cartPath, http.StatusSeeOther)
+			return nil
+		}
 		var soldOut shop.ErrOutOfStock
 		if ok := asOutOfStock(err, &soldOut); ok {
 			// Back to the form with the reason, not a bare error page: the
