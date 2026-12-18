@@ -491,18 +491,25 @@ func (s *Store) CreatePage(ctx context.Context, c PageCreate) (*Page, error) {
 		publishedAt = time.Now().UTC().Format(timeLayout)
 	}
 
+	// The index holds what a visitor reads, so it is derived here, from the HTML
+	// the page is shown with, and not by each of the callers.
+	text := searchText(c.Markdown, c.HTML)
+
 	baseSlug := c.Slug
 	slug := c.Slug
 	for attempt := 1; attempt <= maxSlugAttempts; attempt++ {
 		res, err := s.DB.Write.ExecContext(ctx,
 			`INSERT INTO pages (website_id, title, slug, content_markdown, content_html, status, published_at,
 			 created_by, updated_by, excerpt, meta_description, featured_media_id, noindex,
-			 publish_at, unpublish_at, kind, blocks, fields, locale, translation_of, content_kind)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+			 publish_at, unpublish_at, kind, blocks, fields, locale, translation_of, content_kind,
+			 search_text, search_rev)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+			 $21, $22)`,
 			c.WebsiteID, c.Title, slug, c.Markdown, c.HTML, c.Status, publishedAt, nullableID(c.UserID),
 			c.Meta.Excerpt, c.Meta.MetaDescription, nullableID(c.Meta.FeaturedMediaID), boolToInt(c.Meta.NoIndex),
 			nullableTime(c.Schedule.PublishAt), nullableTime(c.Schedule.UnpublishAt), NormalizeKind(c.Kind),
-			c.Blocks, c.Fields, c.Locale, nullableID(nonZero(c.TranslationOf)), c.TypeKey)
+			c.Blocks, c.Fields, c.Locale, nullableID(nonZero(c.TranslationOf)), c.TypeKey,
+			text, SearchRev)
 		if err != nil {
 			// Check for UNIQUE constraint violation on slug
 			if isUniqueViolation(err) {
@@ -635,6 +642,7 @@ func (s *Store) UpdatePage(ctx context.Context, id int64, u PageUpdate) error {
 		 updated_by = $6, version = version + 1,
 		 excerpt = $7, meta_description = $8, featured_media_id = $9, noindex = $10,
 		 publish_at = $11, unpublish_at = $12, kind = $13, blocks = $14, fields = $15, content_kind = $18,
+		 search_text = $19, search_rev = $20,
 		 -- Saving is an editorial act; it clears a pending review request.
 		 review_state = 'none',
 		 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
@@ -642,7 +650,7 @@ func (s *Store) UpdatePage(ctx context.Context, id int64, u PageUpdate) error {
 		u.Title, u.Slug, u.Markdown, u.HTML, u.Status, nullableID(u.UserID),
 		u.Meta.Excerpt, u.Meta.MetaDescription, nullableID(u.Meta.FeaturedMediaID), boolToInt(u.Meta.NoIndex),
 		nullableTime(u.Schedule.PublishAt), nullableTime(u.Schedule.UnpublishAt), kind,
-		u.Blocks, u.Fields, id, prevVersion, typeKey)
+		u.Blocks, u.Fields, id, prevVersion, typeKey, searchText(u.Markdown, u.HTML), SearchRev)
 	if err != nil {
 		if isUniqueViolation(err) {
 			// CreatePage uniquifies automatically, but a rename is an explicit
