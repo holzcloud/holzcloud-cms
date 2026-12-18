@@ -220,6 +220,10 @@ func TestExtractTemplateRejectsJavaScript(t *testing.T) {
 			name: "extra.html", body: []byte(`<html><body><a href="javascript:go()">x</a></body></html>`)},
 		"a script inside an SVG": {
 			name: "icon.svg", body: []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>go()</script></svg>`)},
+		"a prefixed svg:script in HTML": {
+			name: "extra.html", body: []byte(`<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:script>go()</svg:script></svg:svg>`)},
+		"a prefixed x:script in an SVG": {
+			name: "icon.svg", body: []byte(`<x:svg xmlns:x="http://www.w3.org/2000/svg"><x:script>go()</x:script></x:svg>`)},
 	}
 
 	for name, entry := range cases {
@@ -249,6 +253,20 @@ func TestExtractTemplateAcceptsAJSONDataBlock(t *testing.T) {
 
 	if err := ExtractTemplate(r, int64(r.Len()), dest, 1<<20, nil); err != nil {
 		t.Fatalf("a template carrying only a JSON-LD data block was rejected: %v", err)
+	}
+}
+
+// A prefixed script element is checked by its local name, so the exemption for
+// a data block holds for it too, and only for a data block.
+func TestExtractTemplateAcceptsAPrefixedJSONDataBlock(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "theme")
+	r := buildZip(t, validTemplate(zipEntry{
+		name: "extra.html",
+		body: []byte(`<html><body><svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:script type="application/ld+json">{"@type":"WebPage"}</svg:script></svg:svg></body></html>`),
+	})...)
+
+	if err := ExtractTemplate(r, int64(r.Len()), dest, 1<<20, nil); err != nil {
+		t.Fatalf("a prefixed JSON data block was rejected: %v", err)
 	}
 }
 
