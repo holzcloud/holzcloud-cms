@@ -115,6 +115,11 @@ func Backup(ctx context.Context, database *DB, target string) (string, error) {
 //
 // auto_vacuum cannot be enabled on an existing database, so reclaiming space is
 // an explicit operation rather than something that happens on its own.
+//
+// It rebuilds the search index first and then copies the database into a new
+// file that replaces the old one, so it runs with the service stopped, as the
+// service user: a database renamed into place by root is a database the
+// service can no longer write.
 func Compact(ctx context.Context, database *DB) (before, after int64, err error) {
 	path, err := databasePath(ctx, database.Read)
 	if err != nil {
@@ -122,6 +127,22 @@ func Compact(ctx context.Context, database *DB) (before, after int64, err error)
 	}
 	if info, statErr := os.Stat(path); statErr == nil {
 		before = info.Size()
+	}
+
+	// The index keeps the words of deleted pages inside live segments, which
+	// VACUUM copies as they are; rebuilding it from the pages table is what
+	// drops them. It costs one pass over the pages, and compact runs with the
+	// service stopped anyway.
+	if _, err := database.Write.ExecContext(ctx, `INSERT INTO pages_fts(pages_fts) VALUES('rebuild')`); err != nil {
+		return before, 0, fmt.Errorf("rebuild search index: %w", err)
+	}
+	// The rebuild went through the write-ahead log. Fold it into the file and
+	// empty it, so that the log left beside the old file holds nothing: a log
+	// that outlives the file it belonged to would be replayed into the new one.
+	var busy, logPages, checkpointed int
+	if err := database.Write.QueryRowContext(ctx,
+		`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &checkpointed); err != nil {
+		return before, 0, fmt.Errorf("checkpoint before compacting: %w", err)
 	}
 
 	tmp := path + ".compact"
@@ -152,6 +173,9 @@ func Compact(ctx context.Context, database *DB) (before, after int64, err error)
 	if err := os.Rename(tmp, path); err != nil {
 		return before, after, fmt.Errorf("replace database: %w", err)
 	}
+	// What the old file left beside the path is not the new file's log.
+	_ = os.Remove(path + "-wal")
+	_ = os.Remove(path + "-shm")
 	return before, after, nil
 }
 

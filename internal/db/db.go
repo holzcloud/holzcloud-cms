@@ -19,7 +19,12 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-const dsnTemplate = "file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-2000)"
+// secure_delete is ON and not FAST. FAST zeroes a freed page only when that is
+// free, and leaves freed overflow pages as they were, which is exactly where a
+// long text sits; an erasure should not leave the text readable in the file.
+// The extra write is negligible at this size. It is in the DSN so that every
+// connection of both pools has it.
+const dsnTemplate = "file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-2000)&_pragma=secure_delete(1)"
 
 // writeDSNSuffix makes transactions on the write pool take their write lock up
 // front (BEGIN IMMEDIATE).

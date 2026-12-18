@@ -4,6 +4,7 @@
 package db_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -279,6 +280,100 @@ func TestPruneSnapshotsNeverRemovesTheOneJustWritten(t *testing.T) {
 	for _, gone := range names[1:3] {
 		if _, err := os.Stat(filepath.Join(dir, gone)); err == nil {
 			t.Errorf("%s should have been pruned", gone)
+		}
+	}
+}
+
+// occurrences counts a token in a file; a missing file holds none.
+func occurrences(t *testing.T, path, token string) int {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return 0
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Count(raw, []byte(token))
+}
+
+// TestCompactLeavesNoWordOfADeletedPage reads the bytes of the compacted file.
+// The search index keeps the words of deleted pages inside live segments, and
+// VACUUM copies them as they are; Compact rebuilds the index first.
+func TestCompactLeavesNoWordOfADeletedPage(t *testing.T) {
+	database, path := migratedDB(t)
+	ctx := context.Background()
+
+	if _, err := database.Write.ExecContext(ctx, `INSERT INTO websites (name) VALUES ('w')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []struct{ slug, word string }{{"gone", "zqxwvgone"}, {"stays", "zqxwvstays"}} {
+		if _, err := database.Write.ExecContext(ctx,
+			`INSERT INTO pages (website_id, title, slug, content_markdown, content_html, status)
+			 VALUES (1, $1, $1, $2, $2, 'published')`, p.slug, "text "+p.word+" text"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := database.Write.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Write.ExecContext(ctx, `DELETE FROM pages WHERE slug = 'gone'`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := db.Compact(ctx, database); err != nil {
+		t.Fatalf("Compact: %v", err)
+	}
+	// As the CLI does: the original is closed, and with it its write-ahead log.
+	database.Close()
+
+	if n := occurrences(t, path, "zqxwvgone"); n != 0 {
+		t.Errorf("the compacted file still holds the deleted page's word %d times", n)
+	}
+	if n := occurrences(t, path+"-wal", "zqxwvgone"); n != 0 {
+		t.Errorf("the write-ahead log still holds the deleted page's word %d times", n)
+	}
+
+	reopened, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var rowid int64
+	if err := reopened.Read.QueryRowContext(ctx,
+		`SELECT rowid FROM pages_fts WHERE pages_fts MATCH 'zqxwvstays'`).Scan(&rowid); err != nil {
+		t.Errorf("search no longer finds the page that remains: %v", err)
+	}
+}
+
+// TestAnErasedRowLeavesNoTraceAfterTheCheckpoint covers the overflow pages of a
+// long text, which secure_delete FAST would leave as they were.
+func TestAnErasedRowLeavesNoTraceAfterTheCheckpoint(t *testing.T) {
+	database, path := migratedDB(t)
+	ctx := context.Background()
+	const token = "zqxwverased"
+
+	value := token + strings.Repeat("x", 20000) + token
+	if _, err := database.Write.ExecContext(ctx,
+		`INSERT INTO app_settings (key, value) VALUES ('erase-me', $1)`, value); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Write.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	if occurrences(t, path, token) == 0 {
+		t.Fatal("the premise failed: the value never reached the file, so the test would measure nothing")
+	}
+	if _, err := database.Write.ExecContext(ctx, `DELETE FROM app_settings WHERE key = 'erase-me'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Write.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, f := range []string{path, path + "-wal"} {
+		if n := occurrences(t, f, token); n != 0 {
+			t.Errorf("%s still holds the erased text %d times", filepath.Base(f), n)
 		}
 	}
 }

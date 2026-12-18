@@ -4,6 +4,7 @@
 package db_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -111,4 +112,31 @@ func TestRunMigrationsIdempotent(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	os.Exit(m.Run())
+}
+
+// TestSecureDeleteIsOnForEveryConnection holds the pragma to every connection
+// of both pools. It is ON and not FAST: FAST leaves freed overflow pages as
+// they were, which is where a long text sits.
+func TestSecureDeleteIsOnForEveryConnection(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "test.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+
+	var v int
+	if err := database.Write.QueryRowContext(ctx, `PRAGMA secure_delete`).Scan(&v); err != nil || v != 1 {
+		t.Errorf("write connection: secure_delete = %d (%v), want 1", v, err)
+	}
+	for i := range 3 {
+		conn, err := database.Read.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if err := conn.QueryRowContext(ctx, `PRAGMA secure_delete`).Scan(&v); err != nil || v != 1 {
+			t.Errorf("read connection %d: secure_delete = %d (%v), want 1", i, v, err)
+		}
+	}
 }
