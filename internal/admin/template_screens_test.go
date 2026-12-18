@@ -19,8 +19,10 @@ import (
 
 	"github.com/alexedwards/scs/v2"
 
+	"github.com/holzcloud/holzcloud-cms/internal/auth"
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	tmpl2 "github.com/holzcloud/holzcloud-cms/internal/template"
+	"github.com/holzcloud/holzcloud-cms/internal/user"
 )
 
 // The template screens: upload, activate, deactivate, delete, and the
@@ -504,5 +506,60 @@ func TestTheSpecificationIsServedAsTextToBeCopied(t *testing.T) {
 	// It is the real document and not an empty file.
 	if len(body) < 2000 {
 		t.Errorf("the specification is %d bytes long", len(body))
+	}
+}
+
+// TestALimitedEditorSeesOnlyTheirWebsitesOnTheTemplateList holds the list to
+// the rule the website switcher follows: the names of websites a person may not
+// enter are information about them. The templates themselves stay listed.
+func TestALimitedEditorSeesOnlyTheirWebsitesOnTheTemplateList(t *testing.T) {
+	h, sm, database, _ := templateAdmin(t)
+	ctx := context.Background()
+
+	alpha, err := h.domains.CreateWebsite(ctx, "Alpha Site", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	beta, err := h.domains.CreateWebsite(ctx, "Beta Site", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve(t, h, sm, h.HandleTemplateUpload, templateUpload(t, "Werkstatt", "w.zip", themeZip(t, nil)))
+	tp, err := h.tmplStore.GetBySlug(ctx, "werkstatt")
+	if err != nil || tp == nil {
+		t.Fatalf("GetBySlug: %v", err)
+	}
+	for _, ws := range []int64{alpha.ID, beta.ID} {
+		if err := h.tmplStore.ActivateForWebsite(ctx, ws, tp.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	editor := editorWithoutPublishing(t, database, alpha.ID)
+	admin, err := user.NewStore(database, cheapHashing).Create(ctx, "Chef", "chef@example.com", "passwort123", user.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list := func(userID int64) string {
+		req := httptest.NewRequest(http.MethodGet, "/admin/templates", nil)
+		rec := serve(t, h, sm, func(w http.ResponseWriter, r *http.Request) error {
+			sm.Put(r.Context(), auth.SessionKeyUserID, userID)
+			return h.HandleTemplateList(w, r)
+		}, req)
+		return rec.Body.String()
+	}
+
+	body := list(editor)
+	if !strings.Contains(body, "Werkstatt") || !strings.Contains(body, "Alpha Site") {
+		t.Errorf("the editor does not see the template or their own website:\n%.600s", body)
+	}
+	if strings.Contains(body, "Beta Site") {
+		t.Error("the editor sees the name of a website they may not enter")
+	}
+
+	body = list(admin)
+	if !strings.Contains(body, "Alpha Site") || !strings.Contains(body, "Beta Site") {
+		t.Error("an administrator does not see every website")
 	}
 }
