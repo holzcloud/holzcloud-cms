@@ -22,7 +22,7 @@ var invisibleContent = map[string]bool{
 	"textarea": true, "iframe": true, "head": true, "title": true,
 }
 
-// Phrasing elements that sit inside a word's neighbourhood: "Möbel<em>haus</em>"
+// Phrasing elements that sit inside a word's neighbourhood: "house<em>boat</em>"
 // is one word on screen, so these do not separate the text around them.
 var inlineElements = map[string]bool{
 	"a": true, "abbr": true, "b": true, "bdi": true, "bdo": true, "cite": true,
