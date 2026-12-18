@@ -189,9 +189,10 @@ func (h *Handler) PagesForPlugin(ctx context.Context, websiteID int64, q plugin.
 		}
 		out := plugin.PagesResult{Pages: make([]plugin.PageInfo, 0, len(results))}
 		// The values go into the passage the way HandleSearch puts them in, and
-		// for its reason: the passage is Markdown source, and a marker in it,
-		// whole or cut in half, is this program's syntax and not text. No
-		// request is needed for that, only the website.
+		// for its reason: the passage is the page's visible text with a value's
+		// marker still in it, and a marker, whole or cut in half, is this
+		// program's syntax and not text. No request is needed for that, only
+		// the website.
 		var texts map[string]string
 		textsLoaded := false
 		for _, res := range results {

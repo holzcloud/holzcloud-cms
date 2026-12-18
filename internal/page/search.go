@@ -16,10 +16,11 @@ type SearchResult struct {
 	// Snippet is the matching passage with the search terms wrapped in <mark>.
 	// It is built from escaped text, never from stored HTML.
 	Snippet template.HTML
-	// Raw is the same passage before Highlight: plain text taken from the
-	// Markdown source, with markStart and markEnd still standing around the
-	// terms. It is not HTML and must be escaped before it is printed — the one
-	// way to do that is Highlight, after whatever the caller changed in it.
+	// Raw is the same passage before Highlight: the page's visible text (see
+	// VisibleText), with markStart and markEnd still standing around the terms
+	// and a value's marker still in it. It is not HTML and must be escaped
+	// before it is printed — the one way to do that is Highlight, after
+	// whatever the caller changed in it.
 	Raw string
 }
 
