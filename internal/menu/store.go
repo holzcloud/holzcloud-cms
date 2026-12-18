@@ -138,7 +138,8 @@ func (s *Store) GetItem(ctx context.Context, id int64) (*MenuItem, error) {
 		`SELECT mi.id, mi.menu_id, mi.parent_id, mi.title, mi.item_type, mi.url,
 		        mi.page_id, mi.sort_order, mi.created_at, COALESCE(p.slug, '') as page_slug
 		 FROM menu_items mi
-		 LEFT JOIN pages p ON p.id = mi.page_id
+		 JOIN menus m ON m.id = mi.menu_id
+		 LEFT JOIN pages p ON p.id = mi.page_id AND p.website_id = m.website_id
 		 WHERE mi.id = $1`, id).
 		Scan(&mi.ID, &mi.MenuID, &parentID, &mi.Title, &mi.ItemType, &mi.URL,
 			&pageID, &mi.SortOrder, &createdAt, &mi.PageSlug)
@@ -188,7 +189,8 @@ func (s *Store) ListItems(ctx context.Context, menuID int64) ([]MenuItem, error)
 		`SELECT mi.id, mi.menu_id, mi.parent_id, mi.title, mi.item_type, mi.url,
 		        mi.page_id, mi.sort_order, mi.created_at, COALESCE(p.slug, '') as page_slug
 		 FROM menu_items mi
-		 LEFT JOIN pages p ON p.id = mi.page_id
+		 JOIN menus m ON m.id = mi.menu_id
+		 LEFT JOIN pages p ON p.id = mi.page_id AND p.website_id = m.website_id
 		 WHERE mi.menu_id = $1
 		 ORDER BY mi.parent_id NULLS FIRST, mi.sort_order`,
 		menuID)
@@ -263,7 +265,13 @@ func (s *Store) GetMenuTreeIn(ctx context.Context, websiteID int64, locationKey,
 		 -- The same conditions as page.PublicPredicate. A menu entry pointing at
 		 -- a draft, a scheduled or a trashed page renders as plain text, so the
 		 -- navigation never links somewhere that answers 404.
+		 -- The schema cannot say that a page and the menu naming it belong to one
+		 -- website. The write side checks (checkMenuItem, the AI replace path, the
+		 -- bundle import); this predicate is the read side, so no row written by
+		 -- any older path can show another website's page. GetItem and ListItems
+		 -- carry the same condition.
 		 LEFT JOIN pages p ON p.id = mi.page_id
+		     AND p.website_id = m.website_id
 		     AND p.status = 'published'
 		     AND (p.publish_at IS NULL OR p.publish_at <= strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 		     AND (p.unpublish_at IS NULL OR p.unpublish_at > strftime('%Y-%m-%dT%H:%M:%SZ','now'))
