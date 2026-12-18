@@ -58,7 +58,8 @@ Made in Switzerland, free software under the AGPL-3.0.
   file, and the restore refuses a damaged one and names the media files it lacks.
 - **Many websites, many domains.** Requests are routed by `Host`. Sites can be
   multilingual, with `hreflang` and a language picker; the admin comes in German,
-  English, French, Italian and Spanish.
+  English, French, Italian and Spanish. The built-in search finds what a visitor
+  can read on the page, in the visitor's own language.
 - **A shop for Switzerland.** Products with stock, orders by invoice or payment
   in advance (Payrexx optional), prices in CHF, with or without VAT.
 - **Privacy handled per website.** Choose the legal frameworks that apply (EU,
@@ -119,7 +120,9 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o holzcloud ./cmd/holzcloud
 
 Configuration is a set of `HOLZCLOUD_*` variables. A hardened systemd unit, a
 Caddyfile for automatic HTTPS and a WAL-safe backup script are in
-[`deploy/`](deploy/DEPLOY.md).
+[`deploy/`](deploy/DEPLOY.md). Since 0.1.13 `HOLZCLOUD_ADMIN_HOST` keeps the
+administration, the sign-in and the AI address on one host name of their own
+([Admin host](deploy/DEPLOY.md#admin-host)).
 
 ## Documentation
 
