@@ -85,6 +85,9 @@ type routerTweaks struct {
 	// router, as main does. A missing module fails the test: a skipped search
 	// address would be a silent hole in a test that counts on it.
 	searchPlugin bool
+	// adminHost is HOLZCLOUD_ADMIN_HOST. The zero value is the variable unset,
+	// which is what the whole existing suite gets.
+	adminHost string
 }
 
 func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionManager, *db.DB) {
@@ -121,7 +124,7 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 	cfg := config.Config{
 		DataDir: dir, MaxMediaSize: 1 << 20, MaxTemplateSize: 1 << 20,
 		SSOEnabled: tw.ssoEnabled, SSOSecret: tw.ssoSecret,
-		Secure: tw.secure,
+		Secure: tw.secure, AdminHost: tw.adminHost,
 	}
 	domainStore := domain.NewStore(database)
 	tmplStore := tmplmgr.NewStore(database, dir)
@@ -1434,5 +1437,38 @@ func TestSensitiveRoutesAskForThePasswordAgain(t *testing.T) {
 		if !found {
 			t.Errorf("%s is not registered; the list in this test is stale", pattern)
 		}
+	}
+}
+
+// TestTheAdminAnswersOnlyOnItsHost is the tracer for HOLZCLOUD_ADMIN_HOST: with
+// the host set, the sign-in answers on it and with a bare 404 elsewhere; with
+// the variable unset it answers everywhere, as it always did.
+func TestTheAdminAnswersOnlyOnItsHost(t *testing.T) {
+	get := func(h http.Handler, host string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/admin/login", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	gated, _, _ := testRouterWith(t, routerTweaks{adminHost: "admin.test"})
+	rec := get(gated, "site.test")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("/admin/login on a website host answered %d, want 404", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "" {
+		t.Errorf("the refusal carries Location %q", loc)
+	}
+	if c := rec.Header().Values("Set-Cookie"); len(c) != 0 {
+		t.Errorf("the refusal sets cookies: %v", c)
+	}
+	if rec := get(gated, "admin.test"); rec.Code != http.StatusOK {
+		t.Errorf("/admin/login on the admin host answered %d, want 200", rec.Code)
+	}
+
+	open, _, _ := testRouter(t)
+	if rec := get(open, "site.test"); rec.Code != http.StatusOK {
+		t.Errorf("with the variable unset /admin/login on site.test answered %d, want 200", rec.Code)
 	}
 }

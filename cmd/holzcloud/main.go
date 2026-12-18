@@ -1896,7 +1896,16 @@ func newRouter(d routerDeps) (http.Handler, error) {
 	if cfg.PayrexxInstance != "" && cfg.PayrexxSecret != "" {
 		paymentOrigins = append(paymentOrigins, web.PaymentFormAction)
 	}
-	handler := web.SecureHeadersWith(web.PublicCSP(paymentOrigins...))(sm.LoadAndSave(admin.OAuthWindow(sm)(mux)))
+	// The admin host gate sits inside the security headers, so its 404 carries
+	// them, and outside the session layer, so a refused request neither loads
+	// nor writes a session and gets no cookie. Cookies stay host-only: nothing
+	// anywhere sets a Domain attribute.
+	siteHost := func(ctx context.Context, host string) (bool, error) {
+		site, err := d.domainStore.LookupDomain(ctx, host)
+		return site != nil, err
+	}
+	handler := web.SecureHeadersWith(web.PublicCSP(paymentOrigins...))(
+		web.AdminHostGate(cfg.AdminHost, siteHost)(sm.LoadAndSave(admin.OAuthWindow(sm)(mux))))
 	handler = web.Recoverer(handler)
 	handler = web.AccessLog(d.clientIP)(handler)
 	handler = web.RequestID(d.clientIP)(handler)

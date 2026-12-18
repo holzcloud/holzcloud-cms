@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/localpath"
 	"github.com/holzcloud/holzcloud-cms/internal/oidc"
 )
@@ -23,6 +24,15 @@ type Config struct {
 	DataDir  string
 	LogLevel string
 	DBPath   string
+
+	// AdminHost is the one host the administration answers on
+	// (HOLZCLOUD_ADMIN_HOST): the admin, OAuth, AI and upload-link routes
+	// answer there and with a plain 404 on every other host. Empty means they
+	// answer on every host, exactly as before.
+	//
+	// One host, never a list, and never derived from the websites or their
+	// domains: a derived value could lock the owner out on upgrade.
+	AdminHost string
 
 	// Listen is the address the HTTP server binds. HOLZCLOUD_LISTEN, default
 	// 127.0.0.1.
@@ -294,6 +304,8 @@ const (
 	envSSODefaultWebsite = "HOLZCLOUD_SSO_DEFAULT_WEBSITE"
 	envSSOSignOutPath    = "HOLZCLOUD_SSO_SIGN_OUT_PATH"
 
+	envAdminHost = "HOLZCLOUD_ADMIN_HOST"
+
 	envOIDCEnabled       = "HOLZCLOUD_OIDC_ENABLED"
 	envOIDCName          = "HOLZCLOUD_OIDC_NAME"
 	envOIDCIssuer        = "HOLZCLOUD_OIDC_ISSUER"
@@ -471,6 +483,7 @@ func Load() (Config, error) {
 		}
 	}
 	loadOIDC(&cfg, &errs)
+	loadAdminHost(&cfg, &errs)
 
 	if cfg.SSOProvision && !cfg.SSOEnabled && !cfg.OIDCEnabled {
 		errs = append(errs, fmt.Errorf(
@@ -674,6 +687,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("db_path", c.DBPath),
 		slog.String("log_level", c.LogLevel),
 		slog.Bool("secure", c.Secure),
+		slog.String("admin_host", c.AdminHost),
 		slog.Int64("max_template_size", c.MaxTemplateSize),
 		slog.Int64("max_media_size", c.MaxMediaSize),
 		slog.Int64("max_video_size", c.MaxVideoSize),
@@ -811,4 +825,37 @@ func smtpSummary(c Config) string {
 		auth = "als " + c.SMTPUser
 	}
 	return fmt.Sprintf("%s:%d (%s) von %s, %s", c.SMTPHost, c.SMTPPort, c.SMTPTLS, c.SMTPFrom, auth)
+}
+
+// loadAdminHost reads HOLZCLOUD_ADMIN_HOST, spelled like a website domain, and
+// checks it against the OIDC redirect URL: a sign-in that returns to a host
+// where the administration does not answer is a setting nobody meant.
+func loadAdminHost(cfg *Config, errs *[]error) {
+	raw := strings.TrimSpace(getEnv(envAdminHost, ""))
+	if raw == "" {
+		return
+	}
+	host, err := domain.NormalizeDomain(raw)
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s: %q is not a host name: %w", envAdminHost, raw, err))
+		return
+	}
+	cfg.AdminHost = host
+
+	if !cfg.OIDCEnabled || cfg.OIDCRedirectURL == "" {
+		return
+	}
+	u, err := url.Parse(cfg.OIDCRedirectURL)
+	if err != nil {
+		// loadOIDC has reported that already.
+		return
+	}
+	redirectHost, nerr := domain.NormalizeDomain(u.Hostname())
+	if nerr == nil && redirectHost == host {
+		return
+	}
+	*errs = append(*errs, fmt.Errorf(
+		"%s is %q but %s is %q: the sign-in would return to a host where the administration does not answer; "+
+			"set %s (and the redirect URI registered at the provider) to an address on %s, or unset %s",
+		envAdminHost, host, envOIDCRedirectURL, cfg.OIDCRedirectURL, envOIDCRedirectURL, host, envAdminHost))
 }
