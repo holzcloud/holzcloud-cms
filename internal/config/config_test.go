@@ -567,3 +567,68 @@ func TestOrderMailsPerHourIsRefusedOutsideItsRange(t *testing.T) {
 		}
 	}
 }
+
+func TestHSTSMaxAgeEdges(t *testing.T) {
+	good := map[string]struct {
+		value string
+		set   bool
+		want  int64
+	}{
+		"unset":       {"", false, 604800},
+		"empty":       {"", true, 604800},
+		"zero":        {"0", true, 0},
+		"one year":    {"31536000", true, 31536000},
+		"with spaces": {" 600 ", true, 600},
+		"only blanks": {"   ", true, 604800},
+	}
+	for label, tc := range good {
+		t.Run(label, func(t *testing.T) {
+			t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+			if tc.set {
+				t.Setenv("HOLZCLOUD_HSTS_MAX_AGE", tc.value)
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.HSTSMaxAge != tc.want {
+				t.Errorf("HSTSMaxAge = %d, want %d", cfg.HSTSMaxAge, tc.want)
+			}
+		})
+	}
+
+	for _, bad := range []string{"-1", "1w", "abc", "9999999999999999999999"} {
+		t.Run("bad "+bad, func(t *testing.T) {
+			t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+			t.Setenv("HOLZCLOUD_HSTS_MAX_AGE", bad)
+			if _, err := config.Load(); err == nil {
+				t.Fatalf("HOLZCLOUD_HSTS_MAX_AGE=%q was accepted; want an error", bad)
+			} else if !strings.Contains(err.Error(), "HOLZCLOUD_HSTS_MAX_AGE") {
+				t.Errorf("the error should name the variable: %v", err)
+			}
+		})
+	}
+
+	t.Run("a value without HOLZCLOUD_SECURE loads", func(t *testing.T) {
+		t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+		t.Setenv("HOLZCLOUD_HSTS_MAX_AGE", "600")
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.Secure || cfg.HSTSMaxAge != 600 {
+			t.Errorf("Secure %v, HSTSMaxAge %d; want false and 600", cfg.Secure, cfg.HSTSMaxAge)
+		}
+	})
+
+	t.Run("the log carries it", func(t *testing.T) {
+		t.Setenv("HOLZCLOUD_DATA_DIR", t.TempDir())
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if out := cfg.LogValue().String(); !strings.Contains(out, "hsts_max_age=604800") {
+			t.Errorf("LogValue lacks hsts_max_age: %s", out)
+		}
+	})
+}
