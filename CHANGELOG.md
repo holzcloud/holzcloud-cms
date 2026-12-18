@@ -21,7 +21,7 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
-## Unreleased
+## 0.1.13 — 2026-12-18
 
 ### Neu
 
@@ -40,6 +40,7 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Eine Bestellung wird nur noch von der Kassenseite selbst angenommen, und das Bestellformular ist in der Grösse und je Feld in der Länge begrenzt.
 - Anfragen ohne Warenkorb legen höchstens 30 neue Warenkörbe pro Netz und 1000 pro Website und Stunde an.
 - Die mitgelieferten Vorlagen siezen Besucher jetzt auch auf Spanisch («usted») und Italienisch («Lei»).
+- Die Prüfung beim Hochladen eines Templates lehnt weitere Wege ab, Fremdes zu laden: mehrwertiges `rel`, `image-set`, getarnte Adressen, `<meta refresh>`, `<base href>` und ein Skript mit Namensraum-Präfix in einer SVG.
 
 ### Behoben
 
@@ -52,6 +53,11 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Eine auf eine Website beschränkte Redaktion sieht unter Vorlagen nur die eigenen Websites.
 - Gelöschte Daten werden in der Datenbankdatei überschrieben.
 - Links aus der Verwaltung zu einer Website (Ansehen, Tags, Versandmail, Vorschau-Link, Bestell-Plugin) führen zur Domain der Website statt zur Adresse der Verwaltung.
+- Die Suche findet und zeigt nur noch Text, der auf der Seite sichtbar steht, keine Kommentare, Skripte oder Attributwerte mehr.
+- Die Suche in einer weiteren Sprache (zum Beispiel `/fr/suche`) listet nur Seiten dieser Sprache und verlinkt sie mit dem Sprachpräfix.
+- Ein zugeschnittenes WebP-Bild wird als das gespeichert und ausgeliefert, was es ist (PNG).
+- Eigene Texte, die ein Theme über `th` ausgibt, werden wie Seiteninhalt bereinigt.
+- Menüeinträge zeigen nur noch Seiten der eigenen Website; ein Eintrag auf eine Seite einer anderen Website erscheint als Text ohne Link.
 
 ### Gut zu wissen
 
@@ -62,6 +68,13 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Das Beispiel-Caddyfile setzt HSTS nicht mehr; eine vorhandene Caddyfile mit dieser Zeile überschreibt weiter den Wert der Anwendung.
 - `holzcloud compact` räumt auch älteren freien Platz und den Suchindex auf.
 - Nach dem Wechsel auf eine eigene Verwaltungsadresse neu anmelden und die Adresse in KI-Assistenten ändern; der Weg zurück: Variable entfernen und neu starten (deploy/DEPLOY.md, «Admin host»).
+- Ein Zurück auf 0.1.12 braucht den Snapshot, den der Dienst vor dem Update schreibt, weil 0.1.13 eine Datenbank-Migration (00071) mitbringt (deploy/DEPLOY.md, «Rolling back»).
+- Nach dem Update werden ältere Seiten im Hintergrund neu für die Suche erfasst (Sekunden bis wenige Minuten); die Suche funktioniert in der Zwischenzeit.
+- Die Datenbank wächst einmalig um etwa die Grösse der Seitentexte; `holzcloud compact` bei gestopptem Dienst gibt den Platz zurück.
+- Ein Template oder eine SVG, die die neue Prüfung nicht besteht, wird beim nächsten Hochladen abgelehnt, die Meldung nennt die Datei; installierte Templates laufen weiter.
+- In einem Theme trägt `.Search.Results[].URL` jetzt das Sprachpräfix, und in einem eigenen Template entfernt `th` `class` und `style` aus dem Satz; das Suche-Plugin muss nicht neu hochgeladen werden.
+- Bereits zugeschnittene Bilder korrigiert der Medienlauf beim Start von selbst.
+- Freischaltungen geschützter Seiten bleiben bei einem Update von 0.1.12 bestehen; wer von 0.1.5 oder älter kommt, dessen Freischaltungen enden einmal (seit 0.1.6).
 
 ## 0.1.12 — 2026-12-16
 
