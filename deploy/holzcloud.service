@@ -25,6 +25,14 @@ Environment=HOLZCLOUD_LOG_LEVEL=INFO
 # Set to true when the site is reached over HTTPS (Caddy terminates TLS).
 # Controls the Secure flag on the session cookie and the CSRF cookie.
 Environment=HOLZCLOUD_SECURE=true
+# The one host the administration, its sign-in, OAuth and the AI address answer
+# on; a plain 404 elsewhere. Unset, they answer on every host. With OpenID
+# Connect it must be the host of HOLZCLOUD_OIDC_REDIRECT_URL.
+# deploy/DEPLOY.md, section "Admin host".
+#Environment=HOLZCLOUD_ADMIN_HOST=admin.example.ch
+# Seconds of the Strict-Transport-Security header the application sends with
+# HOLZCLOUD_SECURE=true. Default one week, 0 sends none.
+#Environment=HOLZCLOUD_HSTS_MAX_AGE=604800
 # CIDRs whose X-Forwarded-For may be believed. Caddy on this host is covered by
 # the default; without it every visitor would look like 127.0.0.1 and share one
 # login-throttle bucket.
