@@ -154,7 +154,7 @@ func scanHTML(file, content string) []ExternalRef {
 		if n.Type == html.ElementNode {
 			refs = append(refs, scanElement(file, n)...)
 		}
-		if n.Type == html.ElementNode && n.Data == "style" && n.FirstChild != nil {
+		if n.Type == html.ElementNode && localName(n) == "style" && n.FirstChild != nil {
 			refs = append(refs, scanCSS(file, "<style>", n.FirstChild.Data)...)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -165,9 +165,23 @@ func scanHTML(file, content string) []ExternalRef {
 	return refs
 }
 
+// localName is an element's name without a namespace prefix, lowercased. The
+// HTML parser keeps the prefix of an unknown element in its name, so
+// <svg:script> or <x:image> reads "svg:script" and "x:image", and a comparison
+// with "script" or "image" would pass it by. Every place that decides by element
+// name compares this instead; messages keep the name as the author wrote it.
+func localName(n *html.Node) string {
+	name := n.Data
+	if i := strings.LastIndexByte(name, ':'); i >= 0 {
+		name = name[i+1:]
+	}
+	return strings.ToLower(name)
+}
+
 // scanElement checks one element's fetching attributes.
 func scanElement(file string, n *html.Node) []ExternalRef {
 	var refs []ExternalRef
+	name := localName(n)
 
 	// checkURL judges one address, checkSet every candidate of a srcset-style value.
 	checkURL := func(what, candidate string) {
@@ -197,7 +211,7 @@ func scanElement(file string, n *html.Node) []ExternalRef {
 			continue
 		}
 
-		switch n.Data {
+		switch name {
 		case "link":
 			switch key {
 			case "href":
@@ -218,7 +232,7 @@ func scanElement(file string, n *html.Node) []ExternalRef {
 			continue
 		}
 
-		for _, want := range subresourceAttrs[n.Data] {
+		for _, want := range subresourceAttrs[name] {
 			if key == want {
 				checkSet(n.Data+" "+key, attr.Val)
 			}
@@ -227,7 +241,7 @@ func scanElement(file string, n *html.Node) []ExternalRef {
 
 	// <meta http-equiv="refresh" content="5;url=…"> sends the visitor to the
 	// address. It is not a subresource, so the CSP does not stop it.
-	if n.Data == "meta" && strings.EqualFold(strings.TrimSpace(attrValue(n, "http-equiv")), "refresh") {
+	if name == "meta" && strings.EqualFold(strings.TrimSpace(attrValue(n, "http-equiv")), "refresh") {
 		if target, ok := metaRefreshTarget(attrValue(n, "content")); ok {
 			checkURL("meta refresh", target)
 		}

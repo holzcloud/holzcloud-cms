@@ -111,7 +111,8 @@ func scanScripts(file, content string) []ScriptRef {
 func scanScriptElement(file string, n *html.Node) []ScriptRef {
 	var refs []ScriptRef
 
-	if n.Data == "script" {
+	// By local name: <svg:script> and <x:script> run like <script>.
+	if localName(n) == "script" {
 		kind := strings.ToLower(strings.TrimSpace(attrValue(n, "type")))
 		if !dataBlockTypes[kind] {
 			what := "<script> element"

@@ -93,6 +93,10 @@ func TestCheckNoExternalRefsFindsRemoteSubresources(t *testing.T) {
 			map[string]string{"icon.svg": `<svg><image href="https://example.com/x.png"/></svg>`},
 			"https://example.com/x.png",
 		},
+		"svg prefixed image": {
+			map[string]string{"icon.svg": `<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:image href="https://evil.example/i.png"/></svg:svg>`},
+			"https://evil.example/i.png",
+		},
 		"stylesheet preload rel": {
 			map[string]string{"layout.html": `<link rel="stylesheet preload" href="https://cdn.example.com/a.css">`},
 			"https://cdn.example.com/a.css",
