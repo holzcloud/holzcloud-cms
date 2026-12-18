@@ -817,6 +817,29 @@ list what still holds the data (`TestTheResultNamesSnapshotsAndBackups`):
 - **Mail already sent**, which stays in the recipient's mailbox and with the
   mail provider. It is out of reach.
 
+**In the database file.** `secure_delete` is on for every connection since
+0.1.9 (`TestSecureDeleteIsOnForEveryConnection`), so a page the database frees
+is overwritten, overflow pages of a long text included
+(`TestAnErasedRowLeavesNoTraceAfterTheCheckpoint`). Until the next checkpoint,
+which runs daily and when the service stops, the database file **and** its
+write-ahead log can still hold the old content. Space freed before 0.1.9, and
+what the search index keeps of deleted pages, is cleared for certain only by
+`holzcloud compact`, which rebuilds the search index and then the file
+(`TestCompactLeavesNoWordOfADeletedPage`). It replaces the database with a new
+file, so run it with the service stopped and as the service user, never as
+root: a database renamed into place by root is one the service can no longer
+write.
+
+```sh
+sudo systemctl stop holzcloud
+sudo -u holzcloud env HOLZCLOUD_DATA_DIR=/opt/holzcloud/data /opt/holzcloud/holzcloud compact
+sudo systemctl start holzcloud
+```
+
+Nothing runs `VACUUM` on its own. Compacting removes the old file, which is not
+the same as overwriting its blocks on the disk; backups and snapshots are
+unaffected, as above.
+
 Keep backups and snapshots for restoring and for nothing else — the ICO calls
 it "beyond use". And **after restoring a backup or snapshot that is older than
 an erasure, repeat the erasure**: the restored database has the data back, and
