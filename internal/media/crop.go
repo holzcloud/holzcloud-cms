@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -278,6 +280,28 @@ func ApplyCrop(dir, filename, mimeType string, c Crop, maxMegapixels int) (int, 
 		return 0, 0, fmt.Errorf("zugeschnittenes Bild einsetzen: %w", err)
 	}
 	return rect.Dx(), rect.Dy(), nil
+}
+
+// SniffType returns the media type of a stored picture, read from its first
+// bytes and without parameters.
+//
+// The type of a picture that has been through ApplyCrop comes from its bytes,
+// not from the file it started as: ApplyCrop may re-encode (a WebP source
+// becomes PNG, because the result may be transparent), and the serve route
+// trusts the row's type under nosniff.
+func SniffType(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	t, _, _ := strings.Cut(http.DetectContentType(head[:n]), ";")
+	return strings.TrimSpace(t), nil
 }
 
 // RestoreOriginal puts the uploaded picture back and forgets the crop.

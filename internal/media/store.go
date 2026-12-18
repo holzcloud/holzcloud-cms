@@ -288,19 +288,40 @@ func prefixed(alias string) string {
 // them — the width and height attributes that stop a page jumping while it
 // loads, and the srcset that would otherwise offer a variant wider than the
 // picture itself.
-func (s *Store) SaveCrop(ctx context.Context, id int64, c Crop, width, height int) error {
+//
+// The media type travels with it as well, in the same UPDATE: ApplyCrop may
+// re-encode (a WebP source is written as PNG), so the type of the served file
+// is what its bytes are, and the row must say that or the serve route announces
+// one format over another. The caller passes the row's existing type when the
+// crop did not change it.
+func (s *Store) SaveCrop(ctx context.Context, id int64, c Crop, mimeType string, width, height int) error {
 	c = c.Normalise()
 	_, err := s.DB.Write.ExecContext(ctx,
 		`UPDATE media SET crop_ratio = $1, crop_zoom = $2, crop_rotation = $3,
-		 focus_x = $4, focus_y = $5, width = $6, height = $7,
+		 focus_x = $4, focus_y = $5, width = $6, height = $7, mime_type = $9,
 		 -- The delivered file has become a different one, so it needs a
 		 -- different address. Otherwise every browser that already has it goes
 		 -- on showing the old picture.
 		 version = version + 1
 		 WHERE id = $8`,
-		c.Ratio, c.Zoom, c.Rotation, c.FocusX, c.FocusY, width, height, id)
+		c.Ratio, c.Zoom, c.Rotation, c.FocusX, c.FocusY, width, height, id, mimeType)
 	if err != nil {
 		return fmt.Errorf("store crop: %w", err)
+	}
+	return nil
+}
+
+// SetMimeType gives a row the media type its file has, and raises the version.
+//
+// The version changes because the delivered bytes are announced differently
+// now, so a copy a browser or a cache holds must be fetched again. A row that
+// already has the type is not touched.
+func (s *Store) SetMimeType(ctx context.Context, id int64, mimeType string) error {
+	_, err := s.DB.Write.ExecContext(ctx,
+		`UPDATE media SET mime_type = $1, version = version + 1
+		 WHERE id = $2 AND mime_type <> $1`, mimeType, id)
+	if err != nil {
+		return fmt.Errorf("set media type: %w", err)
 	}
 	return nil
 }

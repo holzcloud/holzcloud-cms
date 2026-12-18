@@ -145,7 +145,12 @@ func (h *Handler) cropMedia(ctx context.Context, websiteID int64, m *media.Media
 	if err != nil {
 		return 0, 0, err
 	}
-	if err := h.mediaStore.SaveCrop(ctx, m.ID, crop, width, height); err != nil {
+	// The row says what the served file is. ApplyCrop writes PNG for a WebP
+	// source (the result may be transparent), and the serve route announces the
+	// row's type under nosniff, so without this a browser is told WebP and
+	// handed PNG. The type, the size and the version change in one UPDATE.
+	m.MimeType = h.servedType(dir, m)
+	if err := h.mediaStore.SaveCrop(ctx, m.ID, crop, m.MimeType, width, height); err != nil {
 		return 0, 0, err
 	}
 	h.rebuildVariants(ctx, m, dir, width, height)
@@ -204,12 +209,30 @@ func (h *Handler) restoreOriginal(ctx context.Context, websiteID int64, m *media
 	}
 	// The focus point survives: it says where the subject is, which is still
 	// true of the uncropped picture and is what a theme uses to frame it.
+	// The restored bytes are the upload's, so the type is theirs again.
+	m.MimeType = h.servedType(dir, m)
 	if err := h.mediaStore.SaveCrop(ctx, m.ID,
-		media.Crop{FocusX: m.Crop.FocusX, FocusY: m.Crop.FocusY}, width, height); err != nil {
+		media.Crop{FocusX: m.Crop.FocusX, FocusY: m.Crop.FocusY}, m.MimeType, width, height); err != nil {
 		return err
 	}
 	h.rebuildVariants(ctx, m, dir, width, height)
 	return nil
+}
+
+// servedType is the media type of the file now on disk. When it cannot be read,
+// or is not a picture the pipeline handles, the row keeps its type: the crop
+// itself succeeded and a warning is all that is owed.
+func (h *Handler) servedType(dir string, m *media.Media) string {
+	t, err := media.SniffType(filepath.Join(dir, m.Filename))
+	if err != nil {
+		slog.Warn("could not sniff the type after crop", "err", err, "media", m.ID)
+		return m.MimeType
+	}
+	if !media.CanMakeVariants(t) {
+		slog.Warn("cropped file has an unexpected type", "type", t, "media", m.ID)
+		return m.MimeType
+	}
+	return t
 }
 
 // rebuildVariants regenerates the scaled copies after the served file changed.

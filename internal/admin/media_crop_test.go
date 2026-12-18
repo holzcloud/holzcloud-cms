@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alexedwards/scs/v2"
 	"github.com/holzcloud/holzcloud-cms/internal/media"
 )
 
@@ -252,5 +253,111 @@ func TestNichtZuschneidbaresErklaertSichStattZuScheitern(t *testing.T) {
 	}
 	if strings.Contains(body, `type="image"`) {
 		t.Errorf("es werden trotzdem Bedienelemente angeboten:\n%s", body)
+	}
+}
+
+// seedWebP stores the shipped transparent WebP as a media row of its own type.
+func seedWebP(t *testing.T, h *Handler, websiteID int64) *media.Media {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "media", "testdata", "transparent.webp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := media.WebsiteDir(h.cfg.DataDir, websiteID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "logo.webp"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := h.mediaStore.Create(context.Background(), websiteID, "logo.webp", "logo.webp",
+		"image/webp", int64(len(raw)), "hash-logo-webp")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	w, hgt, err := media.Dimensions(filepath.Join(dir, "logo.webp"))
+	if err != nil {
+		t.Fatalf("Dimensions: %v", err)
+	}
+	if err := h.mediaStore.SaveVariants(context.Background(), dir, m.ID, w, hgt, nil); err != nil {
+		t.Fatalf("SaveVariants: %v", err)
+	}
+	m, _ = h.mediaStore.GetByID(context.Background(), m.ID)
+	return m
+}
+
+// servedType asks the public media route for a file and returns the type it
+// announces, together with nosniff.
+func servedType(t *testing.T, h *Handler, sm *scs.SessionManager, websiteID int64, filename string) (string, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/media/x/y", nil)
+	req.SetPathValue("websiteID", strconv.FormatInt(websiteID, 10))
+	req.SetPathValue("filename", filename)
+	rec := serve(t, h, sm, h.HandleMediaServe, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("serve: status %d", rec.Code)
+	}
+	return rec.Header().Get("Content-Type"), rec.Header().Get("X-Content-Type-Options")
+}
+
+// ApplyCrop writes PNG bytes for a WebP source, because the result may be
+// transparent. The row has to say so, or the route announces WebP under nosniff
+// over bytes that are PNG.
+func TestAWebPCropIsStoredAndServedAsWhatItIs(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedWebP(t, h, ws.ID)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form": {"1-1"}, "naehe": {"100"}, "fokus_x": {"50"}, "fokus_y": {"50"},
+	}))
+
+	cropped, err := h.mediaStore.GetByID(context.Background(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cropped.MimeType != "image/png" {
+		t.Errorf("after the crop the row says %q, want image/png", cropped.MimeType)
+	}
+	if cropped.Version != m.Version+1 {
+		t.Errorf("version %d, want %d: the type and the version change together", cropped.Version, m.Version+1)
+	}
+	dir := media.WebsiteDir(h.cfg.DataDir, ws.ID)
+	raw, err := os.ReadFile(filepath.Join(dir, "logo.webp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(raw), "\x89PNG\r\n\x1a\n") {
+		t.Fatalf("the served file is not PNG: % x", raw[:8])
+	}
+	ct, nosniff := servedType(t, h, sm, ws.ID, "logo.webp")
+	if ct != "image/png" || nosniff != "nosniff" {
+		t.Errorf("served as %q with nosniff %q, want image/png and nosniff", ct, nosniff)
+	}
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, cropped, url.Values{"zuruecksetzen": {"1"}}))
+	back, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+	if back.MimeType != "image/webp" {
+		t.Errorf("after the restore the row says %q, want image/webp", back.MimeType)
+	}
+	ct, _ = servedType(t, h, sm, ws.ID, "logo.webp")
+	if ct != "image/webp" {
+		t.Errorf("after the restore served as %q, want image/webp", ct)
+	}
+}
+
+// A JPEG crop is a JPEG: no regression from the sniffing.
+func TestAJPEGCropKeepsItsType(t *testing.T) {
+	h, sm, _, ws := newTestAdmin(t)
+	m := seedImage(t, h, ws.ID, "weide.jpg", 1600, 600)
+
+	serve(t, h, sm, h.HandleMediaCropSave, cropRequest(t, m, url.Values{
+		"form": {"1-1"}, "naehe": {"100"}, "fokus_x": {"50"}, "fokus_y": {"50"},
+	}))
+	cropped, _ := h.mediaStore.GetByID(context.Background(), m.ID)
+	if cropped.MimeType != "image/jpeg" {
+		t.Errorf("the row says %q, want image/jpeg", cropped.MimeType)
+	}
+	if ct, _ := servedType(t, h, sm, ws.ID, "weide.jpg"); ct != "image/jpeg" {
+		t.Errorf("served as %q, want image/jpeg", ct)
 	}
 }
