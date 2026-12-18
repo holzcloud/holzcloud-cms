@@ -21,6 +21,7 @@ import (
 
 	"github.com/holzcloud/holzcloud-cms/internal/field"
 	"github.com/holzcloud/holzcloud-cms/internal/menu"
+	"github.com/holzcloud/holzcloud-cms/internal/page"
 )
 
 // SafeAssetPath validates a request-supplied asset path before it is joined to
@@ -604,9 +605,12 @@ func funcMap(locale, timezone string, words Catalog) template.FuncMap {
 		// and a catalogue is uploadable.
 		"t": words.T,
 		// th is t for a sentence that carries its own inline markup — a link in
-		// the middle of it, an <em>. The catalogue is part of the theme, and a
-		// theme already writes raw HTML on every line; this is not a new way in.
-		"th": func(key string) template.HTML { return template.HTML(words.T(key)) },
+		// the middle of it, an <em>. The catalogue value may be the operator's
+		// own wording, which overrides the theme's word and is typed in the
+		// admin, so it is HTML from a person and gets the policy every other
+		// user HTML gets, before the cast. A theme author's own markup passes
+		// the same policy, which keeps inline markup and links.
+		"th": func(key string) template.HTML { return template.HTML(page.SanitizeHTML(words.T(key))) },
 		// tf is t with values in it. The FRAME is translated and then filled,
 		// so a language that wants the parts the other way round can say so —
 		// "Seite 2 von 9" and "page 2 of 9" are the same key. //nolint:german — the two sentences this rule exists for

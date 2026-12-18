@@ -191,3 +191,68 @@ func TestAnOverrideForAWordTheThemeDoesNotMintIsHarmless(t *testing.T) {
 		t.Errorf("a word no template asks for reached the page:\n%s", body)
 	}
 }
+
+// The operator types wording in the admin and it overrides the theme's word for
+// the same key, so what th prints may be HTML from a person. It passes the one
+// policy every user HTML passes: inline markup stays, script does not.
+func TestOperatorWordingThroughThIsSanitised(t *testing.T) {
+	theme := map[string]string{
+		"layout.html":  `<html><body><p class="s">{{th "Read the <em>whole</em> post"}}</p>{{template "content" .}}</body></html>`,
+		"page.html":    `{{define "content"}}x{{end}}`,
+		"lang/de.json": `{"Read the <em>whole</em> post":"Den <em>ganzen</em> Beitrag lesen"}`,
+	}
+	dir, slug := installTheme(t, theme)
+	loader := NewLoader(dir, testTemplateFS(), nil, stubResolver{slug: slug})
+	loader.SetWording(stubWords{words: map[string]map[string]string{
+		"de": {"Read the <em>whole</em> post": `<em>neu</em><script>alert(1)</script>` +
+			`<img src="/x.png" onerror="alert(2)">` +
+			`<a href="javascript:alert(3)">klick</a><a href="/kontakt">Kontakt</a>`},
+	}})
+
+	data := testData()
+	data.Site.Locale = "de"
+	out, err := loader.RenderPage(context.Background(), 1, "page.html", data)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	body := string(out)
+	if !strings.Contains(body, "<em>neu</em>") {
+		t.Errorf("inline markup of the operator's word was removed:\n%s", body)
+	}
+	if !strings.Contains(body, `<a href="/kontakt"`) {
+		t.Errorf("a plain link was removed:\n%s", body)
+	}
+	for _, bad := range []string{"<script", "alert(1)", "onerror", "javascript:"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("%q reached the page through th:\n%s", bad, body)
+		}
+	}
+}
+
+// What the policy does to a theme author's own markup inside a th sentence.
+// TEMPLATE-SPEC §2.5 states exactly this, so the two are held together here.
+func TestThKeepsInlineMarkupAndLinksAndDropsClassAndStyle(t *testing.T) {
+	theme := map[string]string{
+		"layout.html": `<html><body>{{th "Hello <em class=\"x\" style=\"color:red\">there</em> <a href=\"/a\" class=\"y\">link</a> <b>bold</b>"}}{{template "content" .}}</body></html>`,
+		"page.html":   `{{define "content"}}x{{end}}`,
+	}
+	dir, slug := installTheme(t, theme)
+	loader := NewLoader(dir, testTemplateFS(), nil, stubResolver{slug: slug})
+
+	out, err := loader.RenderPage(context.Background(), 1, "page.html", testData())
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	body := string(out)
+	t.Logf("rendered: %s", body)
+	for _, want := range []string{"<em>there</em>", `<a href="/a"`, "<b>bold</b>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("want %q kept:\n%s", want, body)
+		}
+	}
+	for _, gone := range []string{"class=", "style="} {
+		if strings.Contains(body, gone) {
+			t.Errorf("%q survived the policy:\n%s", gone, body)
+		}
+	}
+}
