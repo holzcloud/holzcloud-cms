@@ -6,7 +6,9 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -129,25 +131,53 @@ func Compact(ctx context.Context, database *DB) (before, after int64, err error)
 		before = info.Size()
 	}
 
+	// Everything below runs on one connection, so the lock taken here is the
+	// one the later steps run under.
+	conn, err := database.Write.Conn(ctx)
+	if err != nil {
+		return before, 0, fmt.Errorf("take the write connection: %w", err)
+	}
+	defer conn.Close()
+
+	// Refuse before touching anything when another process has the database
+	// open. The idle connections of this handle's own read pool would count as
+	// such a holder, so they are closed first.
+	database.Read.SetMaxIdleConns(0)
+	defer database.Read.SetMaxIdleConns(2)
+	if err := lockExclusively(ctx, conn); err != nil {
+		return before, 0, err
+	}
+	defer func() {
+		// Best effort: hand the lock back if Compact fails and the caller goes on.
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA locking_mode=NORMAL`)
+		var n int
+		_ = conn.QueryRowContext(context.WithoutCancel(ctx), `SELECT COUNT(*) FROM sqlite_master`).Scan(&n)
+	}()
+
 	// The index keeps the words of deleted pages inside live segments, which
 	// VACUUM copies as they are; rebuilding it from the pages table is what
 	// drops them. It costs one pass over the pages, and compact runs with the
 	// service stopped anyway.
-	if _, err := database.Write.ExecContext(ctx, `INSERT INTO pages_fts(pages_fts) VALUES('rebuild')`); err != nil {
+	if _, err := conn.ExecContext(ctx, `INSERT INTO pages_fts(pages_fts) VALUES('rebuild')`); err != nil {
 		return before, 0, fmt.Errorf("rebuild search index: %w", err)
 	}
 	// The rebuild went through the write-ahead log. Fold it into the file and
 	// empty it, so that the log left beside the old file holds nothing: a log
 	// that outlives the file it belonged to would be replayed into the new one.
+	// A busy result means it could not finish, and the premise is gone.
 	var busy, logPages, checkpointed int
-	if err := database.Write.QueryRowContext(ctx,
+	if err := conn.QueryRowContext(ctx,
 		`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logPages, &checkpointed); err != nil {
 		return before, 0, fmt.Errorf("checkpoint before compacting: %w", err)
+	}
+	if busy != 0 {
+		return before, 0, fmt.Errorf("the write-ahead log could not be emptied (%d of %d pages folded in): another process is reading the database; stop the service first",
+			checkpointed, logPages)
 	}
 
 	tmp := path + ".compact"
 	_ = os.Remove(tmp)
-	if _, err := database.Write.ExecContext(ctx, `VACUUM INTO '`+escapeSQLiteString(tmp)+`'`); err != nil {
+	if _, err := conn.ExecContext(ctx, `VACUUM INTO '`+escapeSQLiteString(tmp)+`'`); err != nil {
 		return before, 0, fmt.Errorf("vacuum into %s: %w", tmp, err)
 	}
 
@@ -174,9 +204,31 @@ func Compact(ctx context.Context, database *DB) (before, after int64, err error)
 		return before, after, fmt.Errorf("replace database: %w", err)
 	}
 	// What the old file left beside the path is not the new file's log.
-	_ = os.Remove(path + "-wal")
-	_ = os.Remove(path + "-shm")
+	for _, side := range []string{path + "-wal", path + "-shm"} {
+		if err := os.Remove(side); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return before, after, fmt.Errorf("remove the old file's %s: %w", filepath.Base(side), err)
+		}
+	}
 	return before, after, nil
+}
+
+// lockExclusively takes the database's exclusive lock on conn and keeps it. A
+// second process holding the file open, a running service above all, makes
+// SQLite answer "database is locked" once the busy timeout is spent; that is
+// turned into the instruction the operator needs.
+func lockExclusively(ctx context.Context, conn *sql.Conn) error {
+	refused := fmt.Errorf("another process has the database open: stop the service first (systemctl stop holzcloud) and run compact again")
+	if _, err := conn.ExecContext(ctx, `PRAGMA locking_mode=EXCLUSIVE`); err != nil {
+		return fmt.Errorf("lock the database: %w", err)
+	}
+	// The lock is taken at the next access, not at the pragma.
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		return refused
+	}
+	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
+		return fmt.Errorf("lock the database: %w", err)
+	}
+	return nil
 }
 
 // Maintain runs the periodic housekeeping: let SQLite update its statistics,

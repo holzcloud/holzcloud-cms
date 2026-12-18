@@ -377,3 +377,75 @@ func TestAnErasedRowLeavesNoTraceAfterTheCheckpoint(t *testing.T) {
 		}
 	}
 }
+
+// TestCompactRefusesWhileAnotherProcessHoldsTheDatabase stands in for a
+// running service: a second handle on the same file, idle, as the service's
+// pools are between requests. Replacing the file under it would leave the
+// service writing to an unlinked inode, and everything it saved after that
+// would be gone at its next restart.
+func TestCompactRefusesWhileAnotherProcessHoldsTheDatabase(t *testing.T) {
+	database, path := migratedDB(t)
+	ctx := context.Background()
+
+	service, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	var n int
+	if err := service.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = db.Compact(ctx, database)
+	if err == nil {
+		t.Fatal("Compact replaced a database another process still holds")
+	}
+	if !strings.Contains(err.Error(), "stop the service") {
+		t.Errorf("the error does not tell the operator to stop the service: %v", err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) {
+		t.Error("the database file was replaced although Compact refused")
+	}
+	if _, err := os.Stat(path + ".compact"); err == nil {
+		t.Error("the temporary file was left behind")
+	}
+}
+
+// TestCompactFailsWhenTheCheckpointCannotFinish holds a read snapshot open on
+// a second handle, so the log cannot be truncated. Whether that is reported by
+// the lock or by the checkpoint's busy result, Compact must not go on.
+func TestCompactFailsWhenTheCheckpointCannotFinish(t *testing.T) {
+	database, path := migratedDB(t)
+	ctx := context.Background()
+
+	other, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	tx, err := other.Read.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Write.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ('k', 'v')`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := db.Compact(ctx, database); err == nil {
+		t.Fatal("Compact went on although the log could not be truncated")
+	}
+}
