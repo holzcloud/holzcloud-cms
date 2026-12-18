@@ -22,6 +22,9 @@ type termListData struct {
 	// ReadOnly is true for somebody without the publishing right: the list
 	// opens but offers no change.
 	ReadOnly bool
+	// SiteBase is the website's address, "" without a domain: the tag links
+	// lead to the website, not to the host the admin is used on.
+	SiteBase string
 }
 
 // HandleTermList shows every label of a website with how often it is used.
@@ -45,6 +48,7 @@ func (h *Handler) HandleTermList(w http.ResponseWriter, r *http.Request) error {
 		WebsiteID:  websiteID,
 		Terms:      terms,
 		ReadOnly:   h.readOnly(r),
+		SiteBase:   h.siteBase(r, websiteID),
 	}
 	data.ActiveNav = "terms"
 	data.CurrentWebsite = ws

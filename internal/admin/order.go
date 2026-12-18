@@ -213,7 +213,7 @@ func (h *Handler) HandleOrderDetail(w http.ResponseWriter, r *http.Request) erro
 			h.retryMail(r, ws.ID, r.FormValue("mail_id"))
 
 		default:
-			_, mailErr, err := h.setOrderStatus(r.Context(), ws, order, r.FormValue("status"), r.Host)
+			_, mailErr, err := h.setOrderStatus(r.Context(), ws, order, r.FormValue("status"), h.opHost(r.Context(), ws.ID))
 			if err != nil {
 				web.SetFlashError(h.sm, r.Context(), err.Error())
 				break
@@ -367,8 +367,8 @@ func (h *Handler) setOrderStatus(ctx context.Context, ws *domain.Website, order 
 }
 
 // announceShipment tells the customer their order is on its way. host is the
-// host the request came in on, the fallback for the link back to the order
-// when the website has no primary domain.
+// website's own domain, "" when it has none, and then the mail goes without a
+// link: the host the admin is used on is never the shop's address (D-19).
 func (h *Handler) announceShipment(ctx context.Context, ws *domain.Website, order *shop.Order, host string) (int, error) {
 	if h.outbox == nil {
 		return 0, nil
