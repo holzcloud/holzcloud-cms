@@ -18,6 +18,7 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/field"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
+	"github.com/holzcloud/holzcloud-cms/internal/localpath"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
 	"github.com/holzcloud/holzcloud-cms/internal/plugin"
@@ -171,15 +172,27 @@ func (h *Handler) PagesForPlugin(ctx context.Context, websiteID int64, q plugin.
 		return plugin.PagesResult{Pages: []plugin.PageInfo{info}, Total: 1}, nil
 
 	case plugin.OpPagesSearch:
-		results, err := h.pageStore.SearchPages(ctx, websiteID, q.Query, false, q.Limit)
+		// A visitor's search keeps to the language being served, so /fr/suche
+		// lists French pages and nothing else. The language is part of the
+		// store's query, not something the plugin or this loop filters out
+		// afterwards. Without a visitor request (the admin hook) there is no
+		// language to keep to, and every language is searched as before.
+		var results []page.SearchResult
+		var err error
+		if r := requestFrom(ctx); r != nil {
+			results, err = h.pageStore.SearchPagesIn(ctx, websiteID, LocaleFrom(r.Context()), q.Query, false, q.Limit)
+		} else {
+			results, err = h.pageStore.SearchPages(ctx, websiteID, q.Query, false, q.Limit)
+		}
 		if err != nil {
 			return plugin.PagesResult{}, err
 		}
 		out := plugin.PagesResult{Pages: make([]plugin.PageInfo, 0, len(results))}
 		// The values go into the passage the way HandleSearch puts them in, and
-		// for its reason: the passage is Markdown source, and a marker in it,
-		// whole or cut in half, is this program's syntax and not text. No
-		// request is needed for that, only the website.
+		// for its reason: the passage is the page's visible text with a value's
+		// marker still in it, and a marker, whole or cut in half, is this
+		// program's syntax and not text. No request is needed for that, only
+		// the website.
 		var texts map[string]string
 		textsLoaded := false
 		for _, res := range results {
@@ -303,7 +316,9 @@ func (h *Handler) RenderForPlugin(ctx context.Context, websiteID int64, a plugin
 		},
 	}
 	if a.View == plugin.ViewSearch && a.Search != nil {
-		data.Search = searchData(*a.Search)
+		data.Search = searchData(*a.Search, func(u string) string {
+			return h.localePath(r, website, u)
+		})
 	}
 
 	view := a.View
@@ -424,12 +439,24 @@ func plausibleRecipient(s string) bool {
 }
 
 // searchData turns a plugin's result list into the theme's.
-func searchData(s plugin.RenderSearch) tmpl.SearchData {
+//
+// link turns a hit's address into the one the theme prints. The guest builds a
+// bare path ("/slug") and cannot know which language is being served, and
+// changing the guest would reach an installation only after the operator
+// uploads the new archive. The host has the request, so the language prefix is
+// put on here, which reaches every installed copy. It is put on a path of this
+// server only: anything else, such as a plugin's absolute address, is passed
+// through as it came.
+func searchData(s plugin.RenderSearch, link func(string) string) tmpl.SearchData {
 	out := tmpl.SearchData{Query: s.Query, Submitted: s.Submitted}
 	for _, hit := range s.Results {
+		u := hit.URL
+		if localpath.Is(u) {
+			u = link(u)
+		}
 		out.Results = append(out.Results, tmpl.SearchHit{
 			Title:   hit.Title,
-			URL:     hit.URL,
+			URL:     u,
 			Snippet: markOnly(hit.Snippet),
 		})
 	}
