@@ -17,14 +17,15 @@ import (
 
 // adminPrefix reports whether p, an already normalised path, belongs to the
 // administration: the admin, the OAuth endpoints and their well-known
-// documents, the AI address and the upload links.
+// documents, the AI address and the upload links. The bare "/oauth" is left
+// out: no route owns it, and a published page may use it as its slug.
 //
 // The "/ai/upload" literal mirrors ai.UploadPath. web must not import ai, so a
 // test in cmd/holzcloud holds the two equal.
 func adminPrefix(p string) bool {
 	switch {
 	case p == "/admin", strings.HasPrefix(p, "/admin/"),
-		p == "/oauth", strings.HasPrefix(p, "/oauth/"),
+		strings.HasPrefix(p, "/oauth/"),
 		strings.HasPrefix(p, "/.well-known/oauth-"),
 		p == "/ai",
 		p == "/ai/upload", strings.HasPrefix(p, "/ai/upload/"):

@@ -30,6 +30,9 @@ func TestAdminPath(t *testing.T) {
 		"/", "/administrator", "/adminx", "/ai2", "/aix/upload", "/media/1/a.png",
 		"/assets/admin.css", "/plugin-assets/p/a.css", "/t/style.css",
 		"/.well-known/gpc.json", "/healthz", "/oauthx", "/.well-known/security.txt",
+		// No route owns the bare "/oauth", so a published page with that slug
+		// must stay reachable on a website host.
+		"/oauth", "/oauth/",
 	} {
 		if AdminPath(p) {
 			t.Errorf("AdminPath(%q) is true", p)
