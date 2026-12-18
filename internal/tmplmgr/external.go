@@ -81,6 +81,11 @@ var fetchingLinkRels = map[string]bool{
 var (
 	cssURLPattern    = regexp.MustCompile(`(?i)url\(\s*['"]?([^'")]+)`)
 	cssImportPattern = regexp.MustCompile(`(?i)@import\s+(?:url\(\s*)?['"]([^'"]+)`)
+
+	// The CSS functions that take a plain string and fetch it. url() has its own
+	// pattern above and image-set() may hold url() or strings, both are read.
+	// The leading group keeps font-src( or data-image( from counting.
+	cssStringFetchPattern = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])(?:-webkit-)?(?:image-set|image|src)\(`)
 )
 
 // CheckNoExternalRefs walks an extracted template and reports every external
@@ -276,17 +281,166 @@ func metaRefreshTarget(content string) (string, bool) {
 	return s, s != ""
 }
 
-// scanCSS collects url(...) and @import targets.
+// scanCSS collects url(...) and @import targets, and the strings handed to the
+// functions that fetch one (image-set(), image(), src()).
+//
+// It reads the text the way a browser tokenises it: comments are gone and
+// escapes are decoded before anything is matched, so "u\72l(" is url( and
+// "\2f \2f host" is "//host".
 func scanCSS(file, what, content string) []ExternalRef {
 	var refs []ExternalRef
+	add := func(candidate string) {
+		if candidate = strings.TrimSpace(candidate); isExternalURL(candidate) {
+			refs = append(refs, ExternalRef{File: file, What: what, URL: candidate})
+		}
+	}
+
+	content = decodeCSSEscapes(stripCSSComments(content))
 	for _, pattern := range []*regexp.Regexp{cssURLPattern, cssImportPattern} {
 		for _, m := range pattern.FindAllStringSubmatch(content, -1) {
-			if candidate := strings.TrimSpace(m[1]); isExternalURL(candidate) {
-				refs = append(refs, ExternalRef{File: file, What: what, URL: candidate})
-			}
+			add(m[1])
+		}
+	}
+	for _, loc := range cssStringFetchPattern.FindAllStringIndex(content, -1) {
+		for _, str := range cssStringsInCall(content[loc[1]:]) {
+			add(str)
 		}
 	}
 	return refs
+}
+
+// stripCSSComments removes /* … */ comments that stand outside a quoted string.
+// A comment is replaced by nothing, as a browser's tokeniser drops it, so
+// "url(/* x */"a")" reads as url("a"). An unterminated comment runs to the end.
+func stripCSSComments(s string) string {
+	var b strings.Builder
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			b.WriteByte(c)
+			if c == '\\' && i+1 < len(s) {
+				i++
+				b.WriteByte(s[i])
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+			b.WriteByte(c)
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			end := strings.Index(s[i+2:], "*/")
+			if end < 0 {
+				return b.String()
+			}
+			i += 2 + end + 1
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// decodeCSSEscapes resolves CSS escapes: a backslash with one to six hex digits
+// and one optional white-space character is that code point (zero, a surrogate
+// or anything above U+10FFFF is U+FFFD); a backslash before a newline is
+// removed; a backslash before any other character is that character.
+func decodeCSSEscapes(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	var b strings.Builder
+	rs := []rune(s)
+	for i := 0; i < len(rs); i++ {
+		if rs[i] != '\\' {
+			b.WriteRune(rs[i])
+			continue
+		}
+		i++
+		if i >= len(rs) {
+			break
+		}
+		if isHexRune(rs[i]) {
+			n, digits := 0, 0
+			for i < len(rs) && digits < 6 && isHexRune(rs[i]) {
+				n = n*16 + hexValue(rs[i])
+				i++
+				digits++
+			}
+			if n == 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF) {
+				n = 0xFFFD
+			}
+			b.WriteRune(rune(n))
+			// One white-space character ends the escape and belongs to it.
+			if i < len(rs) {
+				switch rs[i] {
+				case ' ', '\t', '\n', '\f':
+				case '\r':
+					if i+1 < len(rs) && rs[i+1] == '\n' {
+						i++
+					}
+				default:
+					i--
+				}
+			}
+			continue
+		}
+		switch rs[i] {
+		case '\n', '\f':
+			// An escaped newline is a line continuation: nothing.
+		case '\r':
+			if i+1 < len(rs) && rs[i+1] == '\n' {
+				i++
+			}
+		default:
+			b.WriteRune(rs[i])
+		}
+	}
+	return b.String()
+}
+
+func isHexRune(r rune) bool {
+	return r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F'
+}
+
+func hexValue(r rune) int {
+	switch {
+	case r >= 'a':
+		return int(r-'a') + 10
+	case r >= 'A':
+		return int(r-'A') + 10
+	}
+	return int(r - '0')
+}
+
+// cssStringsInCall returns every quoted string between the opening parenthesis
+// of a call (already consumed, s starts after it) and its matching closing one.
+func cssStringsInCall(s string) []string {
+	var out []string
+	depth := 1
+	for i := 0; i < len(s) && depth > 0; i++ {
+		switch c := s[i]; c {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case '"', '\'':
+			j := i + 1
+			for j < len(s) && s[j] != c {
+				if s[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			if j > len(s) {
+				j = len(s)
+			}
+			out = append(out, s[i+1:j])
+			i = j
+		}
+	}
+	return out
 }
 
 // splitSrcset yields the URLs of a srcset-style value; a plain value yields itself.

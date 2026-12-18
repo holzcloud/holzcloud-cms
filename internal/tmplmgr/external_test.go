@@ -331,3 +331,64 @@ func TestExtractTemplateRejectsAnOffSiteMetaRefresh(t *testing.T) {
 		t.Error("the rejected template was installed anyway")
 	}
 }
+
+// cssCarriers puts one piece of CSS where the three readers of CSS look: a
+// stylesheet file, a <style> element and a style attribute. The attribute uses
+// whichever quote the CSS does not.
+func cssCarriers(css string) map[string]map[string]string {
+	attr := `<div style="` + css + `">x</div>`
+	if strings.Contains(css, `"`) {
+		attr = `<div style='` + css + `'>x</div>`
+	}
+	return map[string]map[string]string{
+		"css file":        {"style.css": css},
+		"style element":   {"page.html": `<style>` + css + `</style>`},
+		"style attribute": {"page.html": attr},
+	}
+}
+
+// A browser reads CSS through comments and escapes and fetches through more
+// functions than url(): each of these reaches another origin.
+func TestCheckNoExternalRefsReadsCSSTheWayABrowserDoes(t *testing.T) {
+	cases := map[string]struct{ css, url string }{
+		"image-set string":         {`background:image-set("https://evil.example/c.png" 1x)`, "https://evil.example/c.png"},
+		"webkit image-set":         {`background:-webkit-image-set('//evil.example/c.png' 1x)`, "//evil.example/c.png"},
+		"escaped url function":     {`background:u\72l(https://evil.example/d.png)`, "https://evil.example/d.png"},
+		"escaped slashes":          {`background:url(\2f \2f evil.example/d.png)`, "//evil.example/d.png"},
+		"comment before string":    {`background:url(/* x */"https://evil.example/e.png")`, "https://evil.example/e.png"},
+		"image() string":           {`background:image("https://evil.example/f.png")`, "https://evil.example/f.png"},
+		"src() string":             {`background:src("https://evil.example/g.png")`, "https://evil.example/g.png"},
+		"image-set with a url":     {`background:image-set(url(https://evil.example/h.png) 1x)`, "https://evil.example/h.png"},
+		"second image-set string":  {`background:image-set("/t/a.png" 1x, "https://evil.example/i.png" 2x)`, "https://evil.example/i.png"},
+		"escaped scheme in string": {`background:url("\68ttps://evil.example/j.png")`, "https://evil.example/j.png"},
+	}
+	for label, tc := range cases {
+		for carrier, files := range cssCarriers(tc.css) {
+			refs := CheckNoExternalRefs(writeTemplateDir(t, files))
+			if !refsContain(refs, tc.url) {
+				t.Errorf("%s in a %s: expected %q among %v", label, carrier, tc.url, refs)
+			}
+		}
+	}
+}
+
+// Decoding must not turn a harmless value into a match: these are fine.
+func TestCheckNoExternalRefsAllowsHarmlessCSS(t *testing.T) {
+	for label, css := range map[string]string{
+		"root-relative url":        `background:url(/t/a.png)`,
+		"escaped space in string":  `background:url("/t/\2f x")`,
+		"image-set self-hosted":    `background:image-set("/t/a.png" 1x, "/t/a@2x.png" 2x)`,
+		"string that is only text": `content:"https://example.com"`,
+		"font-face":                `@font-face{font-family:X;src:url(/t/fonts/x.woff2) format("woff2")}`,
+		"comment holding an url":   `/* url(https://example.com/x.png) */ color:red`,
+		"escaped text in string":   `content:"caf\e9 \"quoted\""`,
+		"font-src like name":       `x:font-src("https://example.com")`,
+		"data uri":                 `background:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)`,
+	} {
+		for carrier, files := range cssCarriers(css) {
+			if refs := CheckNoExternalRefs(writeTemplateDir(t, files)); len(refs) != 0 {
+				t.Errorf("%s in a %s: false positive %v", label, carrier, refs)
+			}
+		}
+	}
+}
