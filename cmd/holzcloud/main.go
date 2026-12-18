@@ -134,6 +134,7 @@ func main() {
 	web.SetBuild(Version, os.Getenv("HOLZCLOUD_SOURCE_URL"))
 	web.SetCommit(Commit)
 	slog.Info("configuration loaded", "config", cfg)
+	logAdminHostState(slog.Default(), cfg)
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		slog.Error("cannot create data dir", "err", err, "path", cfg.DataDir)
@@ -1896,10 +1897,29 @@ func newRouter(d routerDeps) (http.Handler, error) {
 	if cfg.PayrexxInstance != "" && cfg.PayrexxSecret != "" {
 		paymentOrigins = append(paymentOrigins, web.PaymentFormAction)
 	}
-	handler := web.SecureHeadersWith(web.PublicCSP(paymentOrigins...))(sm.LoadAndSave(admin.OAuthWindow(sm)(mux)))
+	// The admin host gate sits inside the security headers, so its 404 carries
+	// them, and outside the session layer, so a refused request neither loads
+	// nor writes a session and gets no cookie. Cookies stay host-only: nothing
+	// anywhere sets a Domain attribute.
+	siteHost := func(ctx context.Context, host string) (bool, error) {
+		site, err := d.domainStore.LookupDomain(ctx, host)
+		return site != nil, err
+	}
+	handler := web.SecureHeadersWith(web.PublicCSP(paymentOrigins...))(
+		web.AdminHostGate(cfg.AdminHost, siteHost)(sm.LoadAndSave(admin.OAuthWindow(sm)(mux))))
 	handler = web.Recoverer(handler)
 	handler = web.AccessLog(d.clientIP)(handler)
 	handler = web.RequestID(d.clientIP)(handler)
+	// The application owns the Strict-Transport-Security header (D-23). It
+	// sits just inside ForwardAuth, which stays the outermost layer so the
+	// identity headers are stripped before anything reads them; ForwardAuth
+	// never answers by itself, so every response still carries the header: the
+	// admin host gate's 404, the resolver's redirects and Recoverer's 500
+	// included. A proxy that sets its own value still wins, which the deploy
+	// docs say.
+	if cfg.Secure && cfg.HSTSMaxAge > 0 {
+		handler = web.HSTS(cfg.HSTSMaxAge)(handler)
+	}
 	handler = web.ForwardAuth(d.clientIP, web.ForwardAuthOptions{
 		Enabled: cfg.SSOEnabled,
 		Secret:  cfg.SSOSecret,
@@ -2004,4 +2024,16 @@ func logPasswordChecksBounded(ctx context.Context, q interface {
 		return
 	}
 	slog.Info("password checks bounded", attrs...)
+}
+
+// logAdminHostState writes the one startup warning while HOLZCLOUD_ADMIN_HOST
+// is unset: the administration, its sign-in, OAuth and the AI address then
+// answer on every host this server is reached under. With the host set there is
+// nothing to warn about, and the configuration line already shows it.
+func logAdminHostState(log *slog.Logger, cfg config.Config) {
+	if cfg.AdminHost != "" {
+		return
+	}
+	log.Warn("the administration, its sign-in, OAuth and the AI address answer on every host this server is reached under; " +
+		"set HOLZCLOUD_ADMIN_HOST to the host one signs in on to restrict them to it")
 }

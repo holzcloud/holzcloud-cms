@@ -23,6 +23,12 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 
 ## Unreleased
 
+### Neu
+
+- Mit `HOLZCLOUD_ADMIN_HOST` antworten Verwaltung, Anmeldung, OAuth, KI-Zugang und Upload-Links nur noch auf dieser einen Adresse; auf jeder anderen gibt es ein schlichtes 404.
+- Solange die Variable fehlt, zeigt die Übersicht Administratoren einen Hinweis mit der passenden Zeile.
+- Mit `HOLZCLOUD_SECURE=true` sendet die Anwendung selbst HSTS (eine Woche, `HOLZCLOUD_HSTS_MAX_AGE` in Sekunden, 0 schaltet es ab).
+
 ### Verbessert
 
 - Ein Netz kann höchstens zehn Bestellungen pro Stunde aufgeben; eine fehlgeschlagene Bestellung zählt nicht.
@@ -42,12 +48,20 @@ from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 - Ein ausverkaufter Artikel legt keinen leeren Warenkorb mehr an.
 - Die Kasse nimmt keine E-Mail-Adresse mit mehr als 254 Zeichen mehr an.
 - Die Meldung zu einem ausverkauften Artikel an der Kasse erscheint in der Sprache der Seite und nicht mehr immer auf Deutsch.
+- Zwei Einrichtungen im selben Moment erzeugen nicht mehr zwei Administratoren.
+- Eine auf eine Website beschränkte Redaktion sieht unter Vorlagen nur die eigenen Websites.
+- Gelöschte Daten werden in der Datenbankdatei überschrieben.
+- Links aus der Verwaltung zu einer Website (Ansehen, Tags, Versandmail, Vorschau-Link, Bestell-Plugin) führen zur Domain der Website statt zur Adresse der Verwaltung.
 
 ### Gut zu wissen
 
 - Die neue Variable `HOLZCLOUD_ORDER_MAILS_PER_HOUR` (Standard 60) legt fest, wie viele Bestellbestätigungen eine Website pro Stunde verschickt.
 - Die Kasse setzt das neue Cookie `hc_kasse` (zwei Stunden); in einem Shop die Datenschutzseite neu erzeugen oder ihre Cookie-Tabelle ergänzen.
 - Eine eigene Vorlage übersetzt die Meldung zu einem ausverkauften Artikel mit dem Schlüssel `%s is no longer available in the quantity needed. Please adjust your cart.` in `lang/<tag>.json`; fehlt er, erscheint sie englisch.
+- Ohne `HOLZCLOUD_ADMIN_HOST` ändert sich nichts; der Start warnt einmal im Log. Mit OpenID Connect muss der Wert der Host von `HOLZCLOUD_OIDC_REDIRECT_URL` sein, sonst startet der Dienst nicht.
+- Das Beispiel-Caddyfile setzt HSTS nicht mehr; eine vorhandene Caddyfile mit dieser Zeile überschreibt weiter den Wert der Anwendung.
+- `holzcloud compact` räumt auch älteren freien Platz und den Suchindex auf.
+- Nach dem Wechsel auf eine eigene Verwaltungsadresse neu anmelden und die Adresse in KI-Assistenten ändern; der Weg zurück: Variable entfernen und neu starten (deploy/DEPLOY.md, «Admin host»).
 
 ## 0.1.12 — 2026-12-16
 

@@ -19,6 +19,12 @@ SPDX-License-Identifier: AGPL-3.0-only
         <input class="media-url" type="text" id="share-url" readonly value="{{.URL}}">
     </div>
 
+    {{if .NoDomain}}
+    <p class="text-muted">
+        {{t "This website has no domain yet, so the link is only a path. Add a domain in the website's settings and make the link again."}}
+    </p>
+    {{end}}
+
     <p class="text-muted">
         {{tf "Valid until %s UTC. After that the link shows a notice instead of the page. Whoever has it gets in — it is as confidential as the email it sits in." (.Expires.Format "02.01.2006 15:04")}}
     </p>

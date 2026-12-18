@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -246,6 +247,25 @@ func (h *Handler) opHost(ctx context.Context, websiteID int64) string {
 		return ""
 	}
 	return list[0].Domain
+}
+
+// siteBase is the address a visitor types for a website: the scheme (https
+// when the installation is served over TLS or the request came in over it)
+// and the website's own domain. It is "" when the website has no domain.
+//
+// It is the base of every link that leaves the admin for visitors or
+// customers, and it is never built from the host the admin is being used on,
+// because with HOLZCLOUD_ADMIN_HOST that host is not the website (D-19).
+func (h *Handler) siteBase(r *http.Request, websiteID int64) string {
+	host := h.opHost(r.Context(), websiteID)
+	if host == "" {
+		return ""
+	}
+	scheme := "http"
+	if (h.cfg != nil && h.cfg.Secure) || r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + host
 }
 
 // OpRecheckPayment asks the payment provider once more about an order, as the

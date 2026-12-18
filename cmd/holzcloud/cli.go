@@ -39,7 +39,7 @@ Usage:
   holzcloud user 2fa disable        remove a second factor (the way back in)
   holzcloud backup <dir>            write a verified database snapshot
   holzcloud migrate status|up       show or apply pending migrations
-  holzcloud compact                 rebuild the database file (VACUUM)
+  holzcloud compact                 rebuild the search index and the database file (VACUUM)
   holzcloud rerender                re-render every page from its Markdown
   holzcloud thumbnails [-force]     generate the scaled copies of older images; -force rebuilds them for every image
   holzcloud check [-copy] [-files DIR]

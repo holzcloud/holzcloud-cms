@@ -53,6 +53,10 @@ func (h *Handler) HandleTemplateList(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
+	// The switcher's rule: the names of websites this person may not enter are
+	// information about them. The templates stay listed; an administrator gets
+	// every website, and a rights lookup that fails opens, as it does there.
+	websites = keepMine(h.rightsOf(r), websites)
 
 	// One query for the whole activation matrix instead of one per
 	// template-website pair.

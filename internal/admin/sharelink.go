@@ -21,6 +21,9 @@ type shareLinkData struct {
 	Title     string
 	URL       string
 	Expires   time.Time
+	// NoDomain is true when the website has no domain and the link is only a
+	// path, so the page says to add one.
+	NoDomain bool
 }
 
 // HandlePageShare mints a link that shows an unpublished page to someone
@@ -72,6 +75,7 @@ func (h *Handler) HandlePageShare(w http.ResponseWriter, r *http.Request) error 
 		Title:      pg.Title,
 		URL:        base + sharelink.Path(token),
 		Expires:    expires,
+		NoDomain:   base == "",
 	}
 	data.ActiveNav = "pages"
 	data.CurrentWebsite = ws
@@ -81,16 +85,21 @@ func (h *Handler) HandlePageShare(w http.ResponseWriter, r *http.Request) error 
 // publicBase is the address a visitor would type, for a link that leaves the
 // admin.
 //
-// The website's primary domain when it has one; otherwise the host the admin is
-// being served from, which at least works on the machine it was copied from.
+// The website's primary domain when it has one, else its first domain. A
+// website with no domain at all falls back to the host the admin is being
+// served from only while HOLZCLOUD_ADMIN_HOST is unset (D-01), which at least
+// works on the machine it was copied from; with the variable set that host is
+// not the website, so the answer is "" and the link is the bare path.
 func (h *Handler) publicBase(r *http.Request, websiteID int64) string {
+	if base := h.siteBase(r, websiteID); base != "" {
+		return base
+	}
+	if h.cfg != nil && h.cfg.AdminHost != "" {
+		return ""
+	}
 	scheme := "http"
-	if h.cfg.Secure || r.TLS != nil {
+	if (h.cfg != nil && h.cfg.Secure) || r.TLS != nil {
 		scheme = "https"
 	}
-	host := r.Host
-	if primary, err := h.domains.PrimaryDomain(r.Context(), websiteID); err == nil && primary != "" {
-		host = primary
-	}
-	return scheme + "://" + host
+	return scheme + "://" + r.Host
 }

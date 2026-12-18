@@ -425,3 +425,32 @@ func TestTheResultNamesSnapshotsAndBackups(t *testing.T) {
 	}
 	check("the result", eraseBackupsSection(c.get(h.HandlePrivacyErased, erasedPage(ws.ID), ws.ID).Body.String()))
 }
+
+// The two sentences on the card say what the checkpoint and holzcloud compact
+// do, and no more than the file measures: the database file as well as its
+// write-ahead log can hold the old content until the checkpoint, and only
+// compact clears older free space and the search index's remnants.
+const (
+	eraseCheckpointSentence = "Erased data is overwritten in the database file when its space is freed. Until the next checkpoint, which runs daily and when the service stops, the database file and its write-ahead log can still hold the old content."
+	eraseCompactSentence    = "Space freed before version 0.1.9, and what the search index keeps of deleted pages, is cleared for certain only by <code>holzcloud compact</code>, run with the service stopped (see docs/security.md)."
+)
+
+func TestTheErasurePagesSayWhatCheckpointAndCompactDo(t *testing.T) {
+	h, sm, database, ws := eraseAdmin(t)
+	privacyOrder(t, database, ws.ID, "2026-0042", "ada@example.com", "Ada Lovelace")
+	c := &eraseClient{t: t, h: h, sm: sm, fresh: true}
+
+	check := func(what, section string) {
+		t.Helper()
+		for _, want := range []string{retentionSays(eraseCheckpointSentence), eraseCompactSentence} {
+			if !strings.Contains(section, want) {
+				t.Errorf("%s does not say %q", what, want)
+			}
+		}
+	}
+	check("the preview", eraseBackupsSection(c.get(h.HandlePrivacyErase, erasePage(ws.ID)+"?email=ada%40example.com", ws.ID).Body.String()))
+	if rec, bad := c.post(ws.ID, url.Values{"email": {"ada@example.com"}, "quelle": {"orders"}}, false); rec.Code != http.StatusSeeOther || bad != "" {
+		t.Fatalf("erase: %d %q", rec.Code, bad)
+	}
+	check("the result", eraseBackupsSection(c.get(h.HandlePrivacyErased, erasedPage(ws.ID), ws.ID).Body.String()))
+}

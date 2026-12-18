@@ -8,6 +8,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 {{define "dashboard-content"}}
 {{template "retention_warning" .RetentionWarning}}
+{{if .AdminHostNotice}}
+<div class="alert alert--warning" role="note" id="admin-host-notice">
+    <p>{{t "The administration, its sign-in and the AI access answer on every domain of this server, the websites' own included. Set the line below in the service's environment and restart it, and they stay on the address in use now."}}</p>
+    {{with .AdminHostLine}}<p><code>{{.}}</code></p>{{end}}
+    {{if .AdminHostSignInThere}}<p>{{t "Single sign-on returns to the address in HOLZCLOUD_OIDC_REDIRECT_URL, so the administration has to be set to that host or the service will not start. Open the administration on that host and sign in there first, then set the line and restart."}}</p>{{end}}
+    <p>{{t "How this is done is described in deploy/DEPLOY.md, section Admin host."}}</p>
+</div>
+{{end}}
 {{if eq .Stage "alpha"}}
 <div class="alpha-notice" role="note">
     <strong>{{tf "%s is alpha software." productName}}</strong>

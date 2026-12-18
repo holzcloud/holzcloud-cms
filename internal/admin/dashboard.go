@@ -6,8 +6,10 @@ package admin
 import (
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	tmpl "github.com/holzcloud/holzcloud-cms/internal/template"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
@@ -24,6 +26,19 @@ type dashboardData struct {
 	// than 48 hours. Only an administrator is shown it: the
 	// job is the installation's, and so is what has to be done about it.
 	RetentionWarning *retentionWarningView
+	// AdminHostNotice says HOLZCLOUD_ADMIN_HOST is unset, so the
+	// administration answers on every domain of this server. Only an
+	// administrator is shown it, and it cannot be dismissed (D-20).
+	AdminHostNotice bool
+	// AdminHostLine is the line the notice proposes, "HOLZCLOUD_ADMIN_HOST="
+	// and a host: the one in use now, which cannot lock the reader out, or
+	// with single sign-on the host of the redirect URL, because any other
+	// value stops the service at start. Empty when no safe value is known.
+	AdminHostLine string
+	// AdminHostSignInThere is set when single sign-on returns to another host
+	// than the one in use: the administration has to be opened there, and
+	// signed in to, before the line is set.
+	AdminHostSignInThere bool
 }
 
 // retentionWarningView is the warning that the retention job has not
@@ -216,7 +231,43 @@ func (h *Handler) HandleDashboard(w http.ResponseWriter, r *http.Request) error 
 		// The dashboard belongs to no website and so to no website's clock;
 		// the date is given in UTC and says so.
 		data.RetentionWarning = h.retentionWarning(r, time.UTC, link)
+		h.adminHostNotice(r, &data)
 	}
 	data.ActiveNav = "dashboard"
 	return web.RenderAdmin(w, h.templates, r, "dashboard", data)
+}
+
+// adminHostNotice fills the notice that the administration answers on every
+// domain, while HOLZCLOUD_ADMIN_HOST is unset (D-20).
+//
+// The proposed value is the host the administrator is using right now,
+// normalised like a website domain, so setting it cannot lock them out. With
+// single sign-on through OpenID Connect that is not enough: the start refuses
+// an admin host that differs from the host of HOLZCLOUD_OIDC_REDIRECT_URL, so
+// the notice then proposes the redirect URL's host and says to sign in there
+// first. It never proposes a value that would refuse to start.
+func (h *Handler) adminHostNotice(r *http.Request, data *dashboardData) {
+	if h.cfg == nil || h.cfg.AdminHost != "" {
+		return
+	}
+	data.AdminHostNotice = true
+
+	// An IPv6 literal or an unreadable host gives no line.
+	here, err := domain.NormalizeDomain(r.Host)
+	if err != nil {
+		here = ""
+	}
+	if h.cfg.OIDCEnabled {
+		there := ""
+		if u, err := url.Parse(h.cfg.OIDCRedirectURL); err == nil {
+			there, _ = domain.NormalizeDomain(u.Hostname())
+		}
+		if there != here || there == "" {
+			data.AdminHostSignInThere = true
+		}
+		here = there
+	}
+	if here != "" {
+		data.AdminHostLine = "HOLZCLOUD_ADMIN_HOST=" + here
+	}
 }

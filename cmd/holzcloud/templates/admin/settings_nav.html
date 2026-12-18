@@ -170,6 +170,8 @@ SPDX-License-Identifier: AGPL-3.0-only
     <p>{{t "No pre-upgrade snapshot is in the data directory."}}</p>
     {{end}}
     <p>{{t "Nightly backups made by deploy/backup.sh still hold the erased data until they age out: after 30 days, unless RETENTION_DAYS says otherwise. An off-site copy follows its own schedule. Backups are used only to restore."}}</p>
+    <p>{{t "Erased data is overwritten in the database file when its space is freed. Until the next checkpoint, which runs daily and when the service stops, the database file and its write-ahead log can still hold the old content."}}</p>
+    <p>{{th "Space freed before version 0.1.9, and what the search index keeps of deleted pages, is cleared for certain only by <code>holzcloud compact</code>, run with the service stopped (see docs/security.md)."}}</p>
     <p>{{t "After restoring a backup older than today, repeat this erasure."}}</p>
     <p class="text-muted">{{t "Mail already sent stays in the recipient's mailbox and with the mail provider."}}</p>
 </section>

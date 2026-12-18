@@ -48,6 +48,14 @@ func normalizeHost(host string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
 }
 
+// RequestHost is the host a request was addressed to, in the one spelling the
+// resolver and the admin host gate compare: without its port, lower case, with
+// no trailing dot. Only the request's Host counts, never a forwarded header,
+// because a forwarded header is chosen by whoever sends the request.
+func RequestHost(r *http.Request) string {
+	return normalizeHost(stripPort(r.Host))
+}
+
 // resolved is one cache entry: the website plus the canonical host, which is a
 // second query and must not be repeated per request.
 type resolved struct {
@@ -68,7 +76,7 @@ func NewResolver(store *Store) *Resolver {
 // gone for good, which is the wrong thing to say during a week of rebuilding.
 func (res *Resolver) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := normalizeHost(stripPort(r.Host))
+		host := RequestHost(r)
 
 		entry, ok := res.lookup(r.Context(), host)
 		if !ok {

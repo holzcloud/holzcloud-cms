@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                     </form>
                     {{end}}
                 </td>
-                <td><a href="/tag/{{.Slug}}"><code>/tag/{{.Slug}}</code></a></td>
+                <td>{{if $.SiteBase}}<a href="{{$.SiteBase}}/tag/{{.Slug}}"><code>/tag/{{.Slug}}</code></a>{{else}}<code>/tag/{{.Slug}}</code>{{end}}</td>
                 <td>{{.Count}}</td>
                 <td class="table-actions">
                     {{if not $.ReadOnly}}

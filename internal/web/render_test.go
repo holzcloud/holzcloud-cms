@@ -193,6 +193,10 @@ type testDashboard struct {
 		LastOK *time.Time
 		Link   string
 	}
+	// The admin-host notice of the dashboard; the zero values show none.
+	AdminHostNotice      bool
+	AdminHostLine        string
+	AdminHostSignInThere bool
 }
 
 // The real templates, rendered in both languages.

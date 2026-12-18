@@ -85,22 +85,30 @@ func (h *Handler) HandleSetup(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	_, err = h.db.Write.ExecContext(r.Context(),
-		"INSERT INTO users (email, password, role) VALUES ($1, $2, 'admin')",
+	// One statement does the check and the insert. The write pool has one
+	// connection and SQLite one writer, so no other request, and no other
+	// process (holzcloud user create included), can come between the question
+	// "is the table empty" and the row. The users check at the top only spares
+	// the hashing: two requests can both pass it, and this is where one of them
+	// is turned away. No mutex, no flag in memory, no setup token.
+	res, err := h.db.Write.ExecContext(r.Context(),
+		`INSERT INTO users (email, password, role)
+		 SELECT $1, $2, 'admin' WHERE NOT EXISTS (SELECT 1 FROM users)`,
 		email, hash)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint") {
-			web.SetFlashError(h.sm, r.Context(), "That email address is already in use")
-			http.Redirect(w, r, "/admin/setup", http.StatusSeeOther)
-			return nil
-		}
 		return err
 	}
-
-	// Get the new user's ID
-	var id int64
-	err = h.db.Read.QueryRowContext(r.Context(),
-		"SELECT id FROM users WHERE email = $1", email).Scan(&id)
+	inserted, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if inserted == 0 {
+		// Somebody else was first: the same answer as a setup after the fact,
+		// and no session.
+		http.NotFound(w, r)
+		return nil
+	}
+	id, err := res.LastInsertId()
 	if err != nil {
 		return err
 	}

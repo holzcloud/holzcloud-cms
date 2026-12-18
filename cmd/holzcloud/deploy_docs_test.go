@@ -352,3 +352,87 @@ func TestTheJournalCheckLineFindsAKeptSnapshot(t *testing.T) {
 	sectionContains(t, "## Updating", pattern, "each restart logs `pre-upgrade snapshot kept`")
 	sectionContains(t, "## Rolling back", pattern)
 }
+
+// TestCaddyfileLeavesHSTSToTheApplication: with HOLZCLOUD_SECURE the
+// application sends Strict-Transport-Security itself, one week by default. The
+// example used to set one year with the subdomain directive; a copy that still
+// does overrides the application and pins subdomains the owner never meant.
+func TestCaddyfileLeavesHSTSToTheApplication(t *testing.T) {
+	for _, line := range caddyLines(t) {
+		if strings.HasPrefix(strings.ToLower(line), "strict-transport-security") {
+			t.Errorf("deploy/Caddyfile.example sets an HSTS header: %q", line)
+		}
+	}
+	for _, line := range strings.Split(readDeploy(t, "Caddyfile.example"), "\n") {
+		if strings.Contains(line, "includeSubDomains") {
+			t.Errorf("deploy/Caddyfile.example still mentions includeSubDomains: %q", line)
+		}
+	}
+}
+
+// adminHostSection returns DEPLOY.md from its "## Admin host" heading to the
+// next second-level heading.
+func adminHostSection(t *testing.T) string {
+	t.Helper()
+	doc := readDeploy(t, "DEPLOY.md")
+	_, rest, found := strings.Cut(doc, "\n## Admin host\n")
+	if !found {
+		t.Fatal(`deploy/DEPLOY.md has no section "## Admin host"`)
+	}
+	section, _, _ := strings.Cut(rest, "\n## ")
+	return section
+}
+
+func TestDeployExplainsTheAdminHost(t *testing.T) {
+	section := adminHostSection(t)
+	for _, want := range []string{
+		"HOLZCLOUD_ADMIN_HOST", "HOLZCLOUD_HSTS_MAX_AGE", "/outpost.goauthentik.io/",
+		"HOLZCLOUD_OIDC_REDIRECT_URL", "/ai", "Break-glass",
+		"not a hiding place",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the Admin host section does not mention %q", want)
+		}
+	}
+	// The break-glass unsets the variable and restarts.
+	_, glass, _ := strings.Cut(section, "### Break-glass")
+	glass, _, _ = strings.Cut(glass, "\n### ")
+	if !strings.Contains(glass, "HOLZCLOUD_ADMIN_HOST") || !strings.Contains(glass, "systemctl restart holzcloud") {
+		t.Error("the break-glass does not say to remove the variable and restart")
+	}
+	// Step 1 compares with the OIDC redirect URL before the restart command.
+	_, step, _ := strings.Cut(section, "### Step 1")
+	step, _, _ = strings.Cut(step, "\n### ")
+	oidc := strings.Index(step, "HOLZCLOUD_OIDC_REDIRECT_URL")
+	show := strings.Index(step, "systemctl show holzcloud -p Environment")
+	restart := strings.Index(step, "systemctl restart holzcloud")
+	if oidc < 0 || show < 0 || restart < 0 || oidc > restart || show > restart {
+		t.Errorf("step 1 must name the redirect URL and `systemctl show holzcloud -p Environment` before the restart (oidc %d, show %d, restart %d)", oidc, show, restart)
+	}
+	// The claim the section must not make: that the gate hides the administration.
+	for _, claim := range []string{"hides the administration", "cannot be found"} {
+		if strings.Contains(section, claim) {
+			t.Errorf("the Admin host section claims %q", claim)
+		}
+	}
+	// An existing Caddyfile that sets the header still overrides the application.
+	if !strings.Contains(section, "keeps overriding") {
+		t.Error("the section does not say an existing Caddyfile's HSTS line keeps overriding the application")
+	}
+	// Both variables have a row in the table.
+	doc := readDeploy(t, "DEPLOY.md")
+	for _, v := range []string{"HOLZCLOUD_ADMIN_HOST", "HOLZCLOUD_HSTS_MAX_AGE"} {
+		if !strings.Contains(doc, "| `"+v+"` |") {
+			t.Errorf("the Environment Variables table has no row for %s", v)
+		}
+	}
+}
+
+func TestTheServiceUnitOffersTheAdminHost(t *testing.T) {
+	unit := readDeploy(t, "holzcloud.service")
+	for _, want := range []string{"#Environment=HOLZCLOUD_ADMIN_HOST=", "#Environment=HOLZCLOUD_HSTS_MAX_AGE="} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("deploy/holzcloud.service lacks the commented line %q", want)
+		}
+	}
+}

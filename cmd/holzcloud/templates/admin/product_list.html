@@ -51,8 +51,8 @@ SPDX-License-Identifier: AGPL-3.0-only
                     {{else}}<span class="badge">{{t "Draft"}}</span>{{end}}
                 </td>
                 <td style="text-align:right;white-space:nowrap">
-                    {{if and (eq .Status "published") $.ShopBase}}
-                    <a href="/{{$.ShopBase}}/{{.Slug}}" class="btn btn--sm">{{t "View"}}</a>
+                    {{if and (eq .Status "published") $.ShopBase $.SiteBase}}
+                    <a href="{{$.SiteBase}}/{{$.ShopBase}}/{{.Slug}}" class="btn btn--sm">{{t "View"}}</a>
                     {{end}}
                     {{/* As page_row.html: without the publishing right a draft
                          may be deleted and a published product may not. */}}

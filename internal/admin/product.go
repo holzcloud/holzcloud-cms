@@ -44,6 +44,10 @@ type productListData struct {
 	Products []*shop.Product
 	Currency money.Currency
 	ShopBase string
+	// SiteBase is the website's address, scheme and domain, "" without a
+	// domain; the View link needs it because the admin may live on a host of
+	// its own.
+	SiteBase string
 	// MayPublish decides, per row, whether Delete is offered: somebody
 	// without the publishing right deletes drafts and not published
 	// products, as page_row.html does for pages.
@@ -142,6 +146,7 @@ func (h *Handler) HandleProductList(w http.ResponseWriter, r *http.Request) erro
 		Products:   products,
 		Currency:   money.CurrencyFor(ws.Currency),
 		ShopBase:   ws.ShopBase,
+		SiteBase:   h.siteBase(r, ws.ID),
 		MayPublish: h.mayPublish(r),
 	}
 	data.ActiveNav = "products"

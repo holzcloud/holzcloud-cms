@@ -28,8 +28,9 @@
 # responses; these are the headers that belong at the edge.
 (holzcloud-headers) {
 	header {
-		# HSTS — only meaningful once the domain is reliably served over HTTPS.
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# No HSTS here: with HOLZCLOUD_SECURE=true the application sends the
+		# header itself (one week, HOLZCLOUD_HSTS_MAX_AGE), so the proxy does
+		# not. See deploy/DEPLOY.md, section "Admin host".
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "same-origin"
 		# Do not advertise the proxy.
@@ -154,6 +155,15 @@
 example.com {
 	import holzcloud
 }
+
+# Admin host — optional, a name of its own for the administration.
+# Set HOLZCLOUD_ADMIN_HOST to this name in the service unit, see
+# deploy/DEPLOY.md, section "Admin host". With single sign-on, import
+# holzcloud-sso here and let the website blocks import holzcloud instead.
+#
+# admin.example.com {
+# 	import holzcloud
+# }
 
 # Additional domain — holzcloud-CMS resolves the website by Host header.
 # Uncomment and change the domain to add more sites.

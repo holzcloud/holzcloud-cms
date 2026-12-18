@@ -366,6 +366,10 @@ func (h *Handler) HandlePluginScreen(w http.ResponseWriter, r *http.Request) err
 	if title == "" {
 		title = name
 	}
+	base := ""
+	if websiteID > 0 {
+		base = h.siteBase(r, websiteID)
+	}
 	data := pluginScreenData{
 		LayoutData: web.NewLayoutData(r, h.sm, title),
 		PluginID:   id,
@@ -373,8 +377,12 @@ func (h *Handler) HandlePluginScreen(w http.ResponseWriter, r *http.Request) err
 		// Sanitised, not trusted: the same policy as page content, so a plugin
 		// cannot put a script into the admin of the person who installed it.
 		// The session token goes in afterwards, so a plugin's form posts back
-		// without the plugin ever seeing it.
-		Screen: web.WithCSRFToken(web.SanitizeAdminHTML(out.HTML), web.CSRFTokenFromRequest(r)),
+		// without the plugin ever seeing it. A root-relative link on a
+		// per-website screen is pointed at the website's own address first:
+		// the order plugin writes its product link that way, and with an
+		// admin host of its own that path would lead nowhere. Doing it here
+		// means no plugin is rebuilt for it.
+		Screen: web.WithCSRFToken(web.WithSiteBase(web.SanitizeAdminHTML(out.HTML), base), web.CSRFTokenFromRequest(r)),
 		Action: action,
 		Locked: locked,
 	}

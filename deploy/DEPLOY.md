@@ -171,7 +171,9 @@ while the volume you mounted for data stays empty.
 | `HOLZCLOUD_LISTEN` | `127.0.0.1` | The address the server binds. The process used to listen on every interface; it no longer does. A proxy on the same host — the documented deployment — is covered by the default. A proxy on another machine needs an explicit address here (`0.0.0.0`, or `::` for both families). The container image sets `0.0.0.0` itself |
 | `HOLZCLOUD_DATA_DIR` | `data` (relative!) | Database, media, and template storage — set this explicitly |
 | `HOLZCLOUD_LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, `WARN`, `ERROR` |
-| `HOLZCLOUD_SECURE` | `false` | Secure cookie flag — set `true` behind HTTPS |
+| `HOLZCLOUD_SECURE` | `false` | Secure cookie flag — set `true` behind HTTPS. With it the application also sends `Strict-Transport-Security` itself (next row) |
+| `HOLZCLOUD_HSTS_MAX_AGE` | `604800` | Seconds of the `Strict-Transport-Security` header the application sends with `HOLZCLOUD_SECURE=true`; one week, with no `includeSubDomains` and no `preload`. `0` sends none. Never sent without `HOLZCLOUD_SECURE`. A negative or non-numeric value stops the service at start. See [Admin host](#admin-host), the HSTS subsection |
+| `HOLZCLOUD_ADMIN_HOST` | unset | The one host name the administration, its sign-in, the OAuth endpoints, the AI address (`/ai`) and the upload links answer on; on any other host they are a plain 404. Unset, they answer on every host, as before, and the start log warns once. With OpenID Connect on, it must be the host of `HOLZCLOUD_OIDC_REDIRECT_URL` or the service refuses to start. See [Admin host](#admin-host) |
 | `HOLZCLOUD_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | CIDRs whose `X-Forwarded-For` is believed. Caddy on the same host is covered by the default; a proxy on another machine must be listed here or the login throttle will treat every visitor as one client |
 | `HOLZCLOUD_MAX_TEMPLATE_SIZE` | `10485760` | Max template archive size in bytes |
 | `HOLZCLOUD_MAX_MEDIA_SIZE` | `5242880` | Max media file size in bytes |
@@ -619,6 +621,122 @@ token checks covered on their own (`internal/oidc`). What a stand-in cannot
 prove is your Authentik's configuration: sign in once with a test account
 before you rely on it.
 
+## Admin host
+
+`HOLZCLOUD_ADMIN_HOST` names the one host the administration answers on. The
+administration and its sign-in (`/admin`), the OAuth endpoints (`/oauth/…` and
+`/.well-known/oauth-…`), the AI address (`/ai`) and the upload links
+(`/ai/upload/…`) are then answered on that host only; on any other host, a
+website's own domain included, they are a plain 404 with no cookie. The
+probes (`/healthz`, `/readyz`), `/assets/`, `/media/`, `/t/`, `/plugin-assets/` and
+the public sites answer on every host. On a host of its own, `GET /` is a
+redirect to `/admin/`.
+
+Unset, nothing changes: they answer on every host, and the service logs one
+warning, naming the variable, at every start; the administrator's dashboard
+carries the same notice with the line to set.
+
+**What it is, and what it is not.** It separates browser origins: a script on
+a website's domain can no longer reach the administration's cookies or pages,
+because they live on another host. It is not a hiding place. Any client can
+send any `Host` header, so a request that names the admin host reaches the
+sign-in whoever sends it. The sign-in, its throttles and the second factor stay
+the protection.
+
+### Step 1: set the host you already use
+
+Set the host you sign in on today. Doing this cannot lock anybody out: it is
+the address already in use, and every website keeps its own domain.
+
+With OpenID Connect (`HOLZCLOUD_OIDC_ENABLED=true`) compare first. The value
+**must be the host of `HOLZCLOUD_OIDC_REDIRECT_URL`**; any other value stops the
+whole service at start, because the provider would send the browser back to a
+host where the administration does not answer. Read both before you change
+anything:
+
+```bash
+systemctl show holzcloud -p Environment | tr ' ' '\n' | grep -E 'HOLZCLOUD_(OIDC_(ENABLED|REDIRECT_URL)|ADMIN_HOST)'
+```
+
+If the host you sign in on differs from the redirect URL's host, open the
+administration on the redirect URL's host, sign in there, and use that host.
+Then:
+
+```bash
+sudo systemctl edit holzcloud
+# in the editor, add:
+#   [Service]
+#   Environment=HOLZCLOUD_ADMIN_HOST=admin.example.com
+sudo systemctl restart holzcloud
+journalctl -u holzcloud -n 50 | grep -E 'admin_host|HOLZCLOUD_ADMIN_HOST'
+```
+
+The log line `configuration loaded` now carries `admin_host`, and the warning is
+gone. A host that is also a website's domain keeps the administration and that
+website on one origin; a name of its own is the stronger setting.
+
+On a fresh installation, with the variable preset, open `/admin/setup` on the
+admin host: on every other host it is a 404.
+
+### Step 2 (optional): a name of its own
+
+1. **DNS.** Add a record for the new name, for example `admin.example.com`,
+   pointing at the server.
+2. **Caddy.** Add a block for it that imports `holzcloud` (or `holzcloud-sso`,
+   below). `deploy/Caddyfile.example` carries a commented block. The reverse
+   proxy has to pass the `Host` header through unchanged: Caddy does; with
+   nginx set `proxy_set_header Host $host;` explicitly (not verified here,
+   check it against your own proxy).
+3. **With single sign-on through Authentik forward auth**, the `holzcloud-sso`
+   snippet, with its `/outpost.goauthentik.io/` route and `forward_auth`,
+   belongs on the admin host's block, and the website blocks import `holzcloud`
+   instead. The outpost routes have to be on the host the administration is on.
+4. **With OpenID Connect**, change `HOLZCLOUD_OIDC_REDIRECT_URL` and the
+   redirect URI registered at the provider to the new host **together** with
+   `HOLZCLOUD_ADMIN_HOST`: the service refuses to start when they disagree.
+   With Authentik, check on the real server that the provider's external host
+   is the new name (not verified here).
+5. Set `HOLZCLOUD_ADMIN_HOST` to the new name as in step 1 and restart.
+
+Afterwards:
+
+- **Sign in once again** on the new host: cookies are host-only, so the old
+  session does not travel.
+- Invitation and password-reset links issued under the old host stop working
+  and are issued again.
+- **AI assistants (MCP):** change the address to `https://<admin host>/ai`. A
+  pasted key keeps working at the new address; an OAuth connection agrees once
+  more, because nothing stored is bound to a host.
+
+### Break-glass: back to every host
+
+Remove the `Environment=HOLZCLOUD_ADMIN_HOST=…` line (or the whole drop-in with
+`sudo systemctl revert holzcloud`) and restart:
+
+```bash
+sudo systemctl edit holzcloud     # delete the line, save
+sudo systemctl restart holzcloud
+```
+
+The administration then answers on every host again. When it refuses a request,
+the journal says which host asked and which one is configured (`asking_host`,
+`admin_host`), once per host.
+
+### HSTS
+
+With `HOLZCLOUD_SECURE=true` the application sends
+`Strict-Transport-Security: max-age=604800` on every response itself: one week,
+with no `includeSubDomains` and no `preload`, because it cannot know which
+subdomains you serve. `HOLZCLOUD_HSTS_MAX_AGE` sets the seconds; `0` sends none.
+
+`deploy/Caddyfile.example` no longer sets the header. **An existing Caddyfile
+that still sets it keeps overriding the application's value** (Caddy applies the
+whole `header` block, which deletes `Server`, after the response): remove that
+line to let the application's value through, then `sudo caddy validate --config
+/etc/caddy/Caddyfile` and `sudo systemctl reload caddy`. A browser that stored
+the old one-year policy with subdomains keeps it until it sees the new header on
+that host (not verified here).
+
 ## First Run
 
 1. Ensure the service is running and healthy. The `curl` waits by itself for the
@@ -639,6 +757,8 @@ before you rely on it.
 3. Create your initial admin account through the setup form. **The setup form is
    open to whoever reaches it first, until an account exists**, so do this
    before you let anyone know the domain. Afterwards `/admin/setup` answers 404.
+   With `HOLZCLOUD_ADMIN_HOST` preset, open `/admin/setup` on that host; see
+   [Admin host](#admin-host).
 4. Your first request after the login leads to the two-factor enrolment
    (`/admin/2fa/einrichten`). It is compulsory for administrators: scan the code
    with an authenticator app and keep the recovery codes. If you lose both, see
@@ -1068,6 +1188,11 @@ sudo journalctl -u holzcloud --since today # Today's logs
 ## Recovery
 
 ### Locked out of the admin interface
+
+If the administration answers 404 on the host you open and `HOLZCLOUD_ADMIN_HOST`
+is set, you are on the wrong host: open the one named in the journal
+(`admin_host`), or remove the variable and restart, as described in
+[Admin host](#admin-host).
 
 The login throttle is per client address; ten failures from one address block it
 for 15 minutes (an IPv6 address counts by its /64). The other password checks

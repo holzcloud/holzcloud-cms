@@ -116,3 +116,51 @@ func TestPluginKannKeinenSchluesselErfinden(t *testing.T) {
 		t.Errorf("the invented key stands before the real one: %s", out)
 	}
 }
+
+// A plugin writes the link to a product as a root-relative path. On an admin
+// host of its own that leads nowhere, so the host points it at the website.
+func TestPluginScreenLinksPointAtTheWebsite(t *testing.T) {
+	const base = "https://shop.example"
+	raw := `<a href="/apfel">a</a>` +
+		`<a href="/admin/x">b</a>` +
+		`<a href="//evil.example/">c</a>` +
+		`<a href="?">d</a>` +
+		`<a href="/media/1/a.png">e</a>` +
+		`<a href="/assets/admin.css">f</a>` +
+		`<a href="/plugin-assets/p/a.css">g</a>` +
+		`<a href="https://other.example/p">h</a>` +
+		`<a href="/ai/upload/x">i</a>` +
+		`<a href="/laden/birne?x=1&amp;y=2#top">j</a>`
+	screen := SanitizeAdminHTML(raw)
+	out := string(WithSiteBase(screen, base))
+
+	for _, want := range []string{
+		`href="https://shop.example/apfel"`,
+		`href="https://shop.example/laden/birne?x=1&amp;y=2#top"`,
+		`href="/admin/x"`, `href="//evil.example/"`, `href="?"`,
+		`href="/media/1/a.png"`, `href="/assets/admin.css"`, `href="/plugin-assets/p/a.css"`,
+		`href="https://other.example/p"`, `href="/ai/upload/x"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the result lacks %s:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, base); n != 2 {
+		t.Errorf("%d links carry the website's address, want exactly 2:\n%s", n, out)
+	}
+
+	if got := WithSiteBase(screen, ""); got != screen {
+		t.Errorf("with an empty base the screen changed:\n%s", got)
+	}
+
+	// Still balanced: parsing and writing it again changes nothing.
+	if again := balance(out); again != out {
+		t.Errorf("the result is not stable markup:\n%s\n%s", out, again)
+	}
+
+	// A quote in an href stays escaped and cannot open an attribute.
+	quoted := string(WithSiteBase(SanitizeAdminHTML(`<a href="/x&quot; onclick=&quot;alert(1)">q</a>`), base))
+	if strings.Contains(quoted, `" onclick=`) || strings.Contains(quoted, "<a href=\"https://shop.example/x\" onclick") {
+		t.Errorf("a quote in the href opened an attribute: %s", quoted)
+	}
+}
