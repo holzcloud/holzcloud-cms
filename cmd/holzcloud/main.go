@@ -569,6 +569,26 @@ func main() {
 			},
 		},
 		jobs.Job{
+			// Pages saved before the index held visible text carry their
+			// source in search_text, which is what migration 00071 leaves
+			// there so that search goes on working. This rewrites them from
+			// the rendered HTML, a batch at a time.
+			//
+			// At start-up and hourly, like media-backfill: an upgraded
+			// installation is in order within seconds, and afterwards every
+			// run is one query with no hits.
+			Name:       "search-backfill",
+			Every:      time.Hour,
+			RunAtStart: true,
+			Fn: func(ctx context.Context) error {
+				n, err := pageStore.BackfillSearch(ctx, 200)
+				if n > 0 {
+					slog.Info("search backfill", "seiten", n)
+				}
+				return err
+			},
+		},
+		jobs.Job{
 			Name:  "database-maintenance",
 			Every: 24 * time.Hour,
 			Fn:    func(ctx context.Context) error { return db.Maintain(ctx, database) },
