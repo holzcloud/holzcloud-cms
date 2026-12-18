@@ -20,8 +20,10 @@ const searchLimit = 20
 
 // HandleSearch serves the public site search.
 //
-// It goes through the same store call as the admin search but with drafts
-// excluded, so the visibility rules cannot drift apart between the two.
+// It goes through the same store query as the admin search but with drafts
+// excluded, so the visibility rules cannot drift apart between the two, and
+// restricted to the language being served: /fr/suche lists French pages and
+// links them under /fr, as the search plugin's answer does.
 func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) error {
 	website := domain.WebsiteFromContext(r.Context())
 	if website == nil {
@@ -30,7 +32,7 @@ func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	results, err := h.pageStore.SearchPages(r.Context(), website.ID, query, false, searchLimit)
+	results, err := h.pageStore.SearchPagesIn(r.Context(), website.ID, LocaleFrom(r.Context()), query, false, searchLimit)
 	if err != nil {
 		return fmt.Errorf("search: %w", err)
 	}
@@ -40,8 +42,9 @@ func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) error {
 	h.fillSnippets(r, &site, website.ID, snippets)
 
 	list := tmpl.SearchData{Query: query, Submitted: query != ""}
-	// The passages come from the Markdown source, so a value stands in them as
-	// the marker the editor wrote, whole or cut in half by the passage's edge.
+	// The passages are the page's visible text, in which a value stands as the
+	// marker the editor wrote (the index keeps [[wert:…]] and drops every other
+	// marker), whole or cut in half by the passage's edge.
 	// value.ResolvePlain puts the text in, or removes the half, and only then
 	// does page.Highlight escape the passage and mark the terms — never the
 	// other way round, which would print the value's text unescaped.
@@ -49,8 +52,8 @@ func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) error {
 	// The texts are loaded once per request and only when a passage holds a
 	// bracket pair's half; a search that meets no marker asks nothing.
 	//
-	// Said out loud: the index holds the Markdown and not the value's text, so
-	// searching for "0.1.5" does not find the page that shows it. That is a
+	// Said out loud: the index holds the placeholder and not the value's text,
+	// so searching for "0.1.5" does not find the page that shows it. That is a
 	// limit, stated where values are documented, and not a fault of this loop.
 	var texts map[string]string
 	textsLoaded := false
@@ -65,7 +68,7 @@ func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) error {
 		}
 		list.Results = append(list.Results, tmpl.SearchHit{
 			Title:   res.Page.Title,
-			URL:     "/" + res.Page.Slug,
+			URL:     h.localePath(r, website, "/"+res.Page.Slug),
 			Snippet: snippet,
 		})
 	}

@@ -16,10 +16,11 @@ type SearchResult struct {
 	// Snippet is the matching passage with the search terms wrapped in <mark>.
 	// It is built from escaped text, never from stored HTML.
 	Snippet template.HTML
-	// Raw is the same passage before Highlight: plain text taken from the
-	// Markdown source, with markStart and markEnd still standing around the
-	// terms. It is not HTML and must be escaped before it is printed — the one
-	// way to do that is Highlight, after whatever the caller changed in it.
+	// Raw is the same passage before Highlight: the page's visible text (see
+	// VisibleText), with markStart and markEnd still standing around the terms
+	// and a value's marker still in it. It is not HTML and must be escaped
+	// before it is printed — the one way to do that is Highlight, after
+	// whatever the caller changed in it.
 	Raw string
 }
 
@@ -35,11 +36,32 @@ const (
 	markEnd   = "\x03"
 )
 
-// SearchPages runs a full-text query over the live pages of one website.
+// SearchPages runs a full-text query over the live pages of one website, in
+// every language it publishes in.
 //
 // admin decides whether drafts are included: the admin list searches
-// everything, the public search only what a visitor may see.
+// everything, the public search only what a visitor may see. The admin list
+// and the AI tool want every language; a visitor's search wants one, and asks
+// SearchPagesIn for it.
 func (s *Store) SearchPages(ctx context.Context, websiteID int64, query string, includeDrafts bool, limit int) ([]SearchResult, error) {
+	return s.search(ctx, websiteID, false, "", query, includeDrafts, limit)
+}
+
+// SearchPagesIn is SearchPages restricted to one language: loc "" is the
+// website's main language, as it is in GetPublishedPageIn, and not "every
+// language".
+//
+// The language is part of the query, like it is for GetPublishedPageIn, so that
+// /fr/suche cannot list the German page whatever a caller does with the hits
+// afterwards.
+func (s *Store) SearchPagesIn(ctx context.Context, websiteID int64, loc, query string, includeDrafts bool, limit int) ([]SearchResult, error) {
+	return s.search(ctx, websiteID, true, loc, query, includeDrafts, limit)
+}
+
+// search is the one body behind both, so that the website condition and the
+// visibility predicate cannot drift apart between them. inLocale says whether
+// loc is a condition at all.
+func (s *Store) search(ctx context.Context, websiteID int64, inLocale bool, loc, query string, includeDrafts bool, limit int) ([]SearchResult, error) {
 	match := FTSQuery(query)
 	if match == "" {
 		return nil, nil
@@ -51,6 +73,11 @@ func (s *Store) SearchPages(ctx context.Context, websiteID int64, query string, 
 	visibility := ListablePredicateFor("p")
 	if includeDrafts {
 		visibility = LivePredicateFor("p")
+	}
+	args := []any{match, websiteID, limit}
+	if inLocale {
+		visibility += " AND p.locale = $4"
+		args = append(args, loc)
 	}
 
 	// bm25 weights the title ten times the body, so a page called "Impressum"
@@ -67,7 +94,7 @@ func (s *Store) SearchPages(ctx context.Context, websiteID int64, query string, 
 		 WHERE pages_fts MATCH $1 AND p.website_id = $2`+visibility+`
 		 ORDER BY bm25(pages_fts, 10.0, 1.0)
 		 LIMIT $3`,
-		match, websiteID, limit)
+		args...)
 	if err != nil {
 		return nil, fmt.Errorf("search pages: %w", err)
 	}

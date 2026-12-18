@@ -1356,3 +1356,163 @@ func TestMigration00069DownAndUp(t *testing.T) {
 		t.Errorf("after the trip back up the attachment belongs to %q", got)
 	}
 }
+
+// TestMigration00071DownAndUp puts two pages through the change of the search
+// index from the page source to a column of its own, and keeps the external
+// content index honest at every step: up, a rewrite of the text, a delete, the
+// way back down and up again. An FTS5 index that is told to forget text it
+// never held does not complain until a search returns the wrong page, so every
+// step ends with the index's own integrity-check.
+func TestMigration00071DownAndUp(t *testing.T) {
+	ctx := context.Background()
+	database, err := Open(filepath.Join(t.TempDir(), "t.sqlite"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer database.Close()
+	if err := RunMigrations(database.Write); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+	provider, err := migrationProvider(database.Write)
+	if err != nil {
+		t.Fatalf("migrationProvider: %v", err)
+	}
+	rollBackTo(t, ctx, provider, 70)
+
+	exec := func(query string, args ...any) int64 {
+		t.Helper()
+		res, err := database.Write.ExecContext(ctx, query, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	check := func(when string) {
+		t.Helper()
+		if _, err := database.Write.ExecContext(ctx,
+			`INSERT INTO pages_fts(pages_fts, rank) VALUES('integrity-check', 1)`); err != nil {
+			t.Fatalf("pages_fts integrity-check %s: %v", when, err)
+		}
+	}
+	// found lists the slugs a MATCH on the index returns for a word.
+	found := func(word string) []string {
+		t.Helper()
+		rows, err := database.Read.QueryContext(ctx,
+			`SELECT p.slug FROM pages_fts JOIN pages p ON p.id = pages_fts.rowid
+			  WHERE pages_fts MATCH $1 ORDER BY p.id`, word)
+		if err != nil {
+			t.Fatalf("MATCH %q: %v", word, err)
+		}
+		defer rows.Close()
+		var slugs []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			slugs = append(slugs, s)
+		}
+		return slugs
+	}
+	columns := func() int {
+		t.Helper()
+		var n int
+		if err := database.Read.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('pages') WHERE name IN ('search_text', 'search_rev')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	triggers := func() int {
+		t.Helper()
+		var n int
+		if err := database.Read.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger'
+			  AND name IN ('pages_fts_insert', 'pages_fts_delete', 'pages_fts_update')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	same := func(got []string, want ...string) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				return false
+			}
+		}
+		return true
+	}
+
+	site := exec(`INSERT INTO websites (name, description) VALUES ('A', '')`)
+	if columns() != 0 {
+		t.Fatalf("the columns exist at 00070")
+	}
+	first := exec(`INSERT INTO pages (website_id, title, slug, content_markdown, content_html, status)
+		VALUES ($1, 'Eins', 'eins', 'Sichtbar zqxvisible <!-- zqxcomment -->', '<p>Sichtbar zqxvisible</p>', 'published')`, site)
+	second := exec(`INSERT INTO pages (website_id, title, slug, content_markdown, content_html, status)
+		VALUES ($1, 'Zwei', 'zwei', 'Anderes zqxother', '<p>Anderes zqxother</p>', 'published')`, site)
+
+	if err := RunMigrations(database.Write); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+	if got := columns(); got != 2 {
+		t.Fatalf("search_text and search_rev: %d of 2 columns after Up", got)
+	}
+	var text string
+	var rev int
+	if err := database.Read.QueryRowContext(ctx,
+		`SELECT search_text, search_rev FROM pages WHERE id = $1`, first).Scan(&text, &rev); err != nil {
+		t.Fatal(err)
+	}
+	if text != "Sichtbar zqxvisible <!-- zqxcomment -->" || rev != 0 {
+		t.Errorf("after Up search_text = %q, search_rev = %d; want the source and 0", text, rev)
+	}
+	// Transitional: still found by its source until the backfill has run.
+	if got := found("zqxcomment"); !same(got, "eins") {
+		t.Errorf("after Up the transitional search finds %v for the comment word; want [eins]", got)
+	}
+	check("after Up")
+
+	// What the backfill and an ordinary save do: an UPDATE, with the triggers.
+	exec(`UPDATE pages SET search_text = 'Sichtbar zqxvisible', search_rev = 1 WHERE id = $1`, first)
+	if got := found("zqxcomment"); len(got) != 0 {
+		t.Errorf("after the rewrite the comment word is still found: %v", got)
+	}
+	if got := found("zqxvisible"); !same(got, "eins") {
+		t.Errorf("after the rewrite the visible word finds %v; want [eins]", got)
+	}
+	check("after a rewrite")
+
+	exec(`DELETE FROM pages WHERE id = $1`, second)
+	if got := found("zqxother"); len(got) != 0 {
+		t.Errorf("a deleted page is still found: %v", got)
+	}
+	check("after a delete")
+
+	rollBackTo(t, ctx, provider, 70)
+	if got := columns(); got != 0 {
+		t.Errorf("%d of the new columns remain after Down", got)
+	}
+	if got := triggers(); got != 3 {
+		t.Errorf("%d of the three index triggers exist after Down", got)
+	}
+	// The 00045 index over the source is back.
+	if got := found("zqxcomment"); !same(got, "eins") {
+		t.Errorf("after Down the source index finds %v for the comment word; want [eins]", got)
+	}
+	check("after Down")
+
+	if err := RunMigrations(database.Write); err != nil {
+		t.Fatalf("RunMigrations after the trip back up: %v", err)
+	}
+	if got := triggers(); got != 3 {
+		t.Errorf("%d of the three index triggers exist after the second Up", got)
+	}
+	if got := found("zqxcomment"); !same(got, "eins") {
+		t.Errorf("after the second Up the transitional search finds %v; want [eins]", got)
+	}
+	check("after the second Up")
+}

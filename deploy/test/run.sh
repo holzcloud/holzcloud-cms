@@ -1772,6 +1772,7 @@ is_volatile() {
     plugin_store) return 0 ;;      # written by the plugins at run time (the 404 hook stores the missing path)
     goose_db_version) return 0 ;;  # one row per applied migration, so it grows by exactly the migrations of the update
     oauth_codes) return 0 ;;       # an authorisation code lives for minutes and is used once
+    pages_fts_data|pages_fts_idx) return 0 ;; # segment rows of the search index: migration 00071 drops and rebuilds it over search_text, so a build before and after it holds different segments for the same pages (pages, pages_fts and pages_fts_docsize are still compared)
   esac
   return 1
 }
@@ -2293,8 +2294,13 @@ cmd_rollback() {
   if [ "$mode" = snapshot ]; then
     if [ "$code" = 404 ]; then check_pass "marker gone (GET /after-update 404)"; else check_bad "marker gone: GET /after-update answered $code, expected 404"; fi
     tok=$(st_get "$OUT_DIR/state-s2.txt" order)
+    tok0=$(st_get "$OUT_DIR/state-s0.txt" order)
     if [ "${tok##* }" = no-token-column ]; then
       check_pass "no token column (the order of the old schema, as it was)"
+    elif [ -n "$tok0" ] && [ "$tok" = "$tok0" ]; then
+      # An old build whose schema already has the column (v0.1.x): the order is
+      # what the baseline captured, which is what a rollback has to give back.
+      check_pass "order line as in the baseline ($tok)"
     else
       check_bad "no token column: the order line of state-s2 is '$tok'"
     fi

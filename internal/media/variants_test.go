@@ -679,7 +679,7 @@ func TestEveryStoreReadCarriesTheStoredThumbName(t *testing.T) {
 	}
 	reads("/media/1/shot-thumb.jpg")
 
-	if err := store.SaveCrop(ctx, m.ID, Crop{FocusX: 50, FocusY: 50}, 2000, 1120); err != nil {
+	if err := store.SaveCrop(ctx, m.ID, Crop{FocusX: 50, FocusY: 50}, m.MimeType, 2000, 1120); err != nil {
 		t.Fatalf("SaveCrop: %v", err)
 	}
 	reads("/media/1/shot-thumb.jpg?v=1")

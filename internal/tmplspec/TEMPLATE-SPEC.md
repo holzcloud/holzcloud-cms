@@ -175,6 +175,15 @@ Three helpers, the same three the administration has:
 | `{{th "Read the <em>whole</em> post"}}` | a sentence carrying its own inline markup |
 | `{{tf "Page %d of %d" .Archive.Page .Archive.TotalPages}}` | a sentence with values in it |
 
+The output of `th` is sanitised like page content. The operator can override any
+word of your catalogue in the administration, so the sentence that reaches the
+page may be a person's own typing, and it passes the same sanitiser as the body
+of a page, yours included. Inline markup such as `<em>`, `<b>` and `<a href>`
+stays; `class`, `style`, script elements, event handlers and `javascript:`
+addresses are removed. A link keeps its address and may gain a `rel`
+attribute. If part of a phrase needs a class or a style, write that part in the template
+and keep it outside `th`.
+
 Use `tf` and not string concatenation. The **frame** is translated and then
 filled in, so a language that wants the parts the other way round can say so;
 `{{t "Page"}} {{.Archive.Page}} {{t "of"}} {{.Archive.TotalPages}}` cannot be
