@@ -67,7 +67,13 @@ type Config struct {
 	MaxMegapixels int
 
 	// Auth
-	Secure            bool   // HOLZCLOUD_SECURE — controls cookie Secure flag and CSRF Secure flag
+	Secure bool // HOLZCLOUD_SECURE — controls cookie Secure flag and CSRF Secure flag
+	// HSTSMaxAge is HOLZCLOUD_HSTS_MAX_AGE: the seconds of the
+	// Strict-Transport-Security header, sent only with Secure. 0 sends none.
+	// The default is one week, deliberately short and without the subdomain
+	// or preload directives, because the application cannot know which
+	// subdomains the owner serves.
+	HSTSMaxAge        int64
 	Argon2Memory      uint32 // HOLZCLOUD_ARGON2_MEMORY — KB, default 65536 (64MB)
 	Argon2Iterations  uint32 // HOLZCLOUD_ARGON2_ITERATIONS — default 1
 	Argon2Parallelism uint8  // HOLZCLOUD_ARGON2_PARALLELISM — default 2
@@ -304,7 +310,8 @@ const (
 	envSSODefaultWebsite = "HOLZCLOUD_SSO_DEFAULT_WEBSITE"
 	envSSOSignOutPath    = "HOLZCLOUD_SSO_SIGN_OUT_PATH"
 
-	envAdminHost = "HOLZCLOUD_ADMIN_HOST"
+	envAdminHost  = "HOLZCLOUD_ADMIN_HOST"
+	envHSTSMaxAge = "HOLZCLOUD_HSTS_MAX_AGE"
 
 	envOIDCEnabled       = "HOLZCLOUD_OIDC_ENABLED"
 	envOIDCName          = "HOLZCLOUD_OIDC_NAME"
@@ -484,6 +491,7 @@ func Load() (Config, error) {
 	}
 	loadOIDC(&cfg, &errs)
 	loadAdminHost(&cfg, &errs)
+	loadHSTS(&cfg, &errs)
 
 	if cfg.SSOProvision && !cfg.SSOEnabled && !cfg.OIDCEnabled {
 		errs = append(errs, fmt.Errorf(
@@ -688,6 +696,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("log_level", c.LogLevel),
 		slog.Bool("secure", c.Secure),
 		slog.String("admin_host", c.AdminHost),
+		slog.Int64("hsts_max_age", c.HSTSMaxAge),
 		slog.Int64("max_template_size", c.MaxTemplateSize),
 		slog.Int64("max_media_size", c.MaxMediaSize),
 		slog.Int64("max_video_size", c.MaxVideoSize),
@@ -825,6 +834,26 @@ func smtpSummary(c Config) string {
 		auth = "als " + c.SMTPUser
 	}
 	return fmt.Sprintf("%s:%d (%s) von %s, %s", c.SMTPHost, c.SMTPPort, c.SMTPTLS, c.SMTPFrom, auth)
+}
+
+// defaultHSTSMaxAge is one week, in seconds.
+const defaultHSTSMaxAge = 604800
+
+// loadHSTS reads HOLZCLOUD_HSTS_MAX_AGE. It has its own parse because envSize
+// refuses 0, and 0 is the way to switch the header off.
+func loadHSTS(cfg *Config, errs *[]error) {
+	cfg.HSTSMaxAge = defaultHSTSMaxAge
+	raw := strings.TrimSpace(getEnv(envHSTSMaxAge, ""))
+	if raw == "" {
+		return
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		*errs = append(*errs, fmt.Errorf(
+			"%s: %q is not a number of seconds, 0 or more", envHSTSMaxAge, raw))
+		return
+	}
+	cfg.HSTSMaxAge = n
 }
 
 // loadAdminHost reads HOLZCLOUD_ADMIN_HOST, spelled like a website domain, and

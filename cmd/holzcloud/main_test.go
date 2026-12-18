@@ -77,6 +77,9 @@ type routerTweaks struct {
 	// TLS behind a proxy has it. The requests of a test stay plain HTTP, which
 	// is exactly what such a proxy passes on.
 	secure bool
+	// hstsMaxAge sets HSTSMaxAge in the configuration. Zero, which the whole
+	// existing suite gets, sends no Strict-Transport-Security header.
+	hstsMaxAge int64
 	// seed is called right after the migrations and before any handler is
 	// built, so the content exists when the router starts.
 	seed func(t *testing.T, database *db.DB, dataDir string)
@@ -124,7 +127,7 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 	cfg := config.Config{
 		DataDir: dir, MaxMediaSize: 1 << 20, MaxTemplateSize: 1 << 20,
 		SSOEnabled: tw.ssoEnabled, SSOSecret: tw.ssoSecret,
-		Secure: tw.secure, AdminHost: tw.adminHost,
+		Secure: tw.secure, AdminHost: tw.adminHost, HSTSMaxAge: tw.hstsMaxAge,
 	}
 	domainStore := domain.NewStore(database)
 	tmplStore := tmplmgr.NewStore(database, dir)

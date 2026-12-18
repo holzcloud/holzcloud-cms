@@ -1910,6 +1910,16 @@ func newRouter(d routerDeps) (http.Handler, error) {
 	handler = web.Recoverer(handler)
 	handler = web.AccessLog(d.clientIP)(handler)
 	handler = web.RequestID(d.clientIP)(handler)
+	// The application owns the Strict-Transport-Security header (D-23). It
+	// sits just inside ForwardAuth, which stays the outermost layer so the
+	// identity headers are stripped before anything reads them; ForwardAuth
+	// never answers by itself, so every response still carries the header: the
+	// admin host gate's 404, the resolver's redirects and Recoverer's 500
+	// included. A proxy that sets its own value still wins, which the deploy
+	// docs say.
+	if cfg.Secure && cfg.HSTSMaxAge > 0 {
+		handler = web.HSTS(cfg.HSTSMaxAge)(handler)
+	}
 	handler = web.ForwardAuth(d.clientIP, web.ForwardAuthOptions{
 		Enabled: cfg.SSOEnabled,
 		Secret:  cfg.SSOSecret,
