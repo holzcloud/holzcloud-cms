@@ -93,6 +93,62 @@ func TestCheckNoExternalRefsFindsRemoteSubresources(t *testing.T) {
 			map[string]string{"icon.svg": `<svg><image href="https://example.com/x.png"/></svg>`},
 			"https://example.com/x.png",
 		},
+		"stylesheet preload rel": {
+			map[string]string{"layout.html": `<link rel="stylesheet preload" href="https://cdn.example.com/a.css">`},
+			"https://cdn.example.com/a.css",
+		},
+		"alternate stylesheet rel": {
+			map[string]string{"layout.html": `<link rel="alternate stylesheet" href="https://cdn.example.com/b.css">`},
+			"https://cdn.example.com/b.css",
+		},
+		"body background": {
+			map[string]string{"page.html": `<body background="https://evil.example/b.png">`},
+			"https://evil.example/b.png",
+		},
+		"table background protocol-relative": {
+			map[string]string{"page.html": `<table background="//evil.example/b.png"><tr><td>x</td></tr></table>`},
+			"//evil.example/b.png",
+		},
+		"slash backslash host": {
+			map[string]string{"page.html": `<img src="/\evil.example/e.png">`},
+			`/\evil.example/e.png`,
+		},
+		"double backslash host": {
+			map[string]string{"page.html": `<img src="\\evil.example/e.png">`},
+			`\\evil.example/e.png`,
+		},
+		"slash tab slash host": {
+			map[string]string{"page.html": "<img src=\"/\t/evil.example/e.png\">"},
+			"/\t/evil.example/e.png",
+		},
+		"meta refresh": {
+			map[string]string{"page.html": `<meta http-equiv="refresh" content="0;url=https://evil.example/">`},
+			"https://evil.example/",
+		},
+		"meta refresh quoted upper-case URL": {
+			map[string]string{"page.html": `<meta http-equiv="refresh" content="5; URL='https://evil.example/q'">`},
+			"https://evil.example/q",
+		},
+		"meta refresh comma separator": {
+			map[string]string{"page.html": `<meta http-equiv="refresh" content="0,https://evil.example/c">`},
+			"https://evil.example/c",
+		},
+		"meta refresh upper-case attribute": {
+			map[string]string{"page.html": `<META HTTP-EQUIV="Refresh" CONTENT="0; url=//evil.example/u">`},
+			"//evil.example/u",
+		},
+		"base href": {
+			map[string]string{"layout.html": `<base href="https://evil.example/">`},
+			"https://evil.example/",
+		},
+		"link imagesrcset": {
+			map[string]string{"layout.html": `<link rel="preload" as="image" imagesrcset="https://evil.example/i.png 1x, /t/i2.png 2x">`},
+			"https://evil.example/i.png",
+		},
+		"template action after the host": {
+			map[string]string{"page.html": `<img src="https://evil.example/x.png?v={{.Site.Name}}">`},
+			"https://evil.example/x.png?v={{.Site.Name}}",
+		},
 	}
 
 	for label, tc := range cases {
@@ -123,9 +179,21 @@ func TestCheckNoExternalRefsAllowsSelfHostedAndContent(t *testing.T) {
 			<img src="/media/1/foto.png" srcset="/media/1/foto.png 1x, /media/1/foto@2x.png 2x">
 			<img src="{{.Site.Logo}}">
 			<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+			<link rel="stylesheet" href="/t/a.css">
+			<link rel="alternate" href="https://other.example/feed">
+			<link rel="alternate" type="application/rss+xml" href="https://other.example/rss.xml">
+			<link rel="preload" as="image" imagesrcset="/t/p.png 1x, /t/p2.png 2x">
+			<meta http-equiv="refresh" content="300">
+			<meta http-equiv="refresh" content="0;url=/neu">
+			<meta http-equiv="refresh" content="0;url={{.Site.URL}}/neu">
+			<meta http-equiv="content-type" content="text/html; charset=utf-8">
+			<base href="/t/">
+			<img src="{{.Site.URL}}/x.png">
+			<img src="{{.Site.Logo}}?v=2">
 			<script src="/assets/htmx.min.js"></script>
 			<div style="background:url(/t/bg.png)"></div>
 			<svg><use href="#icon"/></svg>
+			<table background="/t/b.png"><tr><td>x</td></tr></table>
 			</body></html>`,
 		"page.html":  `{{define "content"}}<article>{{.Page.ContentHTML}}</article>{{end}}`,
 		"style.css":  `body{background:url("../img/bg.png")} @import "reset.css";`,
@@ -238,5 +306,28 @@ func TestBuiltinTemplatesHaveNoExternalRefs(t *testing.T) {
 	// Without this the test passes just as loudly when the path is wrong.
 	if themes == 0 {
 		t.Fatalf("no shipped templates found under %s", root)
+	}
+}
+
+// An off-site meta refresh is not a subresource the CSP stops: it sends the
+// visitor away. The upload refuses it and the message names file and construct.
+func TestExtractTemplateRejectsAnOffSiteMetaRefresh(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "theme")
+	r := buildZip(t, validTemplate(zipEntry{
+		name: "extra.html",
+		body: []byte(`<html><head><meta http-equiv="refresh" content="0;url=https://evil.example/"></head><body>x</body></html>`),
+	})...)
+
+	err := ExtractTemplate(r, int64(r.Len()), dest, 1<<20, nil)
+	if err == nil {
+		t.Fatal("an archive with an off-site meta refresh was accepted")
+	}
+	for _, want := range []string{"extra.html", "meta refresh", "evil.example"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the message should contain %q: %v", want, err)
+		}
+	}
+	if _, statErr := os.Stat(dest); statErr == nil {
+		t.Error("the rejected template was installed anyway")
 	}
 }
