@@ -84,28 +84,29 @@ const (
 // no website's domain (isSiteHost says so), a GET or HEAD of "/" there leads to
 // "/admin/". A lookup error never locks anybody out: the request goes on.
 func AdminHostGate(adminHost string, isSiteHost func(context.Context, string) (bool, error)) func(http.Handler) http.Handler {
+	var (
+		mu   sync.Mutex
+		seen = map[string]struct{}{}
+	)
+	logRefusal := func(host string) {
+		if len(host) > maxHostLog {
+			host = host[:maxHostLog]
+		}
+		mu.Lock()
+		_, known := seen[host]
+		remember := !known && len(seen) < maxRefusedHosts
+		if remember {
+			seen[host] = struct{}{}
+		}
+		mu.Unlock()
+		if remember {
+			slog.Warn("administration request refused: this host is not the admin host",
+				"setting", "HOLZCLOUD_ADMIN_HOST", "admin_host", adminHost, "asking_host", host)
+		}
+	}
 	return func(next http.Handler) http.Handler {
 		if adminHost == "" {
 			return next
-		}
-		var (
-			mu   sync.Mutex
-			seen = map[string]struct{}{}
-		)
-		logRefusal := func(host string) {
-			if len(host) > maxHostLog {
-				host = host[:maxHostLog]
-			}
-			mu.Lock()
-			_, known := seen[host]
-			if !known && len(seen) < maxRefusedHosts {
-				seen[host] = struct{}{}
-				mu.Unlock()
-				slog.Warn("administration request refused: this host is not the admin host",
-					"setting", "HOLZCLOUD_ADMIN_HOST", "admin_host", adminHost, "asking_host", host)
-				return
-			}
-			mu.Unlock()
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			host := domain.RequestHost(r)

@@ -134,6 +134,7 @@ func main() {
 	web.SetBuild(Version, os.Getenv("HOLZCLOUD_SOURCE_URL"))
 	web.SetCommit(Commit)
 	slog.Info("configuration loaded", "config", cfg)
+	logAdminHostState(slog.Default(), cfg)
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		slog.Error("cannot create data dir", "err", err, "path", cfg.DataDir)
@@ -2013,4 +2014,16 @@ func logPasswordChecksBounded(ctx context.Context, q interface {
 		return
 	}
 	slog.Info("password checks bounded", attrs...)
+}
+
+// logAdminHostState writes the one startup warning while HOLZCLOUD_ADMIN_HOST
+// is unset: the administration, its sign-in, OAuth and the AI address then
+// answer on every host this server is reached under. With the host set there is
+// nothing to warn about, and the configuration line already shows it.
+func logAdminHostState(log *slog.Logger, cfg config.Config) {
+	if cfg.AdminHost != "" {
+		return
+	}
+	log.Warn("the administration, its sign-in, OAuth and the AI address answer on every host this server is reached under; " +
+		"set HOLZCLOUD_ADMIN_HOST to the host one signs in on to restrict them to it")
 }
