@@ -2051,6 +2051,7 @@
 "This website does not exist.": "Ce site n'existe pas.",
 "This website does not have that language": "Ce site n'a pas cette langue",
 "This website has no account, and the installation has none either: nothing is sent.": "Ce site n’a pas de compte, et l’installation non plus : rien n’est envoyé.",
+"This website has no domain yet, so the link is only a path. Add a domain in the website's settings and make the link again.": "Ce site web n'a pas encore de domaine ; le lien n'est donc qu'un chemin. Ajoutez un domaine dans les paramètres du site web, puis créez à nouveau le lien.",
 "This website has no fields of its own. The targets available are the ones every page has: title, address, text, state and terms.": "Ce site n'a pas de champs propres. Les cibles disponibles sont celles que possède toute page : titre, adresse, texte, état et étiquettes.",
 "This website has no mail account, and the installation has none either.": "Ce site n’a pas de compte de messagerie, et l’installation non plus.",
 "This website has no pages yet.": "Ce site n'a pas encore de pages.",

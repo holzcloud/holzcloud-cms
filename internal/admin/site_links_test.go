@@ -158,3 +158,63 @@ func TestTheTagListLinksToTheWebsite(t *testing.T) {
 		t.Errorf("the tag does not link to the website:\n%s", body)
 	}
 }
+
+func TestTheShareLinkUsesTheWebsiteAddress(t *testing.T) {
+	h, sm, database, ws := newTestAdmin(t)
+	ctx := context.Background()
+	p := seedPage(t, database, ws.ID, "Preisliste", "preisliste", "Noch nicht fertig.", "draft")
+	route := websiteRoute(ws.ID, "pageID", strconv.FormatInt(p.ID, 10))
+	hint := retentionSays("This website has no domain yet, so the link is only a path. Add a domain in the website's settings and make the link again.")
+
+	// The link is read from the field of the screen, as somebody copies it.
+	share := func() (link, body string) {
+		req := postForm("/admin/websites/1/pages/1/teilen", url.Values{}, route)
+		req.Host = adminOnlyHost
+		body = serve(t, h, sm, h.HandlePageShare, req).Body.String()
+		const marker = `id="share-url" readonly value="`
+		i := strings.Index(body, marker)
+		if i < 0 {
+			t.Fatalf("no share link field in the screen:\n%.400s", body)
+		}
+		rest := body[i+len(marker):]
+		return rest[:strings.Index(rest, `"`)], body
+	}
+
+	// No domain, variable unset: the request's host, as before (D-01).
+	link, body := share()
+	if !strings.HasPrefix(link, "http://"+adminOnlyHost+"/vorschau/") {
+		t.Errorf("no domain, variable unset: link %q, want the request host as today", link)
+	}
+	if strings.Contains(body, hint) {
+		t.Error("the no-domain hint shows although the link is absolute")
+	}
+
+	// No domain, variable set: the bare path and the hint.
+	h.cfg.AdminHost = adminOnlyHost
+	link, body = share()
+	if !strings.HasPrefix(link, "/vorschau/") {
+		t.Errorf("no domain, variable set: link %q, want the bare /vorschau/ path", link)
+	}
+	if !strings.Contains(body, hint) {
+		t.Error("the page does not say the website needs a domain")
+	}
+	h.cfg.AdminHost = ""
+
+	// Only a non-primary domain.
+	if _, err := h.domains.AddDomain(ctx, ws.ID, "shop2.example", false); err != nil {
+		t.Fatal(err)
+	}
+	if link, _ = share(); !strings.HasPrefix(link, "http://shop2.example/vorschau/") {
+		t.Errorf("a non-primary domain only: link %q, want shop2.example", link)
+	}
+
+	// A primary domain wins.
+	if _, err := h.domains.AddDomain(ctx, ws.ID, "shop.example", true); err != nil {
+		t.Fatal(err)
+	}
+	if link, body = share(); !strings.HasPrefix(link, "http://shop.example/vorschau/") {
+		t.Errorf("a primary domain: link %q, want shop.example", link)
+	} else if strings.Contains(body, hint) {
+		t.Error("the hint shows although the website has a domain")
+	}
+}

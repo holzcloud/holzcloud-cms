@@ -2051,6 +2051,7 @@
 "This website does not exist.": "Este sitio no existe.",
 "This website does not have that language": "Este sitio no tiene ese idioma",
 "This website has no account, and the installation has none either: nothing is sent.": "Este sitio no tiene cuenta, y la instalación tampoco: no se envía nada.",
+"This website has no domain yet, so the link is only a path. Add a domain in the website's settings and make the link again.": "Este sitio web aún no tiene dominio, así que el enlace es solo una ruta. Añade un dominio en los ajustes del sitio web y vuelve a crear el enlace.",
 "This website has no fields of its own. The targets available are the ones every page has: title, address, text, state and terms.": "Este sitio no tiene campos propios. Están disponibles los destinos que tiene toda página: título, dirección, texto, estado y etiquetas.",
 "This website has no mail account, and the installation has none either.": "Este sitio no tiene cuenta de correo, y la instalación tampoco.",
 "This website has no pages yet.": "Este sitio aún no tiene páginas.",

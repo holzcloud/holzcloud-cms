@@ -130,3 +130,77 @@ func WithCSRFToken(screen SafeHTML, token string) SafeHTML {
 		return tag + field
 	}))
 }
+
+// WithSiteBase points a plugin screen's links at the website the screen is
+// about. A plugin writes the link to a product or a page as a root-relative
+// path, which on the administration's own host (HOLZCLOUD_ADMIN_HOST) leads
+// nowhere: the website lives on its own domain. Every href of an anchor that
+// starts with a single slash gets base put in front of it, except the
+// administration's own paths and the three prefixes that answer on every host
+// (/media/, /assets/, /plugin-assets/).
+//
+// It runs after SanitizeAdminHTML and before WithCSRFToken. base is built by
+// the host from a stored, normalised domain and a fixed scheme, never from the
+// plugin, and the attribute is written out escaped again. With an empty base,
+// or when the screen cannot be read back, it is returned unchanged: it is
+// already sanitised and its links simply stay relative.
+func WithSiteBase(screen SafeHTML, base string) SafeHTML {
+	if base == "" {
+		return screen
+	}
+	context := &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := xhtml.ParseFragment(strings.NewReader(string(screen)), context)
+	if err != nil {
+		return screen
+	}
+	changed := false
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode && n.DataAtom == atom.A {
+			for i, a := range n.Attr {
+				if a.Namespace == "" && a.Key == "href" && leavesTheAdmin(a.Val) {
+					n.Attr[i].Val = base + a.Val
+					changed = true
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, n := range nodes {
+		walk(n)
+	}
+	if !changed {
+		return screen
+	}
+	var b strings.Builder
+	for _, n := range nodes {
+		if err := xhtml.Render(&b, n); err != nil {
+			return screen
+		}
+	}
+	return SafeHTML(b.String())
+}
+
+// leavesTheAdmin reports whether an href is a root-relative path that belongs
+// to the website: one slash, no scheme-relative "//", and neither an admin
+// path nor a prefix every host serves.
+func leavesTheAdmin(href string) bool {
+	if !strings.HasPrefix(href, "/") || strings.HasPrefix(href, "//") || strings.HasPrefix(href, `/\`) {
+		return false
+	}
+	p := href
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	if AdminPath(p) {
+		return false
+	}
+	for _, shared := range []string{"/media/", "/assets/", "/plugin-assets/"} {
+		if strings.HasPrefix(p, shared) {
+			return false
+		}
+	}
+	return true
+}
