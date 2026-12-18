@@ -87,6 +87,12 @@ take a pasted key. They connect to an MCP server only through OAuth, and since
 4. The assistant exchanges the code at `/oauth/token` for a `content` or
    `read` key and uses it like any other.
 
+With `HOLZCLOUD_ADMIN_HOST` set, the assistant's address and the upload links
+are on that host only (`https://<admin host>/ai`); on any other host they are a
+404. After moving to it, change the address in the assistant: a pasted key keeps
+working at the new address, an OAuth connection agrees once more. See
+[Admin host](../deploy/DEPLOY.md#admin-host).
+
 What it receives is a row in the key list like a key issued by hand, marked
 *signed in itself*. The key lasts an hour and the assistant renews it with a
 refresh secret that is replaced on every use; revoking the row ends both.

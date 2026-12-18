@@ -16,7 +16,9 @@ no configuration file: a process with the right environment is the whole setup.
 | `HOLZCLOUD_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | CIDRs whose `X-Forwarded-For` is believed, and the same list that decides whether a forwarded identity is even read. With single sign-on on, a prefix of length zero (`0.0.0.0/0`, `::/0`) is refused at start-up |
 | `HOLZCLOUD_DATA_DIR` | `data` | Directory for the SQLite database, media and uploaded templates |
 | `HOLZCLOUD_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
-| `HOLZCLOUD_SECURE` | `false` | Set `true` behind TLS — enables Secure cookies |
+| `HOLZCLOUD_SECURE` | `false` | Set `true` behind TLS — enables Secure cookies and makes the application send `Strict-Transport-Security` |
+| `HOLZCLOUD_HSTS_MAX_AGE` | `604800` | Seconds of the `Strict-Transport-Security` header, sent only with `HOLZCLOUD_SECURE=true`: one week, with no `includeSubDomains` and no `preload`. `0` sends none. A negative or non-numeric value stops the service at start. A proxy that sets its own value overrides this one |
+| `HOLZCLOUD_ADMIN_HOST` | unset | The one host name the administration, its sign-in, the OAuth endpoints, `/ai` and the upload links answer on; on any other host they are a plain 404. Unset, they answer on every host and the start log warns once. With OpenID Connect on it must be the host of `HOLZCLOUD_OIDC_REDIRECT_URL`, or the service refuses to start. It separates browser origins and is no hiding place: the sign-in stays the protection. See [Admin host](../deploy/DEPLOY.md#admin-host) |
 | `HOLZCLOUD_MAX_TEMPLATE_SIZE` | `10485760` | Largest template archive, in bytes (10 MB) |
 | `HOLZCLOUD_MAX_MEDIA_SIZE` | `5242880` | Largest media file, in bytes (5 MB) |
 | `HOLZCLOUD_MAX_VIDEO_SIZE` | `67108864` | Largest video file, in bytes (64 MB) |
