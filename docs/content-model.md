@@ -325,7 +325,10 @@ link. Put a space after the placeholder when a bracket follows it:
 `[[wert:v]] (beta)`. The page editor says so under "Insert a value".
 
 **Search.** The site search finds a page by the words its author wrote, not by
-a value's text: the index holds the page source, where the placeholder stands.
+a value's text: the index holds the visible text of the page, where the
+placeholder still stands. Since 0.1.13 HTML comments, script and style bodies
+and attribute values (an address, a `title`, an `alt` text) are not indexed, so
+a search finds only what a visitor can read on the page.
 
 ## The opt-out widget
 

@@ -27,8 +27,8 @@ func TestSearchResultCarriesTheRawPassage(t *testing.T) {
 	if !strings.Contains(raw, markStart+"Treppen"+markEnd) {
 		t.Errorf("Raw = %q; want the passage with its sentinels around the term", raw)
 	}
-	if !strings.Contains(raw, "<b>") {
-		t.Errorf("Raw = %q; want the passage as it stands, unescaped", raw)
+	if strings.Contains(raw, "<") {
+		t.Errorf("Raw = %q; want the visible text, with no tag in it", raw)
 	}
 	if got := Highlight(raw); got != results[0].Snippet {
 		t.Errorf("Highlight(Raw) = %q; want the result's own Snippet %q", got, results[0].Snippet)

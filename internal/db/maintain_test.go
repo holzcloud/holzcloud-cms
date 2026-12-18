@@ -309,8 +309,8 @@ func TestCompactLeavesNoWordOfADeletedPage(t *testing.T) {
 	}
 	for _, p := range []struct{ slug, word string }{{"gone", "zqxwvgone"}, {"stays", "zqxwvstays"}} {
 		if _, err := database.Write.ExecContext(ctx,
-			`INSERT INTO pages (website_id, title, slug, content_markdown, content_html, status)
-			 VALUES (1, $1, $1, $2, $2, 'published')`, p.slug, "text "+p.word+" text"); err != nil {
+			`INSERT INTO pages (website_id, title, slug, content_markdown, content_html, search_text, status)
+			 VALUES (1, $1, $1, $2, $2, $2, 'published')`, p.slug, "text "+p.word+" text"); err != nil {
 			t.Fatal(err)
 		}
 	}

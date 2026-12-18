@@ -584,7 +584,8 @@ func cmdRerender(args []string) error {
 	defer tx.Rollback()
 	for _, c := range changes {
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE pages SET content_html = $1 WHERE id = $2`, c.html, c.id); err != nil {
+			`UPDATE pages SET content_html = $1, search_text = $2, search_rev = $3 WHERE id = $4`,
+			c.html, page.VisibleText(c.html), page.SearchRev, c.id); err != nil {
 			return fmt.Errorf("update page %d: %w", c.id, err)
 		}
 	}

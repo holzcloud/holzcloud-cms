@@ -481,7 +481,8 @@ func (d *demo) prepareWebsiteShots(ctx context.Context) error {
 	for _, p := range prices {
 		marker := "[[wert:" + p[0] + "]]"
 		if _, err := d.db.Write.ExecContext(ctx, `UPDATE pages SET content_markdown = replace(content_markdown, $1, $2),
-			content_html = replace(content_html, $1, $2) WHERE id = $3`, marker, p[1], d.pages["service"]); err != nil {
+			content_html = replace(content_html, $1, $2),
+			search_text = replace(search_text, $1, $2) WHERE id = $3`, marker, p[1], d.pages["service"]); err != nil {
 			return err
 		}
 	}
