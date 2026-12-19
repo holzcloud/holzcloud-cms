@@ -20,6 +20,13 @@ go test ./...
 # open http://localhost:8080/admin — the first account is created there
 ```
 
+`go test ./...` takes about a minute and a half: the tests share one compile
+cache for the plugin modules (`HOLZCLOUD_WASM_CACHE`, set by each package's
+`TestMain`). `tools/gate.sh` runs everything CI checks, in parallel: bare, it
+tests only what you changed; `tools/gate.sh release` tests everything, and
+`tools/gate.sh race` runs the suite under the race detector (about ten
+minutes, which CI no longer does on a schedule).
+
 No npm, no bundler, no database to set up: SQLite comes into being on the first
 start, and the migrations run by themselves.
 
