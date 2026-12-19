@@ -3,8 +3,9 @@
 name: CI
 
 on:
-  push:
-    branches: [ main ]
+  # No push trigger: every change reaches main through a pull request that has
+  # already run this workflow, and a second identical run on the merge commit
+  # only spends runner minutes. tools/gate.sh runs the same checks locally.
   pull_request:
     branches: [ main ]
   # Without a manual trigger the only way to get a check is a fresh push, which
@@ -179,6 +180,9 @@ jobs:
       # migrating each time: locally on 2026-11-26 the plain run of internal/admin
       # went from 1274 s to 40 s (a loaded machine). The limit stays at 40 m until
       # a hosted runner has run the new suite.
+      env:
+        # Compile the plugin modules once per job, not once per test.
+        HOLZCLOUD_WASM_CACHE: ${{ runner.temp }}/wasm-cache
       run: go test -timeout 40m ./...
 
     # Without this the job built the binary and threw it away, so there was

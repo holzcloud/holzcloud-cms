@@ -219,6 +219,12 @@ func main() {
 			case ".git", "node_modules", "locales":
 				return fs.SkipDir
 			}
+			// /build/ is git-ignored (see .gitignore): scratch output of a
+			// developer's machine, which CI never sees and the gate must not
+			// fail on.
+			if path == filepath.Join(*root, "build") {
+				return fs.SkipDir
+			}
 			// Any other hidden directory is local tooling state, not source.
 			if n := d.Name(); path != *root && len(n) > 1 && n[0] == '.' {
 				return fs.SkipDir

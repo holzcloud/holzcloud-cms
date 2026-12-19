@@ -8,6 +8,9 @@
 #                           the tests of the packages that changed since main
 #                           (plus every package that imports one of them)
 #   tools/gate.sh release   the same, with every test of every package
+#   tools/gate.sh race      the whole suite under the race detector, alone and
+#                           slow (about ten minutes); security.yml no longer
+#                           runs it every week, run it before a release if wanted
 #
 # Plugin modules are compiled once and cached in the user cache directory, which
 # is what brought the full run from seven minutes to about two.
@@ -15,6 +18,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode=${1:-quick}
+if [ "$mode" = race ]; then
+	CGO_ENABLED=1 exec go test -race -count=1 -timeout 150m ./...
+fi
 export CGO_ENABLED=0
 # tools/wasm and tools/licenses are only reproducible with the toolchain go.mod names.
 export GOTOOLCHAIN="go$(awk '/^go /{print $2}' go.mod)"
