@@ -229,6 +229,9 @@ jobs:
       # with every test passing. Under -race it needs far longer, which is why security.yml runs it as a job of its own.
       # ci.yml went to 40 m on 2026-11-14; this file stayed at 20 m
       # and the release of 0.1.5 ran out there on 2026-11-24, in internal/admin.
+      env:
+        # Compile the plugin modules once per job, not once per test.
+        HOLZCLOUD_WASM_CACHE: ${{ runner.temp }}/wasm-cache
       run: go test -timeout 40m ./...
 
     - name: Build linux/amd64
