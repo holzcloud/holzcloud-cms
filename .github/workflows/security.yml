@@ -48,6 +48,11 @@ jobs:
 
   race:
     name: Race detector (${{ matrix.shard }})
+    # Up to 170 minutes a shard, three shards, every week: by far the most
+    # expensive thing this repository asks of a hosted runner, and the owner has
+    # no paid GitHub account. It runs locally as part of the release gate
+    # (`tools/gate.sh race`) and here only when somebody dispatches it.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # timeout-minutes bounds the whole job, while go test's -timeout applies
     # per package test binary. The job limit sits above -timeout in every shard

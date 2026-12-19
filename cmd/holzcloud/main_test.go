@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -93,6 +94,30 @@ type routerTweaks struct {
 	adminHost string
 }
 
+var (
+	adminTemplatesOnce sync.Once
+	adminTemplatesVal  *web.PageTemplates
+	adminTemplatesErr  error
+)
+
+// sharedAdminTemplates parses the embedded admin templates once per test
+// binary. Parsing took seconds, and testRouterWith runs for nearly every test.
+func sharedAdminTemplates(t *testing.T) *web.PageTemplates {
+	t.Helper()
+	adminTemplatesOnce.Do(func() {
+		sub, err := fs.Sub(staticFS, "templates/admin")
+		if err != nil {
+			adminTemplatesErr = err
+			return
+		}
+		adminTemplatesVal, adminTemplatesErr = web.ParseAdminTemplates(sub)
+	})
+	if adminTemplatesErr != nil {
+		t.Fatalf("parse admin templates: %v", adminTemplatesErr)
+	}
+	return adminTemplatesVal
+}
+
 func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionManager, *db.DB) {
 	t.Helper()
 
@@ -103,14 +128,7 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 		tw.seed(t, database, dir)
 	}
 
-	adminTemplatesFS, err := fs.Sub(staticFS, "templates/admin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	adminTmpl, err := web.ParseAdminTemplates(adminTemplatesFS)
-	if err != nil {
-		t.Fatalf("parse admin templates: %v", err)
-	}
+	adminTmpl := sharedAdminTemplates(t)
 	publicDefaultFS, err := fs.Sub(staticFS, "templates/public/default")
 	if err != nil {
 		t.Fatal(err)

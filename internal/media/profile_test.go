@@ -265,6 +265,7 @@ func TestProfileNotCarriedWhenUnfit(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			if p := profileOf(c.mime, c.src); p != nil {
 				t.Fatalf("the profile was accepted (%d bytes)", len(p))
 			}
