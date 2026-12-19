@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -243,6 +244,10 @@ func ReadOnly(ctx context.Context) (context.Context, func() bool) {
 // writeOps are the operations a read-only call refuses.
 var writeOps = map[string]bool{OpStoreSet: true, OpStoreDelete: true, OpKeepFiles: true}
 
+// WasmCacheEnv is the environment variable that switches on the on-disk
+// compilation cache, see NewRuntime.
+const WasmCacheEnv = "HOLZCLOUD_WASM_CACHE"
+
 // NewRuntime prepares the engine. Nothing is loaded yet.
 func NewRuntime(ctx context.Context, store *Store, log *slog.Logger) (*Runtime, error) {
 	if log == nil {
@@ -253,6 +258,20 @@ func NewRuntime(ctx context.Context, store *Store, log *slog.Logger) (*Runtime, 
 		// Without this a module that ignores its deadline keeps running after
 		// the context is done, and the timeout above would be a suggestion.
 		WithCloseOnContextDone(true)
+
+	// HOLZCLOUD_WASM_CACHE names a directory in which compiled modules are
+	// kept between runs and shared between processes. Unset (the production
+	// default) every start compiles afresh. The test binaries set it: each
+	// test builds its own Runtime, and compiling five 3-5 MB modules over and
+	// over was nearly all of the suite's seven minutes. A cache that cannot be
+	// opened is not an error, only a slower start.
+	if dir := os.Getenv(WasmCacheEnv); dir != "" {
+		if cache, err := wazero.NewCompilationCacheWithDir(dir); err == nil {
+			cfg = cfg.WithCompilationCache(cache)
+		} else {
+			log.Warn("compile cache unavailable", "dir", dir, "err", err)
+		}
+	}
 
 	engine := wazero.NewRuntimeWithConfig(ctx, cfg)
 	// Go's wasip1 target links against WASI even for a module that never
