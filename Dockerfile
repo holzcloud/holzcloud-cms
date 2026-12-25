@@ -15,7 +15,7 @@
 # build unnoticed. Dependabot (the docker entry in .github/dependabot.yml)
 # proposes the new digest as a pull request.
 
-FROM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS build
+FROM golang:1.26.12@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS build
 
 WORKDIR /src
 
