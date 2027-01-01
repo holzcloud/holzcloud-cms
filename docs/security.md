@@ -204,7 +204,9 @@ SPDX-License-Identifier: AGPL-3.0-only
   recorded (`TestALatePaymentBringsAnExpiredOrderBack`). The basket and the
   price display take a POST only from the website's own pages
   (`TestABasketPostFromAnotherWebsiteIsRefused`,
-  `TestAPriceSwitchFromAnotherWebsiteIsRefused`).
+  `TestAPriceSwitchFromAnotherWebsiteIsRefused`). A product takes only a
+  picture of its own website
+  (`TestProductSaveRefusesAPictureThatIsNotTheWebsites`).
 
 ## No runtime dependencies on third parties
 
