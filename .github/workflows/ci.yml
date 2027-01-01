@@ -183,7 +183,14 @@ jobs:
       env:
         # Compile the plugin modules once per job, not once per test.
         HOLZCLOUD_WASM_CACHE: ${{ runner.temp }}/wasm-cache
-      run: go test -timeout 40m ./...
+      # A pull request tests what it changed and every package that imports
+      # it; the whole suite runs in release.yml, before anything is published.
+      run: |
+        if [ "${{ github.event_name }}" = pull_request ]; then
+          tools/gate.sh tests
+        else
+          go test -timeout 40m ./...
+        fi
 
     # Without this the job built the binary and threw it away, so there was
     # nothing to roll back to when an upgrade went wrong.
