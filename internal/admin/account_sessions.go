@@ -87,7 +87,7 @@ func (h *Handler) HandleAccountSessionEnd(w http.ResponseWriter, r *http.Request
 	// The current session is not ended from here: that is "Sign out", and a
 	// person who presses it on their own row should not lose the page they are
 	// reading without being told.
-	if id == auth.SessionID(h.sm.Token(r.Context())) {
+	if id == auth.CurrentSessionID(r.Context(), h.sm) {
 		web.SetFlashWarning(h.sm, r.Context(), "That is this device. Sign out with the button in the corner.")
 		return h.redirect(w, r, "/admin/konto")
 	}

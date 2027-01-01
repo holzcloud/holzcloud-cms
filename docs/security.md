@@ -36,7 +36,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 - **Session rotation** on login, to prevent fixation
 - **Session revalidation** — every admin request re-checks the user against the
   database, so deleting a user or changing a role takes effect immediately
-- **Session revocation** — changing a password ends that user's other sessions
+- **Session revocation** — changing a password ends that user's other sessions,
+  sign-ins that passed the password and still owe the second step included
+- **Session tokens are stored hashed**: the database holds the SHA-256 of each
+  token, never the value of the cookie, so a copy of the database or a backup
+  signs nobody in
 - **Throttling of every password check**, all within 15 minutes and all in memory
   only (a restart clears them): the sign-in allows 10 failures per client
   address and 100 per account; the second sign-in step 10 per client and 5 per

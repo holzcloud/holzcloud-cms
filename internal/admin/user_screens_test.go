@@ -186,13 +186,15 @@ func signedInAs(t *testing.T, sm *scs.SessionManager, userID int64) string {
 	return ""
 }
 
+// sessionStored reports whether the cookie still loads a session. It asks the
+// manager: the store's key is a hash of the token, not the token.
 func sessionStored(t *testing.T, sm *scs.SessionManager, token string) bool {
 	t.Helper()
-	_, found, err := sm.Store.Find(token)
+	ctx, err := sm.Load(context.Background(), token)
 	if err != nil {
 		t.Fatalf("session store: %v", err)
 	}
-	return found
+	return len(sm.Keys(ctx)) > 0
 }
 
 // A deleted account's sessions end with it, on the screen and through the

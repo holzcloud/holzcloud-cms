@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"github.com/alexedwards/scs/v2"
 	"sort"
@@ -69,7 +70,14 @@ const (
 )
 
 // DestroyUserSessions ends every stored session belonging to userID, except the
-// one whose token is exceptToken (pass "" to end all of them).
+// one whose token is exceptToken (pass "" to end all of them). exceptToken is
+// the token as the request carries it, sm.Token on that request.
+//
+// A session belongs to the user when it is signed in as userID, or has passed
+// that account's password and still owes the second factor: both were opened
+// with the credential that is no longer trusted. That also ends a browser
+// signed in as one person while half-way into userID's account. An id of 0 or
+// less names nobody, and every anonymous session reads 0, so nothing is ended.
 //
 // Call it after a password change so a stolen session cannot outlive the
 // credential it was obtained with. It walks the store rather than querying by
@@ -77,15 +85,34 @@ const (
 // the handful of sessions a self-hosted CMS has, that is cheap enough and keeps
 // the schema unchanged.
 func DestroyUserSessions(ctx context.Context, sm *scs.SessionManager, userID int64, exceptToken string) error {
+	if userID <= 0 {
+		return nil
+	}
+	except := storedToken(sm, exceptToken)
 	return sm.Iterate(ctx, func(sessionCtx context.Context) error {
-		if sm.GetInt64(sessionCtx, SessionKeyUserID) != userID {
+		if sm.GetInt64(sessionCtx, SessionKeyUserID) != userID &&
+			sm.GetInt64(sessionCtx, SessionKeyPendingUserID) != userID {
 			return nil
 		}
-		if exceptToken != "" && sm.Token(sessionCtx) == exceptToken {
+		// Inside Iterate the token is the store's key, not the cookie value.
+		key := sm.Token(sessionCtx)
+		if except != "" && key == except {
 			return nil
 		}
-		return sm.Destroy(sessionCtx)
+		// sm.Destroy would hash the key a second time and delete nothing.
+		return sm.Store.Delete(key)
 	})
+}
+
+// storedToken is the key the store holds for a token: the token itself, or,
+// with HashTokenInStore on, the hash of it that scs makes (its own function is
+// unexported). TestASessionRowIsKeyedByAHashOfTheCookie holds the two equal.
+func storedToken(sm *scs.SessionManager, token string) string {
+	if !sm.HashTokenInStore || token == "" {
+		return token
+	}
+	sum := sha256.Sum256([]byte(token))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 // SessionLifetime is the longest a session lives, however active it is.
@@ -102,6 +129,9 @@ func NewSessionManager(store *SQLiteStore, secure bool) *scs.SessionManager {
 	sm.Cookie.HttpOnly = true
 	sm.Cookie.SameSite = http.SameSiteLaxMode
 	sm.Cookie.Secure = secure
+	// The store keys a session by a hash of its token: a copy of the database,
+	// or a backup, must not hold a value that works as a cookie.
+	sm.HashTokenInStore = true
 	return sm
 }
 
@@ -116,7 +146,7 @@ const (
 
 // UserSession is one place a person is signed in.
 type UserSession struct {
-	// ID names the session without being it: a hash of the token, so the
+	// ID names the session without being it: a hash of the store's key, so the
 	// account screen can offer "sign out there" without ever putting a
 	// session token into a page.
 	ID         string
@@ -125,25 +155,34 @@ type UserSession struct {
 	Current    bool
 }
 
-// SessionID is the public name of a session token.
-func SessionID(token string) string {
-	sum := sha256.Sum256([]byte(token))
+// sessionID is the public name of a session, made from the store's key.
+func sessionID(key string) string {
+	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:8])
 }
 
+// CurrentSessionID is the ID, as ListUserSessions reports it, of the session of
+// the request that ctx belongs to.
+func CurrentSessionID(ctx context.Context, sm *scs.SessionManager) string {
+	return sessionID(storedToken(sm, sm.Token(ctx)))
+}
+
 // ListUserSessions reports every stored session of one account, the current
-// one first and the rest newest first.
+// one first and the rest newest first. currentToken is sm.Token on the request.
+// A sign-in still owing its second factor is not listed: nobody is signed in
+// there.
 func ListUserSessions(ctx context.Context, sm *scs.SessionManager, userID int64, currentToken string) ([]UserSession, error) {
 	var out []UserSession
+	current := storedToken(sm, currentToken)
 	err := sm.Iterate(ctx, func(sessionCtx context.Context) error {
 		if sm.GetInt64(sessionCtx, SessionKeyUserID) != userID {
 			return nil
 		}
-		token := sm.Token(sessionCtx)
+		key := sm.Token(sessionCtx)
 		s := UserSession{
-			ID:      SessionID(token),
+			ID:      sessionID(key),
 			Device:  sm.GetString(sessionCtx, SessionKeyDevice),
-			Current: token == currentToken,
+			Current: key == current,
 		}
 		if at := sm.GetInt64(sessionCtx, SessionKeySignedInAt); at > 0 {
 			s.SignedInAt = time.Unix(at, 0)
@@ -160,17 +199,18 @@ func ListUserSessions(ctx context.Context, sm *scs.SessionManager, userID int64,
 	return out, err
 }
 
-// DestroyUserSession ends one session of one account, named by its SessionID.
-// The account is part of the question: a hash a person copied from their own
-// screen cannot end anybody else's session.
+// DestroyUserSession ends one session of one account, named by its
+// UserSession.ID. The account is part of the question: a hash a person copied
+// from their own screen cannot end anybody else's session.
 func DestroyUserSession(ctx context.Context, sm *scs.SessionManager, userID int64, id string) (bool, error) {
 	found := false
 	err := sm.Iterate(ctx, func(sessionCtx context.Context) error {
-		if sm.GetInt64(sessionCtx, SessionKeyUserID) != userID || SessionID(sm.Token(sessionCtx)) != id {
+		key := sm.Token(sessionCtx)
+		if sm.GetInt64(sessionCtx, SessionKeyUserID) != userID || sessionID(key) != id {
 			return nil
 		}
 		found = true
-		return sm.Destroy(sessionCtx)
+		return sm.Store.Delete(key)
 	})
 	return found, err
 }
