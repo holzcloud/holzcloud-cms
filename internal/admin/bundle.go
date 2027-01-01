@@ -4,9 +4,7 @@
 package admin
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -42,6 +40,9 @@ func (h *Handler) bundleStores() bundle.Stores {
 		// the privacy service is not wired.
 		Retention: h.dataRights,
 		DataDir:   h.cfg.DataDir,
+		// An import is held to the same floor of free space as a public form.
+		FreeBytes:    func() (uint64, error) { return web.FreeBytes(h.cfg.DataDir) },
+		MinFreeBytes: h.cfg.MinFreeBytes,
 	}
 }
 
@@ -89,24 +90,18 @@ func exportFilename(siteName string) string {
 func (h *Handler) HandleWebsiteImport(w http.ResponseWriter, r *http.Request) error {
 	r.Body = http.MaxBytesReader(w, r.Body, h.bundleUploadLimit())
 
-	file, _, err := r.FormFile("bundle")
+	file, header, err := r.FormFile("bundle")
 	if err != nil {
 		web.SetFlashError(h.sm, r.Context(), "File too large or not selected")
 		return h.redirect(w, r, "/admin/websites")
 	}
 	defer file.Close()
 
-	// zip needs to seek, so the archive is read into memory. It is bounded by
-	// the reader above, which is what keeps the server out of the swap.
-	data, err := io.ReadAll(file)
-	if err != nil {
-		web.SetFlashError(h.sm, r.Context(), "The file could not be read")
-		return h.redirect(w, r, "/admin/websites")
-	}
-
+	// zip needs to read at any position, which the uploaded file allows where
+	// the form parser left it: in memory or, if it is large, in a temporary
+	// file. Nothing is copied into memory a second time.
 	name := strings.TrimSpace(r.FormValue("name"))
-	report, err := bundle.Import(r.Context(), h.bundleStores(),
-		bytes.NewReader(data), int64(len(data)), name)
+	report, err := bundle.Import(r.Context(), h.bundleStores(), file, header.Size, name)
 	if err != nil {
 		web.SetFlashError(h.sm, r.Context(), web.Titlef(r, "Import failed: %s", err))
 		return h.redirect(w, r, "/admin/websites")

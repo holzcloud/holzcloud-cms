@@ -24,6 +24,15 @@ answer at this size is a second site the operator can compare and then delete.
 Everything read out of the archive goes through the same validators as the forms:
 a bundle is a file anyone can edit, so it is exactly as untrusted as a text field.
 
+**Limits.** An import takes at most 10 000 media files, in an archive of at most
+20 000 entries. The files may unpack to 1 GB altogether, or to the size of the
+archive itself if that is larger — an export stores its media uncompressed, so a
+large archive of this program's own stays inside. The disk must keep the free
+space of [`HOLZCLOUD_MIN_FREE_BYTES`](configuration.md) once the files are
+written. An archive over one of these limits is refused before anything is
+created, so it leaves nothing behind. A single file over 64 MB does not refuse
+the archive: it is left out and the report names it.
+
 ## What travels and what does not
 
 Travelling: settings **including the site's further languages**, design tokens,
