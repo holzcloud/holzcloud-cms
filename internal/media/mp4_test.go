@@ -154,6 +154,47 @@ func TestMP4LargeBoxSizes(t *testing.T) {
 	}
 }
 
+// A box with a 64-bit size is a box like any other: metadata written that way,
+// or inside a container written that way, comes out too.
+func TestMP4LargeMetadataBoxes(t *testing.T) {
+	position := []byte("+47.3769+008.5417/")
+	large := func(name string, payload []byte) []byte {
+		return largeBox(name, uint64(16+len(payload)), payload)
+	}
+	mdat := box("mdat", []byte("filmdaten"))
+
+	cases := map[string][]byte{
+		"udta":                 box("moov", large("udta", position)),
+		"meta":                 box("moov", large("meta", position)),
+		"udta at the top":      large("udta", position),
+		"inside a large moov":  large("moov", box("udta", position)),
+		"inside a large trak":  box("moov", large("trak", large("udta", position))),
+		"behind a large mvhd":  box("moov", join(large("mvhd", make([]byte, 4)), large("meta", position))),
+		"followed by the film": join(large("moov", large("udta", position)), mdat),
+		"after a large mdat":   join(large("mdat", []byte("filmdaten")), box("moov", large("udta", position))),
+	}
+	for name, film := range cases {
+		t.Run(name, func(t *testing.T) {
+			out := StripMP4Metadata(bytes.Clone(film))
+
+			if len(out) != len(film) {
+				t.Fatalf("length %d instead of %d", len(out), len(film))
+			}
+			if bytes.Contains(out, position) {
+				t.Errorf("the position is still there: %q", out)
+			}
+			for _, kind := range []string{"udta", "meta"} {
+				if bytes.Contains(out, []byte(kind)) {
+					t.Errorf("a box is still called %s", kind)
+				}
+			}
+			if bytes.Contains(film, []byte("filmdaten")) && !bytes.Contains(out, []byte("filmdaten")) {
+				t.Error("the film was changed")
+			}
+		})
+	}
+}
+
 // Any bytes at all: the walk returns, the length stays, and a second run over
 // the result finds nothing left to do.
 func FuzzStripMP4Metadata(f *testing.F) {
@@ -164,6 +205,7 @@ func FuzzStripMP4Metadata(f *testing.F) {
 	for _, c := range largeSizeCases() {
 		f.Add(c.film)
 	}
+	f.Add(largeBox("moov", 16+16+8, largeBox("udta", 16+8, []byte("position"))))
 	f.Add([]byte("überhaupt kein mp4"))
 	f.Add([]byte{})
 	f.Add([]byte{0, 0, 0, 3})

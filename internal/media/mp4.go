@@ -45,46 +45,45 @@ func walkBoxes(data []byte, from, to, depth int) {
 		return
 	}
 	for pos := from; pos+8 <= to; {
-		size := int(binary.BigEndian.Uint32(data[pos : pos+4]))
+		size := uint64(binary.BigEndian.Uint32(data[pos : pos+4]))
 		name := string(data[pos+4 : pos+8])
+		// header is the length of the size and the name before the content.
+		header := 8
 
-		switch {
-		case size == 0:
+		switch size {
+		case 0:
 			// "to the end of the file" — nothing after it to walk.
 			return
-		case size == 1:
-			// A 64-bit size follows the name. Nothing that carries metadata is
-			// ever this big, so it is skipped rather than parsed.
+		case 1:
+			// A 64-bit size follows the name. Any box may be written that
+			// way, one with metadata in it as well as the film.
 			if to-pos < 16 {
 				return
 			}
-			// Compared against what is left, in the type it is read in: a value
-			// converted first can turn negative and pass the check.
-			big := binary.BigEndian.Uint64(data[pos+8 : pos+16])
-			if big < 16 || big > uint64(to-pos) {
-				return
-			}
-			pos += int(big)
-			continue
-		case size < 8 || size > to-pos:
+			size = binary.BigEndian.Uint64(data[pos+8 : pos+16])
+			header = 16
+		}
+		// Compared against what is left, in the type it is read in: a value
+		// converted first can turn negative and pass the check.
+		if size < uint64(header) || size > uint64(to-pos) {
 			// Broken or truncated: stop rather than guess.
 			return
 		}
+		end := pos + int(size)
 
 		if stripBoxes[name] {
-			blank(data, pos, size)
+			blank(data, pos, header, end)
 		} else if name == "moov" || name == "trak" {
-			walkBoxes(data, pos+8, pos+size, depth+1)
+			walkBoxes(data, pos+header, end, depth+1)
 		}
-		pos += size
+		pos = end
 	}
 }
 
-// blank turns one box into a free box of the same length and clears what was
-// in it. The length stays, so every offset in the file stays right.
-func blank(data []byte, pos, size int) {
+// blank turns the box from pos to end into a free box of the same length and
+// clears what was in it. The size fields stay, so every offset in the file
+// stays right.
+func blank(data []byte, pos, header, end int) {
 	copy(data[pos+4:pos+8], "free")
-	for i := pos + 8; i < pos+size; i++ {
-		data[i] = 0
-	}
+	clear(data[pos+header : end])
 }
