@@ -10,6 +10,7 @@ import (
 
 	"github.com/holzcloud/holzcloud-cms/internal/auth"
 	"github.com/holzcloud/holzcloud-cms/internal/branding"
+	"github.com/holzcloud/holzcloud-cms/internal/bundle"
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 	"github.com/holzcloud/holzcloud-cms/internal/plugin"
 	"github.com/holzcloud/holzcloud-cms/internal/web"
@@ -33,16 +34,22 @@ func (h *Handler) mediaUploadLimit() int64 {
 	return max(h.cfg.MaxMediaSize*maxUploadFiles, h.cfg.MaxVideoSize)
 }
 
-// bundleUploadLimit is for a website archive, which is bigger than a single
-// upload: it holds every photo of a site. Ten times the media limit is generous
-// and still bounded.
-func (h *Handler) bundleUploadLimit() int64 { return h.cfg.MaxMediaSize * 10 }
+// bundleUploadLimit is for a website archive, which holds every photo of a
+// site: what the importer may unpack, or ten times the media limit where that
+// is more, so that an export of this program can be imported again. The upload
+// goes to a temporary file, not into memory.
+func (h *Handler) bundleUploadLimit() int64 {
+	return max(h.cfg.MaxMediaSize*10, bundle.MaxUnpackedBytes)
+}
 
 // uploadRoute is one address that takes files: how much the whole request may
 // carry, and where somebody who sent more is taken back to.
 type uploadRoute struct {
 	limit int64
 	back  func(*http.Request) string
+	// adminOnly grants the limit to administrators only: anybody else is held
+	// to the limit of an ordinary form, and nothing larger is written to disk.
+	adminOnly bool
 }
 
 func backTo(path string) func(*http.Request) string {
@@ -52,15 +59,16 @@ func backTo(path string) func(*http.Request) string {
 // uploadRoutes is keyed by the exact pattern the route is registered with.
 func (h *Handler) uploadRoutes() map[string]uploadRoute {
 	return map[string]uploadRoute{
-		"POST /admin/websites/{id}/media/upload": {h.mediaUploadLimit(),
-			func(r *http.Request) string { return strings.TrimSuffix(r.URL.Path, "/upload") }},
-		"POST /admin/websites/import":           {h.bundleUploadLimit(), backTo("/admin/websites")},
-		"POST /admin/websites/import-wordpress": {wordPressMaxUpload, backTo("/admin/websites")},
-		"POST /admin/websites/import-csv":       {csvMaxUpload, backTo("/admin/websites")},
-		"POST /admin/plugins/upload":            {plugin.MaxTotalBytes, backTo("/admin/plugins")},
-		"POST /admin/templates/upload":          {h.cfg.MaxTemplateSize, backTo("/admin/templates/upload")},
-		"POST /admin/marke":                     {2 * branding.MaxLogoBytes, backTo("/admin/marke")},
-		"POST /admin/sprachen":                  {2 * i18n.MaxFileBytes, backTo("/admin/sprachen")},
+		"POST /admin/websites/{id}/media/upload": {limit: h.mediaUploadLimit(),
+			back: func(r *http.Request) string { return strings.TrimSuffix(r.URL.Path, "/upload") }},
+		"POST /admin/websites/import": {limit: h.bundleUploadLimit(), back: backTo("/admin/websites"),
+			adminOnly: true},
+		"POST /admin/websites/import-wordpress": {limit: wordPressMaxUpload, back: backTo("/admin/websites")},
+		"POST /admin/websites/import-csv":       {limit: csvMaxUpload, back: backTo("/admin/websites")},
+		"POST /admin/plugins/upload":            {limit: plugin.MaxTotalBytes, back: backTo("/admin/plugins")},
+		"POST /admin/templates/upload":          {limit: h.cfg.MaxTemplateSize, back: backTo("/admin/templates/upload")},
+		"POST /admin/marke":                     {limit: 2 * branding.MaxLogoBytes, back: backTo("/admin/marke")},
+		"POST /admin/sprachen":                  {limit: 2 * i18n.MaxFileBytes, back: backTo("/admin/sprachen")},
 	}
 }
 
@@ -84,28 +92,29 @@ func (h *Handler) UploadRule(mux *http.ServeMux) func(*http.Request) web.BodyRul
 		web.RefuseLargeForm(w, r, i18n.Lang(r.Context()))
 	}))
 
-	signedIn := func(r *http.Request) bool {
+	signedIn := func(r *http.Request) (role string, ok bool) {
 		userID := h.sm.GetInt64(r.Context(), auth.SessionKeyUserID)
 		if userID == 0 {
-			return false
+			return "", false
 		}
-		_, found, err := account(r.Context(), userID)
+		role, found, err := account(r.Context(), userID)
 		if err != nil {
 			slog.Error("session check before a large request failed", "err", err, "user_id", userID)
 		}
-		return err == nil && found
+		return role, err == nil && found
 	}
 
 	return func(r *http.Request) web.BodyRule {
 		_, pattern := mux.Handler(r)
 		route, upload := routes[pattern]
-		if !signedIn(r) {
+		role, ok := signedIn(r)
+		if !ok {
 			if upload {
 				return web.BodyRule{TooLarge: signIn}
 			}
 			return web.BodyRule{}
 		}
-		if !upload {
+		if !upload || route.adminOnly && role != "admin" {
 			return web.BodyRule{Limit: web.MaxSignedInFormBytes,
 				FormLimit: web.MaxSignedInFormBytes, TooLarge: formTooLarge}
 		}

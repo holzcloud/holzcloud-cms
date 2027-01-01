@@ -363,3 +363,28 @@ func TestAnHTMXFormOverTheLimitSaysSo(t *testing.T) {
 		}
 	}
 }
+
+// A website archive larger than ten media files is taken, from an
+// administrator only, by way of a temporary file that is removed again.
+func TestALargeWebsiteImportIsNotRefusedForItsSize(t *testing.T) {
+	handler, sm, database := uploadRouter(t)
+	spool := emptySpool(t)
+	// The test router allows 1 MiB per media file.
+	body, contentType := multipartUpload(t, nil, "bundle", "site.zip", make([]byte, 33<<20))
+
+	admin := seedUser(t, handler, sm, database, "import-admin@test", "admin")
+	rec, read := send(handler, "/admin/websites/import", body, contentType, int64(len(body)), admin)
+	// No CSRF token is sent: the answer is that check's, after the whole body.
+	if rec.Code != http.StatusForbidden || read != int64(len(body)) {
+		t.Errorf("admin: status %d to %q after %d bytes; want the upload taken and the token asked for",
+			rec.Code, rec.Header().Get("Location"), read)
+	}
+	assertSpoolEmpty(t, spool, "admin")
+
+	editor := seedUser(t, handler, sm, database, "import-editor@test", "editor")
+	rec, read = send(handler, "/admin/websites/import", body, contentType, int64(len(body)), editor)
+	if rec.Code != http.StatusRequestEntityTooLarge || read != 0 {
+		t.Errorf("editor: status %d after %d bytes; want 413 with nothing read", rec.Code, read)
+	}
+	assertSpoolEmpty(t, spool, "editor")
+}
