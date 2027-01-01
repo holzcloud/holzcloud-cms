@@ -136,7 +136,8 @@ func (g *oauthRig) authorize(t *testing.T, challenge string, canWrite bool) (str
 	if err != nil {
 		t.Fatalf("ParseAuthRequest: %v", err)
 	}
-	target, err := g.o.Grant(context.Background(), req, g.siteID, canWrite, g.userID)
+	target, err := g.o.Grant(context.Background(), req,
+		Consent{WebsiteID: g.siteID, CanWrite: canWrite, UserID: g.userID})
 	if err != nil {
 		t.Fatalf("Grant: %v", err)
 	}
@@ -296,7 +297,7 @@ func TestOAuthConfidentialClient(t *testing.T) {
 		"response_type": {"code"}, "client_id": {id}, "redirect_uri": {testRedirect},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"},
 	})
-	target, _ := g.o.Grant(context.Background(), req, 0, false, g.userID)
+	target, _ := g.o.Grant(context.Background(), req, Consent{UserID: g.userID})
 	u, _ := url.Parse(target)
 	code := u.Query().Get("code")
 

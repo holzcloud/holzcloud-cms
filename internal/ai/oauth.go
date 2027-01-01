@@ -361,18 +361,30 @@ func (a *AuthRequest) DenyURL() string {
 	return withQuery(a.RedirectURI, v)
 }
 
+// Consent is what the operator chose on the consent page.
+type Consent struct {
+	// WebsiteID is 0 for every website.
+	WebsiteID int64
+	CanWrite  bool
+	// CustomerData lets the key see the customers in orders. It comes from the
+	// operator's checkbox and never from the assistant's address.
+	CustomerData bool
+	UserID       int64
+}
+
 // Grant records the operator's yes and returns where to send the browser.
-func (o *OAuth) Grant(ctx context.Context, a *AuthRequest, websiteID int64, canWrite bool, userID int64) (string, error) {
+func (o *OAuth) Grant(ctx context.Context, a *AuthRequest, c Consent) (string, error) {
 	code := codePrefix + randomString(32)
 	var site any
-	if websiteID > 0 {
-		site = websiteID
+	if c.WebsiteID > 0 {
+		site = c.WebsiteID
 	}
 	_, err := o.Store.DB.Write.ExecContext(ctx,
-		`INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, challenge, website_id, can_write, user_id, expires_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		hash(code), a.Client.ID, a.RedirectURI, a.Challenge, site, boolToInt(canWrite), userID,
-		o.now().Add(CodeLifetime).Format(timeLayout))
+		`INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, challenge, website_id, can_write, user_id,
+		                          expires_at, can_read_customers)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		hash(code), a.Client.ID, a.RedirectURI, a.Challenge, site, boolToInt(c.CanWrite), c.UserID,
+		o.now().Add(CodeLifetime).Format(timeLayout), boolToInt(c.CustomerData))
 	if err != nil {
 		return "", fmt.Errorf("store code: %w", err)
 	}
@@ -435,14 +447,14 @@ func (o *OAuth) exchangeCode(w http.ResponseWriter, r *http.Request, client *Cli
 	var (
 		clientID, redirect, challenge, expires string
 		websiteID                              *int64
-		canWrite                               int
+		canWrite, customers                    int
 	)
 	// Deleted as it is read: a code is good for exactly one exchange, and two
 	// requests racing with the same code cannot both find it.
 	err := o.Store.DB.Write.QueryRowContext(r.Context(),
 		`DELETE FROM oauth_codes WHERE code_hash = $1
-		 RETURNING client_id, redirect_uri, challenge, website_id, can_write, expires_at`,
-		hash(code)).Scan(&clientID, &redirect, &challenge, &websiteID, &canWrite, &expires)
+		 RETURNING client_id, redirect_uri, challenge, website_id, can_write, expires_at, can_read_customers`,
+		hash(code)).Scan(&clientID, &redirect, &challenge, &websiteID, &canWrite, &expires, &customers)
 	if err != nil {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "the code is unknown or already used")
 		return
@@ -472,10 +484,11 @@ func (o *OAuth) exchangeCode(w http.ResponseWriter, r *http.Request, client *Cli
 	}
 	now := o.now()
 	_, err = o.Store.DB.Write.ExecContext(r.Context(),
-		`INSERT INTO ai_tokens (name, token_hash, website_id, can_write, is_admin, expires_at, client_id, refresh_hash, refresh_expires_at)
-		 VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8)`,
+		`INSERT INTO ai_tokens (name, token_hash, website_id, can_write, is_admin, expires_at, client_id, refresh_hash,
+		                        refresh_expires_at, can_read_customers)
+		 VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9)`,
 		client.Name, hash(access), site, canWrite, now.Add(AccessLifetime).Format(timeLayout),
-		client.ID, hash(refresh), now.Add(RefreshLifetime).Format(timeLayout))
+		client.ID, hash(refresh), now.Add(RefreshLifetime).Format(timeLayout), customers)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error", "the key could not be stored")
 		return

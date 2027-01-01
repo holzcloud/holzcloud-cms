@@ -46,6 +46,16 @@ SPDX-License-Identifier: AGPL-3.0-only
             </p>
         </div>
 
+        <div class="form-group">
+            <label class="form-check">
+                <input type="checkbox" name="kundendaten" value="1">
+                <span class="form-check-label">{{t "May see the customers in orders: name, e-mail, address and phone"}}</span>
+            </label>
+            <p class="form-hint text-muted">
+                {{t "Leave it off unless the assistant needs it. Without it an order shows its lines, totals and payment, but not who placed it. An assistant that runs at a provider passes what it reads on to that provider."}}
+            </p>
+        </div>
+
         <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Connect"}}</button>
         <a href="{{.Request.DenyURL}}" class="btn">{{t "Refuse"}}</a>
     </form>

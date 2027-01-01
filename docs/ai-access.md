@@ -99,8 +99,10 @@ take a pasted key. They connect to an MCP server only through OAuth, and since
    `/oauth/register` and opens `/oauth/authorize` in the browser.
 3. That address leads to the consent page, `/admin/ai/verbinden`. Sign in if
    needed (the page is remembered through password and second factor), confirm
-   the password, and choose the website and the rights. *Connect* sends the
-   browser back to the assistant.
+   the password, and choose the website and the rights, and whether the
+   assistant may see the [customers in orders](#customers-in-orders) (off unless
+   ticked; the assistant's link cannot tick it). *Connect* sends the browser back
+   to the assistant.
 4. The assistant exchanges the code at `/oauth/token` for a `content` or
    `read` key and uses it like any other.
 

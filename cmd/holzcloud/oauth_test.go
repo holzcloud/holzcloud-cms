@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/alexedwards/scs/v2"
 
+	"github.com/holzcloud/holzcloud-cms/internal/ai"
 	"github.com/holzcloud/holzcloud-cms/internal/auth"
 )
 
@@ -191,5 +193,137 @@ func TestSignInReturnsToTheConsentPage(t *testing.T) {
 		url.Values{"email": {"admin@example.org"}, "password": {"ein sicheres passwort"}}, session)
 	if got := rec.Header().Get("Location"); got != target {
 		t.Fatalf("after signing in: %d %q, want %q", rec.Code, got, target)
+	}
+}
+
+// The customers in orders are granted on the consent page by the operator and by
+// nobody else, and the permission stays with the connection through a renewal.
+func TestConsentGrantsCustomerDataOnlyWhenTicked(t *testing.T) {
+	handler, sm, database := testRouterWith(t, routerTweaks{oauth: true})
+	cookie := seedUser(t, handler, sm, database, "admin@example.org", "admin")
+	if _, err := database.Write.Exec(`UPDATE users SET totp_confirmed_at = '2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	elevate(t, sm, cookie)
+	tokens := ai.NewStore(database)
+	verifier := strings.Repeat("k", 60)
+	sum := sha256.Sum256([]byte(verifier))
+
+	// connect walks one assistant through consent and hands back its refresh
+	// secret and client id. extra is what the operator's form adds.
+	connect := func(extra url.Values) (string, string) {
+		t.Helper()
+		clientID := registerClient(t, handler)
+		q := url.Values{
+			"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {oauthRedirect},
+			"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
+		}
+		// The assistant writes the field into its own link: the page ignores it.
+		rec := oauthRequest(handler, "GET", "/admin/ai/verbinden?"+q.Encode()+"&kundendaten=1", nil, cookie)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("consent page: %d", rec.Code)
+		}
+		inputs := regexp.MustCompile(`<input[^>]*name="kundendaten"[^>]*>`).FindAllString(rec.Body.String(), -1)
+		if len(inputs) != 1 || !strings.Contains(inputs[0], `type="checkbox"`) || strings.Contains(inputs[0], "checked") {
+			t.Fatalf("the consent page has %q, want one unticked checkbox", inputs)
+		}
+
+		form := q
+		form.Set("website", "0")
+		form.Set("rechte", "lesen")
+		for k, v := range extra {
+			form[k] = v
+		}
+		rec = oauthRequest(handler, "POST", "/admin/ai/verbinden", form, cookie)
+		u, _ := url.Parse(rec.Header().Get("Location"))
+		code := u.Query().Get("code")
+		if rec.Code != http.StatusSeeOther || code == "" {
+			t.Fatalf("connect: %d %q", rec.Code, rec.Header().Get("Location"))
+		}
+		rec = oauthRequest(handler, "POST", "/oauth/token", url.Values{
+			"grant_type": {"authorization_code"}, "code": {code},
+			"client_id": {clientID}, "redirect_uri": {oauthRedirect}, "code_verifier": {verifier},
+		}, nil)
+		var tok map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &tok)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("token: %d %s", rec.Code, rec.Body)
+		}
+		return tok["refresh_token"].(string), clientID
+	}
+	newest := func() ai.Token {
+		t.Helper()
+		keys, err := tokens.List(context.Background())
+		if err != nil || len(keys) == 0 {
+			t.Fatalf("keys: %v, %v", keys, err)
+		}
+		return keys[0]
+	}
+
+	connect(nil)
+	if newest().CustomerData {
+		t.Error("a consent without the checkbox grants the customers")
+	}
+	refresh, clientID := connect(url.Values{"kundendaten": {"1"}})
+	if !newest().CustomerData {
+		t.Fatal("a ticked checkbox grants nothing")
+	}
+	rec := oauthRequest(handler, "POST", "/oauth/token", url.Values{
+		"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {clientID},
+	}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("refresh: %d %s", rec.Code, rec.Body)
+	}
+	if !newest().CustomerData {
+		t.Error("the permission is lost on renewal")
+	}
+}
+
+// The key form grants the customers in orders with its checkbox, and the list
+// says which key has them.
+func TestKeyFormGrantsCustomerData(t *testing.T) {
+	handler, sm, database := testRouterWith(t, routerTweaks{oauth: true})
+	cookie := seedUser(t, handler, sm, database, "admin@example.org", "admin")
+	if _, err := database.Write.Exec(`UPDATE users SET totp_confirmed_at = '2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	elevate(t, sm, cookie)
+
+	for name, extra := range map[string]string{"ohne": "", "mit": "1"} {
+		form := url.Values{"name": {name}, "website": {"0"}, "rechte": {"lesen"}, "tage": {"0"}}
+		if extra != "" {
+			form.Set("kundendaten", extra)
+		}
+		if rec := oauthRequest(handler, "POST", "/admin/ai/keys", form, cookie); rec.Code != http.StatusSeeOther {
+			t.Fatalf("create %s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	keys, err := ai.NewStore(database).List(context.Background())
+	if err != nil || len(keys) != 2 {
+		t.Fatalf("keys: %v, %v", keys, err)
+	}
+	for _, k := range keys {
+		if k.CustomerData != (k.Name == "mit") {
+			t.Errorf("key %q: customer data %v", k.Name, k.CustomerData)
+		}
+	}
+
+	rec := oauthRequest(handler, "GET", "/admin/ai", nil, cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("key screen: %d", rec.Code)
+	}
+	rows := 0
+	for _, row := range strings.Split(rec.Body.String(), "<tr>") {
+		if !strings.Contains(row, "/revoke") {
+			continue
+		}
+		rows++
+		has := strings.Contains(row, "with customer data")
+		if want := strings.Contains(row, "<td>mit"); has != want {
+			t.Errorf("badge %v on the row %s", has, row)
+		}
+	}
+	if rows != 2 {
+		t.Errorf("%d key rows", rows)
 	}
 }

@@ -87,10 +87,14 @@ func (h *Handler) HandleAIConnect(w http.ResponseWriter, r *http.Request) error 
 			return nil
 		}
 	}
-	canWrite := r.PostForm.Get("rechte") == "schreiben"
-	userID := h.sm.GetInt64(r.Context(), auth.SessionKeyUserID)
-
-	target, err := h.oauth.Grant(r.Context(), req, websiteID, canWrite, userID)
+	// From the posted form only. The field is not among the request's Values, so
+	// an assistant cannot tick it by writing it into its link.
+	target, err := h.oauth.Grant(r.Context(), req, ai.Consent{
+		WebsiteID:    websiteID,
+		CanWrite:     r.PostForm.Get("rechte") == "schreiben",
+		CustomerData: r.PostForm.Get("kundendaten") == "1",
+		UserID:       h.sm.GetInt64(r.Context(), auth.SessionKeyUserID),
+	})
 	if err != nil {
 		return err
 	}

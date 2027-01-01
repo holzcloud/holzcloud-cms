@@ -136,7 +136,15 @@ func (h *Handler) HandleAIKeyCreate(w http.ResponseWriter, r *http.Request) erro
 		lifetime = time.Duration(days) * 24 * time.Hour
 	}
 
-	secret, token, err := h.aiTokens.Issue(r.Context(), r.FormValue("name"), websiteID, canWrite, lifetime)
+	level := ai.LevelRead
+	if canWrite {
+		level = ai.LevelContent
+	}
+	secret, token, err := h.aiTokens.IssueKey(r.Context(), ai.KeySpec{
+		Name: r.FormValue("name"), WebsiteID: websiteID, Level: level,
+		CustomerData: r.PostFormValue("kundendaten") == "1",
+		Lifetime:     lifetime,
+	})
 	if errors.Is(err, ai.ErrNameMissing) {
 		// The one refusal here that an operator can act on, so the one that
 		// goes through the catalogue. Everything else Issue can fail with is a
