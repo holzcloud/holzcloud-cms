@@ -1034,6 +1034,17 @@ with the apps rather than merely with itself. The QR code is generated and drawn
 as inline SVG; nothing is fetched at page load, and the shared secret is also
 printed in blocks of four for anyone whose camera will not focus.
 
+Setting one up asks for the password, the first time as much as when moving to a
+new device: an open, unattended session must not be able to tie the account to
+somebody else's phone. A new administrator is sent from the setup screen to the
+confirmation screen and back. The one exception is an account that single sign-on
+created and that nobody has set a password for, in a session through the identity
+provider: it knows no password to give, and a factor counts only when signing in
+with one.
+
+A change of password, by any route, ends a setup nobody finished. Its secret has
+been on a screen, so the next visit shows a new one.
+
 Making it compulsory would turn the phone into a single point of failure for the
 whole installation, so there are two ways back:
 

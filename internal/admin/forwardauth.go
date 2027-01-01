@@ -808,7 +808,7 @@ func (h *Handler) provisionSSOUser(r *http.Request, ident *web.Identity, email s
 	// account created for an identity and not linked to it would be reachable
 	// by nobody — harmless, and a row nobody can explain — so a failed link
 	// removes the account like a failed assignment does.
-	if err := h.users.LinkSSO(ctx, id, ident.Username); err != nil {
+	if err := h.users.LinkProvisioned(ctx, id, ident.Username); err != nil {
 		if delErr := h.users.Delete(ctx, id); delErr != nil {
 			slog.Error("single sign-on could not remove an unlinked provisioned account", "via", viaOf(r),
 				"err", delErr, "user_id", id, "username", ident.Username)

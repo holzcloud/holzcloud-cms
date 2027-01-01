@@ -1502,3 +1502,52 @@ func TestTheAdminAnswersOnlyOnItsHost(t *testing.T) {
 		t.Errorf("with the variable unset /admin/login on site.test answered %d, want 200", rec.Code)
 	}
 }
+
+// A new administrator is let onto one screen only until the second factor is
+// set up, and that screen asks for the password first. The way through the real
+// router must not be a circle between the two.
+func TestSecondFactorForcedSetupGoesThroughThePasswordQuestion(t *testing.T) {
+	handler, sm, database := testRouter(t)
+	cookie := seedUser(t, handler, sm, database, "neu@test", "admin")
+
+	redirect := func(method, target string) string {
+		t.Helper()
+		rec := do(handler, method, target, cookie)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("%s %s answered %d, want 303", method, target, rec.Code)
+		}
+		return rec.Header().Get("Location")
+	}
+
+	if to := redirect("GET", "/admin/"); to != auth.SetupPath {
+		t.Fatalf("the start page leads to %q, want the setup screen", to)
+	}
+	confirm := redirect("GET", auth.SetupPath)
+	if !strings.HasPrefix(confirm, auth.ConfirmPath+"?") {
+		t.Fatalf("the setup screen leads to %q, want the confirmation screen", confirm)
+	}
+	if rec := do(handler, "GET", confirm, cookie); rec.Code != http.StatusOK {
+		t.Fatalf("the confirmation screen answered %d to %q, want 200", rec.Code, rec.Header().Get("Location"))
+	}
+
+	form := url.Values{"password": {"ein sicheres passwort"}, "weiter": {auth.SetupPath}}
+	req := httptest.NewRequest(http.MethodPost, auth.ConfirmPath, strings.NewReader(form.Encode()))
+	req.Host = "admin.test"
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if to := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || to != auth.SetupPath {
+		t.Fatalf("confirming answered %d to %q, want the setup screen", rec.Code, to)
+	}
+
+	rec = do(handler, "GET", auth.SetupPath, cookie)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `class="totp-secret"`) {
+		t.Fatalf("the setup screen answered %d without a secret", rec.Code)
+	}
+	for _, path := range []string{"/admin/", "/admin/users", "/admin/konto"} {
+		if to := redirect("GET", path); to != auth.SetupPath {
+			t.Errorf("%s leads to %q after the confirmation, want the setup screen", path, to)
+		}
+	}
+}

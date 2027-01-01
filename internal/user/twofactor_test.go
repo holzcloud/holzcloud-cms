@@ -6,6 +6,11 @@ package user
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -382,5 +387,94 @@ func TestTheSameCodeCannotBeUsedTwiceInParallel(t *testing.T) {
 			t.Fatalf("step %d: %d accepted and %d refused, want exactly one accepted of %d submitting the same code",
 				i, accepted.Load(), refused.Load(), submitters)
 		}
+	}
+}
+
+// A setup nobody finished is a secret somebody may have read. Both ways this
+// package writes a password end it; a confirmed factor is left as it is.
+func TestAPasswordChangeEndsAnUnfinishedSetup(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, s *Store, id int64)
+	}{
+		{"set by the command line or an administrator", func(t *testing.T, s *Store, id int64) {
+			if err := s.SetPassword(context.Background(), id, "ein neues passwort"); err != nil {
+				t.Fatalf("SetPassword: %v", err)
+			}
+		}},
+		{"set through a reset link", func(t *testing.T, s *Store, id int64) {
+			ctx := context.Background()
+			token, _, err := s.IssueToken(ctx, id, PurposeReset)
+			if err != nil {
+				t.Fatalf("IssueToken: %v", err)
+			}
+			if err := s.SetPasswordWithToken(ctx, token, PurposeReset, "ein neues passwort"); err != nil {
+				t.Fatalf("SetPasswordWithToken: %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newTestUserStore(t)
+			ctx := context.Background()
+			id := seedUser(t, s, "tf@test", RoleAdmin)
+			secret, _ := enrol(t, s, id)
+			if _, err := s.BeginTwoFactor(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.DB.Write.ExecContext(ctx, `UPDATE users SET sso_only = 1 WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+
+			tc.change(t, s, id)
+
+			tf, err := s.GetTwoFactor(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tf.PendingSecret != "" {
+				t.Error("the unfinished setup survived the password change")
+			}
+			if !tf.Enabled() || tf.Secret != secret {
+				t.Errorf("the confirmed factor changed: %+v", tf)
+			}
+			only, err := s.SSOOnly(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if only {
+				t.Error("an account with a password somebody chose is still marked single sign-on only")
+			}
+		})
+	}
+}
+
+// Every statement that writes a password writes the two columns that go with
+// it, wherever a later change puts one.
+func TestEveryPasswordUpdateClearsTheUnfinishedSetup(t *testing.T) {
+	statement := regexp.MustCompile("(?is)UPDATE\\s+users\\s+SET\\s+password\\b[^`\"]*")
+	found := 0
+	for _, root := range []string{"../../internal", "../../cmd"} {
+		err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			for _, m := range statement.FindAllString(string(src), -1) {
+				found++
+				if !strings.Contains(m, "totp_pending_secret") || !strings.Contains(m, "sso_only") {
+					t.Errorf("%s writes a password without totp_pending_secret and sso_only: %s", file, m)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if found == 0 {
+		t.Fatal("no statement that writes a password was found; the search is looking for the wrong thing")
 	}
 }

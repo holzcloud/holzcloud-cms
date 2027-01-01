@@ -76,7 +76,8 @@ const ConfirmPath = "/admin/bestaetigen"
 // applies). Since 2026-11-12 it also covers opening the setup
 // screen while a confirmed second factor exists: that screen writes and shows
 // a new device's secret, the first half of moving the account to another
-// phone, so it is asked inside its handler as well. deploy/DEPLOY.md names
+// phone, so it is asked inside its handler as well. Since 2027-01-01 the first
+// factor is asked about too, in the same handler. deploy/DEPLOY.md names
 // this under "Three things single sign-on does not do yet" and gives the way
 // round: `holzcloud user passwd`.
 //
@@ -91,6 +92,12 @@ const ConfirmPath = "/admin/bestaetigen"
 // quietly improved: exempting a single sign-on session from the confirmation.
 // That would take the one question standing in front of the irreversible and
 // remove it for exactly the accounts an operator did not create by hand.
+//
+// The first second factor of such an account is the one thing asked about only
+// where it can be answered: a provisioned account in a session made through the
+// identity provider sets it up without the question. A factor counts only on the
+// password path, and nobody knows that account's password, so what is set up
+// there opens nothing; asking would only keep the person from enrolling.
 func RequireFreshPassword(sm *scs.SessionManager) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

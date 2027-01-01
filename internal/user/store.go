@@ -160,6 +160,42 @@ func (s *Store) LinkSSO(ctx context.Context, id int64, username string) error {
 	return nil
 }
 
+// LinkProvisioned links an account single sign-on has just created, and marks in
+// the same statement that it exists only through it: nobody was told its
+// password. The errors are LinkSSO's.
+func (s *Store) LinkProvisioned(ctx context.Context, id int64, username string) error {
+	if username == "" {
+		return errors.New("link identity: a provisioned account needs an identity")
+	}
+	res, err := s.DB.Write.ExecContext(ctx,
+		`UPDATE users SET sso_username = $1, sso_only = 1 WHERE id = $2`, username, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrSSOUsernameTaken
+		}
+		return fmt.Errorf("link identity: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("link identity: no account %d", id)
+	}
+	return nil
+}
+
+// SSOOnly reports whether an account exists only through single sign-on: it was
+// created by it and nobody has set a password since. An account that does not
+// exist is not one.
+func (s *Store) SSOOnly(ctx context.Context, id int64) (bool, error) {
+	var only bool
+	err := s.DB.Read.QueryRowContext(ctx, `SELECT sso_only FROM users WHERE id = $1`, id).Scan(&only)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read how the account exists: %w", err)
+	}
+	return only, nil
+}
+
 // LinkedIdentity returns the identity an account is linked to, or the empty
 // string when it is linked to none.
 //
@@ -369,11 +405,17 @@ type execer interface {
 }
 
 // writePassword stores the hash of a new password, and ErrNotFound says there
-// is no such account. It is the one place this package writes the password of
-// an existing account, so that a rule about a password change holds for both
-// ways of making one (SetPassword and SetPasswordWithToken).
+// is no such account. It is the one place the password of an existing account is
+// written, so that a rule about a password change holds for every way of making
+// one (StorePasswordHash, SetPassword and SetPasswordWithToken).
+//
+// An unfinished second-factor setup ends with the old password: its secret has
+// been on a screen, and whoever saw it must not find it waiting. A confirmed
+// factor stays. And an account somebody chose a password for is no longer one
+// that exists only through single sign-on.
 func writePassword(ctx context.Context, to execer, id int64, hash string) error {
-	res, err := to.ExecContext(ctx, `UPDATE users SET password = $1 WHERE id = $2`, hash, id)
+	res, err := to.ExecContext(ctx,
+		`UPDATE users SET password = $1, totp_pending_secret = '', sso_only = 0 WHERE id = $2`, hash, id)
 	if err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
@@ -381,6 +423,12 @@ func writePassword(ctx context.Context, to execer, id int64, hash string) error 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// StorePasswordHash stores an already hashed password with everything that goes
+// with a password change. ErrNotFound says there is no such account.
+func (s *Store) StorePasswordHash(ctx context.Context, id int64, hash string) error {
+	return writePassword(ctx, s.DB.Write, id, hash)
 }
 
 // Delete removes a user, refusing to remove the last admin.

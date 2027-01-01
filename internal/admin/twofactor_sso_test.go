@@ -214,7 +214,7 @@ func TestSecondFactorSetupScreenDropsTheCompulsoryWarningForAnSSOAdmin(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, auth.SetupPath, nil)
 			req.Host = "admin.test"
-			rec := serveSignedIn(t, h, sm, h.HandleTwoFactorSetup, req, id, tc.viaSSO)
+			rec := serveSignedIn(t, h, sm, fresh(sm, h.HandleTwoFactorSetup), req, id, tc.viaSSO)
 			got := strings.Contains(rec.Body.String(), "For administrators this step is compulsory")
 			if got != tc.want {
 				t.Errorf("the setup screen's compulsory warning = %v; want %v", got, tc.want)
@@ -355,5 +355,82 @@ func TestSecondFactorRefusalIsTranslated(t *testing.T) {
 	}
 	if !strings.Contains(flash, "holzcloud user 2fa disable") {
 		t.Errorf("the translated refusal lost the way back: %q", flash)
+	}
+}
+
+// An account that exists only through single sign-on has no password anybody
+// knows, so in a session through the identity provider its first factor is set
+// up without the question. Everybody else is asked: the same account in a
+// password session, and an account linked by hand in either.
+func TestOnlyASingleSignOnAccountSetsUpItsFirstFactorWithoutThePassword(t *testing.T) {
+	h, sm, database := newSecondFactorAdmin(t)
+	ctx := context.Background()
+	provisioned := seedSecondFactorAccount(t, h, "sso@test.local", user.RoleEditor)
+	if err := h.users.LinkProvisioned(ctx, provisioned, "sso"); err != nil {
+		t.Fatalf("LinkProvisioned: %v", err)
+	}
+	linked := seedSecondFactorAccount(t, h, "hand@test.local", user.RoleEditor)
+	if err := h.users.LinkSSO(ctx, linked, "hand"); err != nil {
+		t.Fatalf("LinkSSO: %v", err)
+	}
+	setup := func(id int64, viaSSO bool) *httptest.ResponseRecorder {
+		t.Helper()
+		return serveSignedIn(t, h, sm, h.HandleTwoFactorSetup, openSetupScreen(), id, viaSSO)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		id     int64
+		viaSSO bool
+	}{
+		{"provisioned, password session", provisioned, false},
+		{"linked by hand, password session", linked, false},
+		{"linked by hand, through the identity provider", linked, true},
+	} {
+		rec := setup(tc.id, tc.viaSSO)
+		asksForThePassword(t, tc.name, rec.Code, rec.Header().Get("Location"))
+		if p := pendingSecretOf(t, h, tc.id); p != "" {
+			t.Errorf("%s: a pending secret was written: %q", tc.name, p)
+		}
+	}
+
+	rec := setup(provisioned, true)
+	if rec.Code != http.StatusOK || !showsASecret(rec.Body.String()) {
+		t.Errorf("provisioned, through the identity provider: status %d, want the setup screen", rec.Code)
+	}
+
+	// Through OpenID Connect it is the same.
+	h.cfg.SSOEnabled, h.cfg.OIDCEnabled = false, true
+	viaOIDC := func(w http.ResponseWriter, r *http.Request) error {
+		sm.Put(r.Context(), auth.SessionKeyViaOIDC, true)
+		return h.HandleTwoFactorSetup(w, r)
+	}
+	rec = serveSignedIn(t, h, sm, viaOIDC, openSetupScreen(), provisioned, false)
+	if rec.Code != http.StatusOK || !showsASecret(rec.Body.String()) {
+		t.Errorf("provisioned, through OpenID Connect: status %d, want the setup screen", rec.Code)
+	}
+
+	// A confirmed factor is asked about whoever the account is.
+	enableSecondFactor(t, database, provisioned)
+	rec = serveSignedIn(t, h, sm, viaOIDC, openSetupScreen(), provisioned, false)
+	asksForThePassword(t, "a confirmed factor of a provisioned account", rec.Code, rec.Header().Get("Location"))
+}
+
+// The mark the exception rests on is set by provisioning itself.
+func TestAProvisionedAccountIsMarkedSingleSignOnOnly(t *testing.T) {
+	h, sm, database, _, _ := newProvisioningAdmin(t, true)
+	serveForwardAuth(t, h, sm, true, fwdRequest("ada", "ada@example.com", nil))
+
+	u, err := h.users.GetByEmail(context.Background(), "ada@example.com")
+	if err != nil || u == nil {
+		t.Fatalf("no account was provisioned: %v", err)
+	}
+	only, err := h.users.SSOOnly(context.Background(), u.ID)
+	if err != nil || !only {
+		t.Errorf("SSOOnly = %v, %v for a provisioned account, want true", only, err)
+	}
+	byHand := seedAccount(t, database, "grace@example.com", user.RoleEditor)
+	if only, err := h.users.SSOOnly(context.Background(), byHand); err != nil || only {
+		t.Errorf("SSOOnly = %v, %v for an account made by hand, want false", only, err)
 	}
 }

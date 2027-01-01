@@ -462,8 +462,16 @@ sessions; creating an AI key or connecting an assistant; uploading, enabling or
 removing a plugin; uploading a template; clearing the activity log; and, for the
 account's own second factor, switching it off, renewing the recovery codes,
 opening the setup screen while a confirmed factor exists, or replacing a
-confirmed one with a new device. If every administrator came in that
-way, set a password for one of them from the server:
+confirmed one with a new device.
+
+Setting up a *first* second factor is the one exception. The setup screen asks
+for the password, unless both are true: the account was created by single sign-on
+and nobody has set a password for it since, and the session came through the
+identity provider. An account you made yourself and linked with `holzcloud user
+sso` has a password and is asked in either kind of session.
+
+If every administrator came in that way, set a password for one of them from the
+server:
 
 ```bash
 echo -n 'a new password' | sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/data \
@@ -770,8 +778,9 @@ that host (not verified here).
    With `HOLZCLOUD_ADMIN_HOST` preset, open `/admin/setup` on that host; see
    [Admin host](#admin-host).
 4. Your first request after the login leads to the two-factor enrolment
-   (`/admin/2fa/einrichten`). It is compulsory for administrators: scan the code
-   with an authenticator app and keep the recovery codes. If you lose both, see
+   (`/admin/2fa/einrichten`). It first asks for your password again, then shows
+   the code. It is compulsory for administrators: scan the code with an
+   authenticator app and keep the recovery codes. If you lose both, see
    [Locked out of an administrator account](#locked-out-of-an-administrator-account).
 5. Start adding websites, pages, and content
 
@@ -1413,8 +1422,8 @@ sudo -u holzcloud holzcloud user 2fa disable -email admin@example.de
 ```
 
 The account can then sign in with its password alone and will be asked to enrol
-a new authenticator on the next request. Nothing else about the account changes;
-its password is untouched.
+a new authenticator on the next request, after typing the password once more.
+Nothing else about the account changes; its password is untouched.
 
 ### Making a release
 

@@ -85,6 +85,10 @@ func (s *Store) GetTwoFactor(ctx context.Context, userID int64) (*TwoFactor, err
 // a new secret each time would invalidate the QR code the user has already
 // scanned. They would then be told their correct code is wrong, with nothing on
 // screen to explain it.
+//
+// A secret that is reused has been shown before, possibly to somebody else. Two
+// things keep that from mattering: the setup screen asks for the password before
+// it shows one, and a password change empties the slot (writePassword).
 func (s *Store) EnsurePendingSecret(ctx context.Context, userID int64) (string, error) {
 	var pending string
 	err := s.DB.Read.QueryRowContext(ctx,

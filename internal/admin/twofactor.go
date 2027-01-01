@@ -216,18 +216,18 @@ func (h *Handler) HandleTwoFactorSetup(w http.ResponseWriter, r *http.Request) e
 	}
 
 	if r.Method == http.MethodPost {
-		// Activating a new device over a confirmed one hands the account to
-		// whoever holds that device, so it asks for the password first.
+		// Activating a device hands the second step of the account to whoever
+		// holds that device, so it asks for the password first.
 		if !h.secondFactorChangeAllowed(w, r, *userID) {
 			return nil
 		}
 		return h.confirmTwoFactor(w, r, *userID, role, email)
 	}
 
-	// Showing a new device's secret over a confirmed one is the first half of
-	// moving the account to another phone, so it asks for the password before
-	// anything is written or shown. First and forced setup have no confirmed
-	// factor and pass without a question.
+	// Showing a device's secret is the first half of tying the account to that
+	// device, the first one as much as a later one, so it asks for the password
+	// before anything is written or shown. The one exception is decided in
+	// secondFactorChangeAllowed.
 	if !h.secondFactorChangeAllowed(w, r, *userID) {
 		return nil
 	}
@@ -287,29 +287,39 @@ func (h *Handler) confirmTwoFactor(w http.ResponseWriter, r *http.Request, userI
 	return h.showRecoveryCodes(w, r, codes, true)
 }
 
-// secondFactorChangeAllowed asks for the password again before a confirmed
-// second factor is replaced, and reports whether the caller may go on. When it
-// returns false the answer is already written.
+// secondFactorChangeAllowed asks for the password before a second factor is set
+// up or replaced, and reports whether the caller may go on. When it returns
+// false the answer is already written.
 //
-// Only a CONFIRMED factor: an account without one is setting up its first —
-// the forced setup of a new administrator among them — and a question there
-// would stand between that person and the only screen they are let onto.
-// Replacing a confirmed one is the other case entirely: from an unattended
-// session it moves the account to somebody else's phone.
+// Replacing a confirmed factor from an unattended session moves the account to
+// somebody else's phone. Setting up the first one from such a session is no
+// better: the account then asks for a code only the passer-by can give. So both
+// ask, and the forced setup of a new administrator goes through the
+// confirmation screen and comes back (auth.RequireSecondFactor lets that screen
+// through).
+//
+// One exception, for an account without a confirmed factor that exists only
+// through single sign-on, in a session made through the identity provider:
+// nobody knows its password, so the question could not be answered. Both halves
+// are needed. A password session proves somebody knows a password, and an
+// account linked by hand has one.
 func (h *Handler) secondFactorChangeAllowed(w http.ResponseWriter, r *http.Request, userID int64) bool {
 	tf, err := h.users.GetTwoFactor(r.Context(), userID)
 	if err != nil {
 		// A lookup that fails tells nothing about a confirmed factor, and the
 		// write that follows need not fail with it: the recovery codes the
 		// lookup counts live in another table than the pending secret. So it
-		// fails closed, as the rights lookup does — the password is
-		// asked for, which costs a person with no confirmed factor one
-		// question and keeps a confirmed one from moving unasked.
+		// fails closed, as the rights lookup does.
 		slog.Error("two-factor lookup failed; asking for the password", "user_id", userID, "err", err)
 		return auth.EnsureFreshPassword(h.sm, w, r)
 	}
-	if tf == nil || !tf.Enabled() {
-		return true
+	if (tf == nil || !tf.Enabled()) && h.viaIdentityProvider(r) {
+		only, err := h.users.SSOOnly(r.Context(), userID)
+		if err != nil {
+			slog.Error("single sign-on lookup failed; asking for the password", "user_id", userID, "err", err)
+		} else if only {
+			return true
+		}
 	}
 	return auth.EnsureFreshPassword(h.sm, w, r)
 }
