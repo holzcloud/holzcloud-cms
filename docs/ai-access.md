@@ -66,6 +66,10 @@ withheld (`TestCustomerDataNeedsItsOwnPermission`). `key_info`, `list_ai_keys`,
 the key list and `holzcloud ai key list` show which keys have it. An assistant
 that runs at a provider passes what it reads on to that provider.
 
+The permission governs the order tools. `get_mail_status`, which only an admin
+key has, repeats the mail server's last error word for word, and such a refusal
+may name the address it refused.
+
 ### Without the web interface
 
 Everything can be done without ever signing in to the admin. On the server:
