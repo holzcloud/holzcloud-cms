@@ -114,13 +114,49 @@ func Run(ctx context.Context, opt Options) (*Report, error) {
 func prepareDir(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return os.MkdirAll(dir, 0o755)
+		return mkdirPublic(dir)
 	}
 	if err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
 	if len(entries) > 0 {
 		return fmt.Errorf("export: %s is not empty — an export over an old one would keep pages deleted since", dir)
+	}
+	return nil
+}
+
+// The export is meant for somebody else, a web server, while the program itself
+// runs with a umask that keeps its files private. So the modes are set here and
+// not left to the umask.
+const (
+	dirMode  = 0o755
+	fileMode = 0o644
+)
+
+// mkdirPublic creates dir with its missing parents and gives those it created
+// dirMode. A directory that was there before keeps the mode it has.
+func mkdirPublic(dir string) error {
+	var missing []string
+	for p := filepath.Clean(dir); ; p = filepath.Dir(p) {
+		_, err := os.Stat(p)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		missing = append(missing, p)
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return err
+	}
+	for _, p := range missing {
+		if err := os.Chmod(p, dirMode); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -363,10 +399,13 @@ func (c *crawler) writeFile(rel string, body []byte) error {
 	if !strings.HasPrefix(full, root) {
 		return fmt.Errorf("export: %s would lie outside the target directory", rel)
 	}
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+	if err := mkdirPublic(filepath.Dir(full)); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
-	if err := os.WriteFile(full, body, 0o644); err != nil {
+	if err := os.WriteFile(full, body, fileMode); err != nil {
+		return fmt.Errorf("export: %w", err)
+	}
+	if err := os.Chmod(full, fileMode); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
 	c.written[rel] = true

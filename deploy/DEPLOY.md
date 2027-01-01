@@ -122,7 +122,7 @@ sudo chmod 755 /opt/holzcloud/deploy/backup.sh /opt/holzcloud/deploy/restore.sh
 # Set ownership: the service writes the data directory, and the backup unit,
 # which runs as the same user, writes the backups directory
 sudo chown -R holzcloud:holzcloud /opt/holzcloud/data /opt/holzcloud/backups
-sudo chmod 700 /opt/holzcloud/backups
+sudo chmod 700 /opt/holzcloud/data /opt/holzcloud/backups
 ```
 
 Everything the later sections run lives under `/opt/holzcloud/deploy`: the backup
@@ -154,6 +154,16 @@ sudo cp ~/deploy/holzcloud.service /etc/systemd/system/holzcloud.service
 sudo systemctl daemon-reload && sudo systemctl restart holzcloud
 journalctl -u holzcloud -n 50      # a blocked call shows up here as a start failure
 systemd-analyze security holzcloud # the exposure score should have dropped
+```
+
+An installation made before the data directory was closed to other accounts
+takes the new backup unit and closes the directory once. Files that already exist
+keep their mode; the directory keeps other accounts away from them.
+
+```bash
+sudo cp ~/deploy/holzcloud-backup.service /etc/systemd/system/holzcloud-backup.service
+sudo chmod 700 /opt/holzcloud/data
+sudo systemctl daemon-reload
 ```
 
 ## Environment Variables

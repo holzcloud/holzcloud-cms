@@ -92,6 +92,10 @@ type routerTweaks struct {
 	// adminHost is HOLZCLOUD_ADMIN_HOST. The zero value is the variable unset,
 	// which is what the whole existing suite gets.
 	adminHost string
+	// csrf puts the real CSRF protection in place of the pass-through.
+	csrf bool
+	// maxVideoSize sets MaxVideoSize in the configuration.
+	maxVideoSize int64
 }
 
 var (
@@ -146,6 +150,7 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 		DataDir: dir, MaxMediaSize: 1 << 20, MaxTemplateSize: 1 << 20,
 		SSOEnabled: tw.ssoEnabled, SSOSecret: tw.ssoSecret,
 		Secure: tw.secure, AdminHost: tw.adminHost, HSTSMaxAge: tw.hstsMaxAge,
+		MaxVideoSize: tw.maxVideoSize,
 	}
 	domainStore := domain.NewStore(database)
 	tmplStore := tmplmgr.NewStore(database, dir)
@@ -214,6 +219,10 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 		cartStore = shop.NewCartStore(productStore)
 		orderStore = shop.NewOrderStore(cartStore)
 	}
+	csrfMiddleware := passthrough
+	if tw.csrf {
+		csrfMiddleware = newCSRFMiddleware([]byte("0123456789abcdef0123456789abcdef"), tw.secure)
+	}
 	handler, err := newRouter(routerDeps{
 		productStore:    productStore,
 		cartStore:       cartStore,
@@ -224,7 +233,7 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 		database:        database,
 		sm:              sm,
 		adminHandler:    adminHandler,
-		csrfMiddleware:  passthrough,
+		csrfMiddleware:  csrfMiddleware,
 		setupGuard:      guard,
 		clientIP:        tw.clientIP,
 		domainStore:     domainStore,

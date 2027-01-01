@@ -43,6 +43,7 @@ sudo mkdir -p /opt/holzcloud/data /opt/holzcloud/backups
 sudo cp /tmp/holzcloud /opt/holzcloud/holzcloud
 sudo cp -r /tmp/deploy /opt/holzcloud/deploy
 sudo chown -R holzcloud:holzcloud /opt/holzcloud/data /opt/holzcloud/backups
+sudo chmod 700 /opt/holzcloud/data /opt/holzcloud/backups
 
 # 3. Install the systemd service
 sudo cp /tmp/deploy/holzcloud.service /etc/systemd/system/
@@ -90,7 +91,9 @@ The unit also limits socket families, system calls and capabilities and sets
 `UMask=0077`. `ReadWritePaths` lists `/opt/holzcloud/data`; a data directory
 elsewhere means editing that line. An existing installation copies the new unit,
 runs `sudo systemctl daemon-reload && sudo systemctl restart holzcloud`, then
-checks `journalctl -u holzcloud` and `systemd-analyze security holzcloud`.
+checks `journalctl -u holzcloud` and `systemd-analyze security holzcloud`. The
+program sets this umask itself, in a container and as a subcommand too; only
+`holzcloud export` writes files others can read.
 
 Behind TLS, set `HOLZCLOUD_SECURE=true` so cookies are marked Secure. See
 [configuration](configuration.md).
