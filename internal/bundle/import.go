@@ -552,13 +552,17 @@ func importMedia(ctx context.Context, s Stores, websiteID int64, zr *zip.Reader,
 			}
 		}
 
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		// The camera data comes off as on upload, and only after the checksum:
+		// that one belongs to the bytes in the archive, the record to the bytes
+		// on the disk.
+		stored, hash, err := media.StoreStripped(data, mimeType, filepath.Join(dir, name), MaxMediaBytes)
+		if err != nil {
 			report.warnf(i18n.N("file %q could not be stored: %v"), entry.Filename, err)
 			continue
 		}
 
 		created, err := s.Media.Create(ctx, websiteID, name, entry.OriginalName,
-			mimeType, int64(len(data)), hashBytes(data))
+			mimeType, stored, hash)
 		if err != nil {
 			report.warnf(i18n.N("file %q could not be recorded: %v"), entry.Filename, err)
 			continue

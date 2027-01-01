@@ -236,14 +236,7 @@ func (in *Intake) KeepPending(ctx context.Context, store *Store, websiteID int64
 	if source == nil {
 		return nil, fmt.Errorf("upload failed: %w", stripErr)
 	}
-	// A strip that failed is not an upload that failed: the file is stored as it
-	// came, which is what PrepareUpload documents. But the operator learns of it,
-	// because that file may still carry its camera data. The kind and the
-	// error, never the sender's file name.
-	if stripErr != nil {
-		slog.Warn("upload: camera metadata could not be removed; the file is stored as it came",
-			"mime", in.MimeType, "error", stripErr)
-	}
+	warnUnstripped(in.MimeType, stripErr)
 
 	destPath := filepath.Join(dataDir, "media", strconv.FormatInt(websiteID, 10), in.Filename)
 	written, hash, err := StoreFile(source, destPath, in.limit)
@@ -308,6 +301,34 @@ func (s *Pending) Abandon() {
 	s.tx = nil
 	tx.Rollback()
 	os.Remove(s.destPath)
+}
+
+// StoreStripped removes the camera data from a file and stores it at destPath.
+// It returns the size and the SHA-256 of the stored bytes, which are what a
+// record of the file has to carry.
+//
+// data may be modified in place: the MP4 strip does that.
+//
+// This is for a file whose name is already decided, such as one from a website
+// archive. An upload goes through Intake. It lives in this file so that the
+// strip and the store stay together.
+func StoreStripped(data []byte, mimeType, destPath string, maxSize int64) (int64, string, error) {
+	source, stripErr := prepareBytes(data, mimeType)
+	warnUnstripped(mimeType, stripErr)
+	return StoreFile(source, destPath, maxSize)
+}
+
+// warnUnstripped reports a strip that failed, and does nothing for err == nil.
+//
+// A strip that failed is not an upload that failed: the file is stored as it
+// came, which is what PrepareUpload documents. But the operator learns of it,
+// because that file may still carry its camera data. The kind and the error,
+// never the sender's file name.
+func warnUnstripped(mimeType string, err error) {
+	if err != nil {
+		slog.Warn("upload: camera metadata could not be removed; the file is stored as it came",
+			"mime", mimeType, "error", err)
+	}
 }
 
 // readSpool reads a spool file whole into a buffer of its size, and refuses

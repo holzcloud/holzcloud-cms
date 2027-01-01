@@ -39,7 +39,8 @@ Travelling: settings **including the site's further languages**, design tokens,
 pages and posts as **Markdown**, pages built from **blocks** with the blocks
 themselves, the website's own **fields**, **content kinds** and **block kinds**,
 menus (nested, pointing at pages by slug, one per language), snippets, labels and
-every media file with its description and a SHA-256.
+every media file with its description and a SHA-256. On import, camera data is
+removed from pictures and videos [as on upload](publishing.md#media).
 
 **Privacy.** A bundle carries the website's privacy requests and opt-outs with
 the dates they arrived and were answered, and for a request about one's data
