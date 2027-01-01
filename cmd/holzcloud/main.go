@@ -100,6 +100,9 @@ func exitStatus(err error) int {
 }
 
 func main() {
+	// First, before anything can create a file.
+	restrictFileMode()
+
 	// Subcommands run without an HTTP server. This is the recovery path: a
 	// locked-out operator has no way back through the web interface, because
 	// /admin/setup 404s once a user exists and there is no reset route.
