@@ -81,6 +81,7 @@ fi
 
 wait
 for r in "$out"/*.res; do
+	[ -e "$r" ] || continue
 	n=$(basename "$r" .res)
 	if [ "$(cat "$r")" = ok ]; then echo "ok    $n"; else echo "FAIL  $n"; sed 's/^/      /' "$out/$n.log" | tail -15; fail=1; fi
 done
