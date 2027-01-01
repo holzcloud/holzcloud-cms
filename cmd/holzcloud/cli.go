@@ -48,7 +48,7 @@ Usage:
                                     -copy: the database is a throwaway copy, migrated without a pre-upgrade snapshot
   holzcloud template check <path>   check a template directory or .zip
   holzcloud template spec           print the template authoring specification
-  holzcloud ai key create           create a key for an AI assistant (-name, -level read|content|admin)
+  holzcloud ai key create           create a key for an AI assistant (-name, -level read|content|admin, -customer-data)
   holzcloud ai key list|revoke <id> show or withdraw the keys
   holzcloud export -website <id|domain> <dir>
                                     write a website as plain HTML files

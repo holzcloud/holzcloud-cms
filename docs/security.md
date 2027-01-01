@@ -589,7 +589,10 @@ refused with the read-only sentence (`TestAnEditorWithoutThePublishingRightCanno
 over the assistant connection: a person's data, the requests and the opt-outs
 stay in the admin, and the one privacy tool an AI key has is
 `get_processing_record` ([below](#record-of-processing-activities);
-`TestNoToolReturnsAPersonsData`, `TestThePrivacyScreenIsNotOverMCP`).
+`TestNoToolReturnsAPersonsData`, `TestThePrivacyScreenIsNotOverMCP`). An
+order's customer is shown over that connection only to a key that was granted
+the [permission to see customers](ai-access.md#customers-in-orders)
+(`TestCustomerDataNeedsItsOwnPermission`).
 
 ### Finding one person's data
 

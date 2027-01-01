@@ -33,7 +33,7 @@ A key has one of three levels:
 
 | Level | May | Where it is made |
 |---|---|---|
-| `read` | read everything the key's website(s) hold | admin (*AI access*) or command line |
+| `read` | read everything the key's website(s) hold, [customers in orders](#customers-in-orders) apart | admin (*AI access*) or command line |
 | `content` | also write: pages, media, menus, design, shop … | admin (*AI access*) or command line |
 | `admin` | also manage the installation: users, keys, plugins, languages, brand | **command line only** |
 
@@ -48,6 +48,23 @@ A key is not bound by any person's publishing right
 ([rights per person](security.md#rights-per-person)): it belongs to no person,
 and only an administrator can issue one — on the command line, under *AI access*
 or by saying yes on the OAuth consent screen. A `content` key may publish.
+
+### Customers in orders
+
+Who placed an order is a permission of its own, beside the level. It is off by
+default for every key, an `admin` key and every key issued before this
+permission existed included, and it cannot be added to an existing key: issue a
+new one. It is granted on the *New key* form, on the OAuth consent page or with
+`holzcloud ai key create -customer-data`; no tool grants it.
+
+Without it `list_orders` and `get_order` give the number, the status, the
+payment and the totals, and `get_order` the lines, the tax per rate and the
+mails with their kind and state — but no name, e-mail address, postal address,
+phone number or note, and for a mail neither recipient nor subject nor the mail
+server's error text, only that it failed. The answer says that the customer is
+withheld (`TestCustomerDataNeedsItsOwnPermission`). `key_info`, `list_ai_keys`,
+the key list and `holzcloud ai key list` show which keys have it. An assistant
+that runs at a provider passes what it reads on to that provider.
 
 ### Without the web interface
 
@@ -191,10 +208,12 @@ the texts are in the website's main language. What the program cannot know —
 hosting and mail provider, the server's country, a data protection officer, TLS
 at the proxy — comes back marked as to be filled in. The record describes the
 website and holds nobody's data, so every key with access to the website may
-read it. A person's data is not reachable over MCP at all: searching by
-address, the access export and the printable answer, correction, erasure and
-the privacy requests stay in the admin, where somebody has checked who is
-asking (`TestNoToolReturnsAPersonsData`).
+read it. The Privacy screens have no tool: searching by address, the access
+export and the printable answer, correction, erasure and the privacy requests
+stay in the admin, where somebody has checked who is asking
+(`TestNoToolReturnsAPersonsData`). An order's customer is shown only to a key
+with the [permission to see customers](#customers-in-orders)
+(`TestCustomerDataNeedsItsOwnPermission`).
 
 `create_ai_key` issues `read` and `content` keys only; `revoke_ai_key` refuses
 the key that calls it, so an assistant cannot cut its own connection halfway

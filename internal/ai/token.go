@@ -66,10 +66,13 @@ type Token struct {
 	CanWrite  bool
 	// Admin keys may also manage users, plugins and further keys. They reach
 	// every website and are only ever created on the server's command line.
-	Admin      bool
-	LastUsedAt *time.Time
-	ExpiresAt  *time.Time
-	CreatedAt  time.Time
+	Admin bool
+	// CustomerData lets a key see who placed an order: name, e-mail, address,
+	// phone and note. No level implies it.
+	CustomerData bool
+	LastUsedAt   *time.Time
+	ExpiresAt    *time.Time
+	CreatedAt    time.Time
 	// ClientID is set for a key an assistant received through OAuth. Its
 	// ExpiresAt is then the hour the current key lasts, not the end of the
 	// connection: the client renews it on its own.
@@ -88,6 +91,8 @@ type Scope struct {
 	WebsiteID int64
 	CanWrite  bool
 	Admin     bool
+	// CustomerData is read by the order tools, and by nothing that changes it.
+	CustomerData bool
 }
 
 // MayAdmin returns nil when this key may manage the installation.
@@ -182,13 +187,32 @@ func (s *Store) Issue(ctx context.Context, name string, websiteID int64, canWrit
 // cannot keep.
 var ErrAdminNeedsAll = errors.New("an admin key reaches every website; leave the website out")
 
-// IssueLevel creates a key of a given level and returns the secret, once.
+// IssueLevel creates a key of a given level and returns the secret, once. The
+// key does not see the customers in orders; IssueKey is the way to grant that.
 func (s *Store) IssueLevel(ctx context.Context, name string, websiteID int64, level Level, lifetime time.Duration) (string, *Token, error) {
+	return s.IssueKey(ctx, KeySpec{Name: name, WebsiteID: websiteID, Level: level, Lifetime: lifetime})
+}
+
+// KeySpec is everything a new key is made from.
+type KeySpec struct {
+	Name string
+	// WebsiteID is 0 for every website.
+	WebsiteID int64
+	Level     Level
+	// CustomerData lets the key see the customers in orders.
+	CustomerData bool
+	// Lifetime of zero means the key does not expire.
+	Lifetime time.Duration
+}
+
+// IssueKey creates a key as spec describes it and returns the secret, once.
+func (s *Store) IssueKey(ctx context.Context, spec KeySpec) (string, *Token, error) {
+	websiteID, level, lifetime := spec.WebsiteID, spec.Level, spec.Lifetime
 	if level == LevelAdmin && websiteID > 0 {
 		return "", nil, ErrAdminNeedsAll
 	}
 	canWrite := level >= LevelContent
-	name = strings.TrimSpace(name)
+	name := strings.TrimSpace(spec.Name)
 	if name == "" {
 		return "", nil, ErrNameMissing
 	}
@@ -212,9 +236,10 @@ func (s *Store) IssueLevel(ctx context.Context, name string, websiteID int64, le
 	}
 
 	res, err := s.DB.Write.ExecContext(ctx,
-		`INSERT INTO ai_tokens (name, token_hash, website_id, can_write, is_admin, expires_at)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
-		name, hash(secret), site, boolToInt(canWrite), boolToInt(level == LevelAdmin), expires)
+		`INSERT INTO ai_tokens (name, token_hash, website_id, can_write, is_admin, expires_at, can_read_customers)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		name, hash(secret), site, boolToInt(canWrite), boolToInt(level == LevelAdmin), expires,
+		boolToInt(spec.CustomerData))
 	if err != nil {
 		return "", nil, fmt.Errorf("store key: %w", err)
 	}
@@ -243,11 +268,13 @@ func (s *Store) Verify(ctx context.Context, secret string) (Scope, error) {
 		websiteID *int64
 		canWrite  int
 		isAdmin   int
+		customers int
 		expires   *string
 	)
 	err := s.DB.Read.QueryRowContext(ctx,
-		`SELECT id, name, website_id, can_write, is_admin, expires_at FROM ai_tokens WHERE token_hash = $1`,
-		hash(secret)).Scan(&id, &name, &websiteID, &canWrite, &isAdmin, &expires)
+		`SELECT id, name, website_id, can_write, is_admin, expires_at, can_read_customers
+		 FROM ai_tokens WHERE token_hash = $1`,
+		hash(secret)).Scan(&id, &name, &websiteID, &canWrite, &isAdmin, &expires, &customers)
 	if err != nil {
 		return Scope{}, ErrBadToken
 	}
@@ -257,7 +284,8 @@ func (s *Store) Verify(ctx context.Context, secret string) (Scope, error) {
 		}
 	}
 
-	scope := Scope{TokenID: id, Name: name, CanWrite: canWrite == 1 || isAdmin == 1, Admin: isAdmin == 1}
+	scope := Scope{TokenID: id, Name: name, CanWrite: canWrite == 1 || isAdmin == 1, Admin: isAdmin == 1,
+		CustomerData: customers == 1}
 	if websiteID != nil {
 		scope.WebsiteID = *websiteID
 	}
@@ -278,7 +306,8 @@ func (s *Store) Touch(ctx context.Context, id int64) {
 // List returns the keys, newest first.
 func (s *Store) List(ctx context.Context) ([]Token, error) {
 	rows, err := s.DB.Read.QueryContext(ctx,
-		`SELECT id, name, website_id, can_write, is_admin, last_used_at, expires_at, created_at, client_id
+		`SELECT id, name, website_id, can_write, is_admin, last_used_at, expires_at, created_at, client_id,
+		        can_read_customers
 		 FROM ai_tokens ORDER BY id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("read key: %w", err)
@@ -299,7 +328,8 @@ func (s *Store) List(ctx context.Context) ([]Token, error) {
 // Get returns one key.
 func (s *Store) Get(ctx context.Context, id int64) (*Token, error) {
 	row := s.DB.Read.QueryRowContext(ctx,
-		`SELECT id, name, website_id, can_write, is_admin, last_used_at, expires_at, created_at, client_id
+		`SELECT id, name, website_id, can_write, is_admin, last_used_at, expires_at, created_at, client_id,
+		        can_read_customers
 		 FROM ai_tokens WHERE id = $1`, id)
 	t, err := scanToken(row)
 	if err != nil {
@@ -327,8 +357,10 @@ func scanToken(row interface{ Scan(...any) error }) (Token, error) {
 		expires   *string
 		created   string
 		clientID  *string
+		customers int
 	)
-	if err := row.Scan(&t.ID, &t.Name, &websiteID, &canWrite, &isAdmin, &lastUsed, &expires, &created, &clientID); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &websiteID, &canWrite, &isAdmin, &lastUsed, &expires, &created, &clientID,
+		&customers); err != nil {
 		return Token{}, err
 	}
 	if clientID != nil {
@@ -339,6 +371,7 @@ func scanToken(row interface{ Scan(...any) error }) (Token, error) {
 	}
 	t.CanWrite = canWrite == 1 || isAdmin == 1
 	t.Admin = isAdmin == 1
+	t.CustomerData = customers == 1
 	t.LastUsedAt = parseTime(lastUsed)
 	t.ExpiresAt = parseTime(expires)
 	t.CreatedAt, _ = time.Parse(timeLayout, created)
