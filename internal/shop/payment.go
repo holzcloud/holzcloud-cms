@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -176,14 +175,7 @@ func askGateway(ctx context.Context, payments *payrexx.Client, reference string)
 	if err != nil {
 		return nil, errors.New("the payment reference is unreadable")
 	}
-	gw, err := payments.GetGateway(ctx, id)
-	// A failed request carries its address, and the address carries the
-	// request's signature. Only the cause goes on to the log.
-	var request *url.Error
-	if errors.As(err, &request) {
-		return nil, request.Err
-	}
-	return gw, err
+	return payments.GetGateway(ctx, id)
 }
 
 // expire cancels one unpaid order and returns its goods. The conditions stand
