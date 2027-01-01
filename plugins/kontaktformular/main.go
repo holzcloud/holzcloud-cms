@@ -520,27 +520,7 @@ func draw(d data) string {
 			fieldAttach, extra, e(plugin.Tf("at most %d files", maxAttachments)))
 	}
 
-	if d.Consent != "" {
-		wrong := d.ErrorField == fieldConsent && d.IsError
-		class := "contact-form__consent"
-		extra := ""
-		if wrong {
-			class += " contact-form__field--wrong"
-			extra = ` aria-invalid="true" aria-describedby="cf-consent-why"`
-		}
-		fmt.Fprintf(&b, `<div class="%s">`, class)
-		if wrong {
-			fmt.Fprintf(&b, `<p class="contact-form__why" id="cf-consent-why" role="alert">%s</p>`,
-				e(d.Hint))
-		}
-		// The sentence stands beside the box and is not a link to a sentence.
-		// Whoever has to follow a link to find out what they are agreeing to
-		// has not agreed to it; an operator who wants a link puts one inside
-		// their own sentence, which is why this goes through th.
-		fmt.Fprintf(&b, `<label for="cf-consent"><input type="checkbox" id="cf-consent" `+
-			`name="%s" value="1" required%s> <span>%s</span></label></div>`,
-			fieldConsent, extra, d.Consent)
-	}
+	drawConsent(&b, d, "cf-consent", true)
 
 	fmt.Fprintf(&b, `<button type="submit" class="contact-form__submit">%s</button>`,
 		e(plugin.T("Send message")))
@@ -551,6 +531,39 @@ func draw(d data) string {
 	}
 	b.WriteString(`</form>`)
 	return b.String()
+}
+
+// drawConsent draws the operator's sentence and its tick box, when they ask for
+// consent. Every form that can be sent draws it, because a submission without
+// the tick is refused. id is the box's, and sayWhy puts the refusal under the
+// box for a form that does not show it at its top.
+func drawConsent(b *strings.Builder, d data, id string, sayWhy bool) {
+	if d.Consent == "" {
+		return
+	}
+	e := html.EscapeString
+	wrong := d.ErrorField == fieldConsent && d.IsError
+	class := "contact-form__consent"
+	extra := ""
+	if wrong {
+		class += " contact-form__field--wrong"
+		extra = ` aria-invalid="true"`
+		if sayWhy {
+			extra += ` aria-describedby="` + e(id) + `-why"`
+		}
+	}
+	fmt.Fprintf(b, `<div class="%s">`, class)
+	if wrong && sayWhy {
+		fmt.Fprintf(b, `<p class="contact-form__why" id="%s-why" role="alert">%s</p>`,
+			e(id), e(d.Hint))
+	}
+	// The sentence stands beside the box and is not a link to a sentence.
+	// Whoever has to follow a link to find out what they are agreeing to
+	// has not agreed to it; an operator who wants a link puts one inside
+	// their own sentence, which is why this goes through th.
+	fmt.Fprintf(b, `<label for="%s"><input type="checkbox" id="%s" `+
+		`name="%s" value="1" required%s> <span>%s</span></label></div>`,
+		e(id), e(id), fieldConsent, extra, d.Consent)
 }
 
 // --- die Zeitmarke ----------------------------------------------------------

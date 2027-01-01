@@ -425,6 +425,47 @@ func TestEigenesFormularVonEndeZuEnde(t *testing.T) {
 	}
 }
 
+// With a consent sentence set, an assembled form draws the box for it, and what
+// is sent with the tick arrives.
+func TestAnAssembledFormAsksForTheConsentItRequires(t *testing.T) {
+	h, database, ws, manager := formularAufbau(t)
+	ctx := context.Background()
+	admin := func(form url.Values) {
+		t.Helper()
+		if _, err := manager.Admin(ctx, "kontaktformular", plugin.AdminIn{
+			WebsiteID: ws.ID, Method: "POST", Form: form,
+		}); err != nil {
+			t.Fatalf("Admin: %v", err)
+		}
+	}
+	admin(url.Values{"neues_formular": {"Hoffest"}})
+	admin(url.Values{"kennung": {"hoffest"}, "name": {"Hoffest"}, "feldaktion": {"neu"}})
+	admin(url.Values{"kennung": {"hoffest"}, "name": {"Hoffest"},
+		"fe0.beschriftung": {"Dein Name"}, "fe0.art": {"text"}, "sichern": {"1"}})
+	admin(url.Values{"einwilligungstext": {"Ich bin einverstanden."}, "einwilligung_sichern": {"1"}})
+
+	drawn := manager.FilterContent(ctx, ws.ID, plugin.ContentIn{
+		WebsiteID: ws.ID, Slug: "hoffest", Title: "Hoffest", Path: "/hoffest", Lang: "de",
+		HTML: "<p>[[formular:hoffest]]</p>",
+	})
+	if !strings.Contains(drawn, `name="einwilligung"`) || !strings.Contains(drawn, "Ich bin einverstanden.") {
+		t.Fatalf("the assembled form does not ask for the consent:\n%s", drawn)
+	}
+
+	rec := submit(t, h, ws, url.Values{
+		"seite": {"hoffest"}, "formular": {"hoffest"}, "sprache": {"de"},
+		"gestellt":     {timeToken(t, database, -10*time.Second)},
+		"f_dein-name":  {"Eva Muster"},
+		"einwilligung": {"1"},
+	})
+	if ort := rec.Header().Get("Location"); !strings.Contains(ort, "formular=gesendet") {
+		t.Errorf("Location = %q", ort)
+	}
+	if got := storedMessage(t, database)["einwilligung"]; got != "Ich bin einverstanden." {
+		t.Errorf("stored consent = %q", got)
+	}
+}
+
 // The token stays backwards compatible: what names no form is, as before, a
 // pre-filled subject.
 func TestATokenWithAnUnknownArgumentStaysTheSubject(t *testing.T) {

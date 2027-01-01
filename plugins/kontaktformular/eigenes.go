@@ -113,6 +113,10 @@ func zeichnenEigen(f formular, d data, values url.Values) string {
 		`<input type="text" id="cf-website-%s" name="%s" tabindex="-1" autocomplete="off"></div>`,
 		e(f.Key), e(plugin.T("Website (please leave empty)")), e(f.Key), fieldHoneypot)
 
+	// Not under "cf-<form>-…", which is what the fields' ids are. The refusal
+	// stands at the top of an assembled form, so it is not said twice.
+	drawConsent(&b, d, "cf-consent-"+f.Key, false)
+
 	// Two buttons and no JavaScript. formmethod and formaction are ordinary
 	// HTML: Continue submits the same form as a GET to the page it stands on,
 	// so every answer so far lands in the query string, the page is drawn
@@ -132,9 +136,15 @@ func zeichnenEigen(f formular, d data, values url.Values) string {
 		if ziel == "" {
 			ziel = "/"
 		}
+		// Nobody has to consent to see the next fields, so the box that
+		// Send requires must not hold this button back.
+		novalidate := ""
+		if d.Consent != "" {
+			novalidate = " formnovalidate"
+		}
 		fmt.Fprintf(&b, `<button type="submit" class="contact-form__more" `+
-			`formmethod="get" formaction="%s">%s</button> `,
-			e(ziel), e(plugin.T("Continue")))
+			`formmethod="get" formaction="%s"%s>%s</button> `,
+			e(ziel), novalidate, e(plugin.T("Continue")))
 	}
 	fmt.Fprintf(&b, `<button type="submit" class="contact-form__submit">%s</button>`,
 		e(plugin.T("Send")))
