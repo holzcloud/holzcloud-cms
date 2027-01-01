@@ -6,6 +6,7 @@ package mail
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -283,6 +284,78 @@ func (s *testserver) handle(conn net.Conn) {
 			return
 		default:
 			w("250 OK")
+		}
+	}
+}
+
+// Counting and inserting are one step: requests that arrive together can not
+// all see the same count.
+func TestEnqueueCappedHoldsTheLimitInParallel(t *testing.T) {
+	database := newTestDB(t)
+	ctx := context.Background()
+	q := NewQueue(database, NewSender(Config{}), slog.New(slog.DiscardHandler))
+	accounts := NewAccounts(database, testSecret, NewSender(Config{}))
+	site := newWebsite(t, accounts, "Hofladen")
+	other := newWebsite(t, accounts, "Velowerkstatt")
+
+	spellings := []string{"eva@example.test", "EVA@example.test", "eva+a@example.test", "eva@example.test."}
+	var wg sync.WaitGroup
+	errs := make([]error, 20)
+	for i := range errs {
+		wg.Go(func() {
+			errs[i] = q.EnqueueCapped(ctx, site, Message{
+				To: spellings[i%len(spellings)], Subject: "s", Body: "b",
+			}, 3, time.Hour)
+		})
+	}
+	wg.Wait()
+
+	refused := 0
+	for _, err := range errs {
+		switch {
+		case errors.Is(err, ErrRecipientLimit):
+			refused++
+		case err != nil:
+			t.Errorf("EnqueueCapped: %v", err)
+		}
+	}
+	var stored int
+	if err := database.Read.QueryRow(`SELECT COUNT(*) FROM mail_outbox`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 3 || refused != 17 {
+		t.Errorf("%d stored and %d refused, want 3 and 17", stored, refused)
+	}
+
+	// The limit is one website's and one mailbox's.
+	for _, c := range []struct {
+		site int64
+		to   string
+	}{{other, "eva@example.test"}, {site, "adam@example.test"}, {0, "eva@example.test"}} {
+		if err := q.EnqueueCapped(ctx, c.site, Message{To: c.to, Subject: "s", Body: "b"}, 3, time.Hour); err != nil {
+			t.Errorf("website %d, %s: %v", c.site, c.to, err)
+		}
+	}
+	if err := q.EnqueueCapped(ctx, site, Message{To: "nobody", Subject: "s"}, 3, time.Hour); err == nil {
+		t.Error("an address that is none was queued")
+	}
+}
+
+func TestSameMailbox(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"eva@example.test", "EVA@Example.TEST", true},
+		{"eva@example.test", "eva+news@example.test", true},
+		{"eva@example.test", "eva@example.test.", true},
+		{"eva@example.test", "ev\u200ba@example.test", true},
+		{"eva@example.test", "adam@example.test", false},
+		{"eva@example.test", "eva@example.com", false},
+		{"+eva@example.test", "+adam@example.test", false},
+	} {
+		if got := SameMailbox(c.a, c.b); got != c.want {
+			t.Errorf("SameMailbox(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
 		}
 	}
 }

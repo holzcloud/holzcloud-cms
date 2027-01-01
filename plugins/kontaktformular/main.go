@@ -307,8 +307,8 @@ type data struct {
 	Attach bool
 	// Consent is the operator's sentence, or empty when they ask for none.
 	//
-	// It is the operator's own HTML, cleaned by the host the way any of their
-	// text is, so that a link to their privacy page can stand inside it.
+	// It is HTML, passed through filterConsent, so that a link to their privacy
+	// page can stand inside it and nothing that reaches beyond the sentence can.
 	Consent string
 	Name    string
 	Email   string
@@ -793,25 +793,18 @@ At:       %s
 Replying to this message goes straight to the sender.
 `, from, n.Name, n.Email, subject, shortDate(n.Time), n.Text)
 
-	// What the person who wrote reads. Their own words come back, because a
-	// receipt that does not say what was received is worth very little — and
-	// because it is the copy they will look for when they want to know what
-	// they actually asked.
-	confirmSubject := plugin.Tf("Your enquiry: %s", subject)
-	confirmText := plugin.Tf(`Thank you — your message has arrived and we will be in touch.
-
-This is what you sent us:
-
-%s
-
---
-This is an automatic receipt. Replying to it reaches us.
-`, n.Text)
+	// What the person who wrote reads. Nothing they typed: the address is
+	// whatever somebody entered into a form.
+	site := ""
+	if s, err := plugin.Site(); err == nil {
+		site = s.Name
+	}
+	confirmSubject, confirmText := receiptText(site)
 
 	// The sender's address as the reply address: then replying is one click and
 	// not a switch to the admin, copy, paste. The same address is where the
-	// receipt goes — the host allows one copy and only to that address, which
-	// is what stops this being a mail relay. See PermConfirm.
+	// receipt goes — the host allows one message and only to that address,
+	// writes it itself and limits how many there are. See PermConfirm.
 	queued, confirmed, reason, err := plugin.NotifyAndConfirm(
 		subject, text, n.Email, confirmSubject, confirmText)
 	switch {
@@ -826,6 +819,15 @@ This is an automatic receipt. Replying to it reaches us.
 		// receipts on, or the plugin was installed without the permission.
 		plugin.Log("debug", "no receipt sent to the sender")
 	}
+}
+
+// receiptText is the receipt: the website's name and fixed sentences. A host
+// of this version writes the same words itself; this is for an older one,
+// which sends what the plugin hands over. It takes no message, so nothing a
+// visitor typed can get into it.
+func receiptText(site string) (subject, body string) {
+	return plugin.Tf("Your message to %s has arrived", site),
+		plugin.T("Thank you — your message has arrived and we will be in touch.\n\nIf you did not write to us, somebody else entered your address in our form. You need not do anything.\n\n--\nThis is an automatic receipt. Replying to it reaches us.\n")
 }
 
 func back(path, stand string, why refusal) plugin.RequestOut {
@@ -1229,13 +1231,13 @@ func screen(in plugin.AdminIn) (plugin.AdminOut, error) {
 		// What they agreed to, exactly as it stood beside the box. Not
 		// "consent given" — that is a claim, and this is the evidence.
 		if n.Consent != "" {
-			// The sentence is written as it STOOD, markup and all, not escaped
+			// The sentence is written as it STOOD, links and all, not escaped
 			// into <a href="…">. The record is meant to answer "what did this
 			// person see and agree to", and a record nobody can read does not
-			// answer it. It is the operator's own text either way — the same
-			// text the public form already renders.
+			// answer it. It goes through the same filter as the public form,
+			// because a sentence stored before the filter existed did not.
 			fmt.Fprintf(&b, `<p class="text-muted">%s</p>`,
-				plugin.Tf("Agreed on %s: “%s”", escape(shortDate(n.ConsentTime)), n.Consent))
+				plugin.Tf("Agreed on %s: “%s”", escape(shortDate(n.ConsentTime)), filterConsent(n.Consent)))
 		}
 
 		// What was already answered, and when. It stands above the box so that
@@ -1545,8 +1547,9 @@ func release(key string) (plugin.AdminOut, error) {
 		Flash: plugin.T("Moved into the messages.")}, nil
 }
 
-// consentText is the sentence the operator asks visitors to agree to, or empty.
-// consentText is the sentence a visitor of THIS page has to agree to.
+// consentText is the sentence a visitor of THIS page has to agree to, or empty,
+// filtered as filterConsent describes. Public form and stored message both take
+// it from here.
 //
 // The operator writes one per language the website publishes in. A language
 // they left empty falls back to the one they wrote first, which is better than
@@ -1558,7 +1561,7 @@ func release(key string) (plugin.AdminOut, error) {
 func consentText(lang string) string {
 	if lang != "" {
 		if raw, ok, err := plugin.Get(consentKey(lang)); err == nil && ok {
-			if text := clip(raw, maxConsent); text != "" {
+			if text := consentSentence(raw); text != "" {
 				return text
 			}
 		}
@@ -1567,7 +1570,7 @@ func consentText(lang string) string {
 	if err != nil || !ok {
 		return ""
 	}
-	return clip(raw, maxConsent)
+	return consentSentence(raw)
 }
 
 // knownLocale keeps only a language this website actually publishes in.

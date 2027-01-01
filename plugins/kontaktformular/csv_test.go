@@ -4,10 +4,63 @@
 package main
 
 import (
+	"encoding/csv"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// tableOf is the export of these messages, as the file a browser receives.
+func tableOf(t *testing.T, liste []message) string {
+	t.Helper()
+	return string(asCSV(liste))
+}
+
+// readBack reads the export the way another program does that was told the
+// separator is a semicolon.
+func readBack(t *testing.T, raw string) [][]string {
+	t.Helper()
+	r := csv.NewReader(strings.NewReader(strings.TrimPrefix(raw, "\ufeff")))
+	r.Comma = ';'
+	rows, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("read the export back: %v", err)
+	}
+	return rows
+}
+
+// spreadsheetCells splits a file the way a spreadsheet program does, which is
+// more forgiving than encoding/csv: a cell that starts with a quote ends its
+// quoted part at the closing quote, and what follows is taken literally up to
+// the next separator or line break. With the wrong separator that is where a
+// cell starts in the middle of somebody's text.
+func spreadsheetCells(raw string, sep byte) []string {
+	var cells []string
+	i := 0
+	for i < len(raw) {
+		var cell strings.Builder
+		if raw[i] == '"' {
+			for i++; i < len(raw); i++ {
+				if raw[i] == '"' {
+					if i+1 < len(raw) && raw[i+1] == '"' {
+						i++
+					} else {
+						i++
+						break
+					}
+				}
+				cell.WriteByte(raw[i])
+			}
+		}
+		for ; i < len(raw) && raw[i] != sep && raw[i] != '\n' && raw[i] != '\r'; i++ {
+			cell.WriteByte(raw[i])
+		}
+		cells = append(cells, cell.String())
+		i++
+	}
+	return cells
+}
 
 // A cell beginning with = + - @ or a control character is executed as a formula
 // by Excel and LibreOffice as soon as somebody opens the file. The content comes
@@ -29,6 +82,111 @@ func TestCellsThatWouldBeReadAsAFormulaGetAnApostrophe(t *testing.T) {
 		}
 		if got != "'"+value {
 			t.Errorf("%q was changed beyond the apostrophe: %q", value, got)
+		}
+	}
+}
+
+// A spreadsheet set to another separator, or one that reads a tab or a line
+// break as the end of a cell, starts a cell in the middle of a text. A formula
+// standing there is defused where it stands. The same cases stand in
+// internal/csv/example_test.go, for the second copy of the rule.
+func TestAFormulaAfterAnInnerSeparatorGetsAnApostrophe(t *testing.T) {
+	cases := []struct{ cell, want string }{
+		{"=1+1", "'=1+1"},
+		{"\tHello", "'\tHello"},
+		{"\rHello", "'\rHello"},
+		{"1=1", "1=1"},
+		{"Preis: 5", "Preis: 5"},
+		{"", ""},
+		{"x;=1+1", "x;'=1+1"},
+		{"x,+41", "x,'+41"},
+		{"x\n-5", "x\n'-5"},
+		{"x\t@A1", "x\t'@A1"},
+		{"x\r=1", "x\r'=1"},
+		{"x\r\n=1", "x\r\n'=1"},
+		{`x;"=1`, `x;"'=1`},
+		{`x,""=1`, `x,""'=1`},
+		{`"=1`, `"'=1`},
+		{"\t=1", "'\t'=1"},
+		{"x, =1", "x, =1"},
+		{"x;\tb", "x;\tb"},
+		// Blank lines of a text in CRLF form: tab and carriage return are
+		// triggers at the very start only.
+		{"a\r\n\r\nb", "a\r\n\r\nb"},
+	}
+	for _, c := range cases {
+		if got := entschaerfen([]string{c.cell})[0]; got != c.want {
+			t.Errorf("entschaerfen(%q) = %q, want %q", c.cell, got, c.want)
+		}
+	}
+}
+
+// The export is separated by semicolons and every cell is quoted, the header
+// and the empty ones included.
+func TestEveryCellIsQuotedAndSeparatedBySemicolons(t *testing.T) {
+	got := tableOf(t, []message{{Key: "a", Time: "t", Name: `A "B"`, Read: true}})
+	want := "\ufeff" +
+		`"Time";"Form";"Name";"E-mail";"Subject";"Page";"Read"` + "\n" +
+		`"t";"Kontaktformular";"A ""B""";"";"";"";"ja"` + "\n"
+	if got != want {
+		t.Errorf("export =\n%q\nwant\n%q", got, want)
+	}
+}
+
+// Another program that splits at semicolons gets the values back as they were.
+func TestHarmlessValuesSurviveTheWayThroughTheFile(t *testing.T) {
+	values := []string{"a;b", "a,b", `say "x"`, "line one\nline two", "", "Ünal"}
+	var fields []answer
+	for i, v := range values {
+		fields = append(fields, answer{Label: "F" + string(rune('A'+i)), Value: v})
+	}
+	rows := readBack(t, tableOf(t, []message{{Key: "a", Name: "Anna; Meier", Fields: fields}}))
+	if len(rows) != 2 || len(rows[0]) != len(rows[1]) {
+		t.Fatalf("rows = %q", rows)
+	}
+	if rows[1][2] != "Anna; Meier" {
+		t.Errorf("name = %q", rows[1][2])
+	}
+	if got := rows[1][7:]; !slices.Equal(got, values) {
+		t.Errorf("values read back = %q, want %q", got, values)
+	}
+}
+
+// Whichever of the two separators the recipient's spreadsheet is set to, no
+// cell of the table starts a formula.
+func TestNoCellStartsAFormulaAtEitherSeparator(t *testing.T) {
+	var payloads []string
+	for _, formula := range []string{"=1+1", "+1", "-1", "@SUM(A1)"} {
+		for _, before := range []string{
+			"", `"`, "x;", "x,", "x\n", "x\r\n", "x\t",
+			`x;"`, `x,"`, `x,""`, `x;"""`, `x","`, `x";"`, ";", ",",
+		} {
+			payloads = append(payloads, before+formula, before+formula+",", before+formula+`,"`)
+		}
+	}
+
+	var liste []message
+	for _, p := range payloads {
+		liste = append(liste, message{
+			Key: "a", Name: p, Email: "a@example.test", Subject: p, Text: p,
+			Fields: []answer{{Label: p, Value: p}, {Label: "next", Value: p}},
+		})
+	}
+	// One message at a time, so that a failure names its payload, and then
+	// all of them in one file, where one cell can run into the next.
+	files := map[string]string{"all": tableOf(t, liste)}
+	for i, n := range liste {
+		files[payloads[i]] = tableOf(t, []message{n})
+	}
+
+	for name, raw := range files {
+		for _, sep := range []byte{';', ','} {
+			for _, cell := range spreadsheetCells(strings.TrimPrefix(raw, "\ufeff"), sep) {
+				if cell != "" && strings.IndexByte("=+-@", cell[0]) >= 0 {
+					t.Errorf("payload %q split at %q: a cell starts a formula: %q", name, sep, cell)
+					break
+				}
+			}
 		}
 	}
 }
@@ -59,11 +217,7 @@ func TestTheTableCarriesTheFixedColumnsAndTheFormsOwn(t *testing.T) {
 		},
 	}
 
-	raw, err := asCSV(liste)
-	if err != nil {
-		t.Fatalf("asCSV: %v", err)
-	}
-	out := string(raw)
+	out := tableOf(t, liste)
 
 	if !strings.HasPrefix(out, "\ufeff") {
 		t.Error("without a byte-order mark Excel does not open the file as UTF-8")
@@ -93,18 +247,13 @@ func TestMissingFieldsDoNotShiftTheColumns(t *testing.T) {
 		{Key: "a", Fields: []answer{{Label: "Kurs", Value: "Drechseln"}}},
 		{Key: "b", Fields: []answer{{Label: "Ort", Value: "Bern"}}},
 	}
-	raw, err := asCSV(liste)
-	if err != nil {
-		t.Fatalf("asCSV: %v", err)
-	}
-	rows := strings.Split(strings.TrimSpace(strings.TrimPrefix(string(raw), "\ufeff")), "\n")
+	rows := readBack(t, tableOf(t, liste))
 	if len(rows) != 3 {
 		t.Fatalf("%d Zeilen, 3 erwartet", len(rows))
 	}
-	fields := strings.Count(rows[0], ",")
 	for i, z := range rows[1:] {
-		if strings.Count(z, ",") != fields {
-			t.Errorf("Zeile %d hat %d Trennzeichen, die Kopfzeile %d", i+1, strings.Count(z, ","), fields)
+		if len(z) != len(rows[0]) {
+			t.Errorf("Zeile %d hat %d Zellen, die Kopfzeile %d", i+1, len(z), len(rows[0]))
 		}
 	}
 }
@@ -377,5 +526,23 @@ func TestAFormSplitsAtItsFirstConditionalField(t *testing.T) {
 	first, second = split.steps()
 	if len(first) != 2 || len(second) != 2 {
 		t.Errorf("split = %d/%d, want 2/2", len(first), len(second))
+	}
+}
+
+// The receipt goes to an address a stranger typed, so nothing the stranger
+// typed may be in it: it is made from the website's name and nothing else.
+func TestTheReceiptIsMadeFromTheSitesNameAlone(t *testing.T) {
+	subject, body := receiptText("Hofladen")
+	// There is no host in a unit test, so the keys come back as they are.
+	if want := "Your message to Hofladen has arrived"; subject != want {
+		t.Errorf("subject = %q, want %q", subject, want)
+	}
+	for _, want := range []string{"your message has arrived", "somebody else entered your address", "automatic receipt"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body misses %q: %q", want, body)
+		}
+	}
+	if strings.Contains(body, "%") {
+		t.Errorf("the body takes a value: %q", body)
 	}
 }

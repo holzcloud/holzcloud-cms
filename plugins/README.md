@@ -220,6 +220,7 @@ address, items, sum and the customer's note — until the date it was given.
 | `settings` | read the website's settings | `Site` |
 | `render` | output a public page in the website's theme | `Render` |
 | `notify` | send a notification to the operator — never to an address of its own choosing | `Notify` |
+| `confirm` | with `notify`: one receipt to the person who wrote, at the address the notification replies to | `NotifyAndConfirm` |
 | `log` | write to the server log | `Log`, `Logf` |
 | `attach` | receive the files of a multipart form submission, and keep them once the submission is real | `in.Files` (`AttachedFile`), `KeepFiles` |
 
@@ -233,6 +234,15 @@ script does not survive it.
 
 `notify` sends to the address in the website's settings and to no other. A plugin
 allowed to name the recipient would be a mail relay with a web interface.
+
+`confirm` adds one message to the sender, and the operator has to switch
+receipts on for each website. The host writes that receipt and ignores the text
+the plugin hands over: an address in a form is whatever somebody typed, so
+nothing from the submission goes back to it. The one exception is an answer the
+operator sends from the plugin's admin screen, which goes out as written. One
+mailbox gets at most 3 receipts from a website in 24 hours, and one network
+causes at most 5 in an hour. `confirmed` is false then, and that is no error to
+show a visitor: their message has arrived.
 
 `attach` is for a form that takes files from visitors. Before the plugin is
 called, the host reads a multipart submission itself and holds it to its bounds,

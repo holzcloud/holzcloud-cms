@@ -36,6 +36,22 @@ func TestDefuseTakesTheMeaningOutOfFormulas(t *testing.T) {
 		{"empty", "", ""},
 		{"ordinary", "Apple", "Apple"},
 		{"equals sign in the middle", "1=1", "1=1"},
+		{"price", "Preis: 5", "Preis: 5"},
+		// The same cases stand in plugins/kontaktformular/csv_test.go, for the
+		// first copy of the rule.
+		{"after a semicolon", "x;=1+1", "x;'=1+1"},
+		{"after a comma", "x,+41", "x,'+41"},
+		{"after a line feed", "x\n-5", "x\n'-5"},
+		{"after a tab", "x\t@A1", "x\t'@A1"},
+		{"after a carriage return", "x\r=1", "x\r'=1"},
+		{"after CRLF", "x\r\n=1", "x\r\n'=1"},
+		{"separator then quote", `x;"=1`, `x;"'=1`},
+		{"separator then two quotes", `x,""=1`, `x,""'=1`},
+		{"quote at the start", `"=1`, `"'=1`},
+		{"tab then equals sign", "\t=1", "'\t'=1"},
+		{"space in between", "x, =1", "x, =1"},
+		{"inner tab alone", "x;\tb", "x;\tb"},
+		{"blank lines in CRLF form", "a\r\n\r\nb", "a\r\n\r\nb"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

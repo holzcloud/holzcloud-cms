@@ -20,9 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/mail"
@@ -217,50 +215,21 @@ func confirmationsTo(ctx context.Context, tx *sql.Tx, websiteID int64, recipient
 	}
 	defer rows.Close()
 
-	mailbox := mailboxKey(recipient)
 	n := 0
 	for rows.Next() {
 		var queued string
 		if err := rows.Scan(&queued); err != nil {
 			return 0, err
 		}
-		if strings.EqualFold(mailboxKey(queued), mailbox) {
+		if mail.SameMailbox(queued, recipient) {
 			n++
 		}
 	}
 	return n, rows.Err()
 }
 
-// mailboxKey is an address without what only varies the spelling of its
-// mailbox: a "+tag" in the local part, a dot ending the domain and characters
-// that cannot be seen. Letter case is left to the comparison. It is for counting
-// alone; the mail goes to the address as typed.
-func mailboxKey(address string) string {
-	address = strings.Map(func(r rune) rune {
-		if Unseen(r) {
-			return -1
-		}
-		return r
-	}, address)
-	at := strings.LastIndexByte(address, '@')
-	if at < 0 {
-		return address
-	}
-	local, domain := address[:at], address[at+1:]
-	// A "+" at the very start is the local part itself, not a tag to it.
-	if plus := strings.IndexByte(local, '+'); plus > 0 {
-		local = local[:plus]
-	}
-	return local + "@" + strings.TrimRight(domain, ".")
-}
-
-// Unseen reports whether r is a character that cannot be seen in an address: a
-// control, format or space character, or one that a mail server may drop from a
-// domain. With one of them a mailbox gets a second spelling.
-func Unseen(r rune) bool {
-	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Z,
-		unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
-}
+// Unseen is mail.Unseen, for the checkout, which refuses such an address.
+func Unseen(r rune) bool { return mail.Unseen(r) }
 
 // execer is what insert writes through: the write pool or a transaction on it.
 type execer interface {

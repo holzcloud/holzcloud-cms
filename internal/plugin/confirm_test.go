@@ -60,3 +60,17 @@ func TestAskingForACopyNeedsTheConfirmPermission(t *testing.T) {
 		})
 	}
 }
+
+// Only a POST to a plugin's admin screen counts as the operator's own doing.
+func TestOnlyAPostOnTheAdminScreenIsTheOperators(t *testing.T) {
+	plain := context.Background()
+	if ByOperator(plain) {
+		t.Error("a plain context is marked")
+	}
+	if !ByOperator(MarkOperator(plain, "POST")) {
+		t.Error("a POST is not marked")
+	}
+	if ByOperator(MarkOperator(plain, "GET")) {
+		t.Error("a GET is marked")
+	}
+}
