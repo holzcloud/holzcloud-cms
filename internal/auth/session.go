@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"github.com/alexedwards/scs/v2"
 	"sort"
 )
@@ -99,9 +100,18 @@ func DestroyUserSessions(ctx context.Context, sm *scs.SessionManager, userID int
 		if except != "" && key == except {
 			return nil
 		}
-		// sm.Destroy would hash the key a second time and delete nothing.
-		return sm.Store.Delete(key)
+		return endSession(sm, key)
 	})
+}
+
+// endSession ends the session with this store key. sm.Destroy would hash the
+// key a second time and end nothing. A session that ended on its own between
+// the listing and now is not a failure.
+func endSession(sm *scs.SessionManager, key string) error {
+	if err := sm.Store.Delete(key); err != nil && !errors.Is(err, ErrSessionEnded) {
+		return err
+	}
+	return nil
 }
 
 // storedToken is the key the store holds for a token: the token itself, or,
@@ -210,7 +220,7 @@ func DestroyUserSession(ctx context.Context, sm *scs.SessionManager, userID int6
 			return nil
 		}
 		found = true
-		return sm.Store.Delete(key)
+		return endSession(sm, key)
 	})
 	return found, err
 }

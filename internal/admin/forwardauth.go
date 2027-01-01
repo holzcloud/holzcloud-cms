@@ -749,7 +749,7 @@ func (h *Handler) endSSOSession(r *http.Request, reason string) {
 		// somebody left or was shown the door.
 		Metadata: map[string]any{"via": viaOf(r), "reason": reason},
 	})
-	if err := h.sm.Destroy(r.Context()); err != nil {
+	if err := h.sm.Destroy(r.Context()); err != nil && !errors.Is(err, auth.ErrSessionEnded) {
 		slog.Error("single sign-on could not end a session", "via", viaOf(r), "err", err, "user_id", uid)
 	}
 }

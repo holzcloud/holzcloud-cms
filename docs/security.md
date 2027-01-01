@@ -37,7 +37,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 - **Session revalidation** — every admin request re-checks the user against the
   database, so deleting a user or changing a role takes effect immediately
 - **Session revocation** — changing a password ends that user's other sessions,
-  sign-ins that passed the password and still owe the second step included
+  sign-ins that passed the password and still owe the second step included. An
+  ended session stays ended: a request that was still running when it happened
+  cannot write it back or renew its token
 - **Session tokens are stored hashed**: the database holds the SHA-256 of each
   token, never the value of the cookie, so a copy of the database or a backup
   signs nobody in

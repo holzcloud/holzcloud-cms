@@ -329,7 +329,9 @@ func (h *Handler) HandleLogout(w http.ResponseWriter, r *http.Request) error {
 		target = h.cfg.SSOSignOutPath
 	}
 
-	if err := h.sm.Destroy(r.Context()); err != nil {
+	// A session ended a moment ago, by a second click on the button or from
+	// another device, is signed out all the same.
+	if err := h.sm.Destroy(r.Context()); err != nil && !errors.Is(err, auth.ErrSessionEnded) {
 		return err
 	}
 	// The package's own helper rather than a hand-written 303: a plain form

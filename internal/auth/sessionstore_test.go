@@ -22,7 +22,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 		CREATE TABLE sessions (
 			token  TEXT PRIMARY KEY,
 			data   BLOB NOT NULL,
-			expiry REAL NOT NULL
+			expiry REAL NOT NULL,
+			ended  INTEGER NOT NULL DEFAULT 0
 		);
 		CREATE INDEX idx_sessions_expiry ON sessions(expiry);
 	`)
