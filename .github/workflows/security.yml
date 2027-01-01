@@ -173,5 +173,5 @@ jobs:
     # fresh on every run either way. Bump it by hand from time to time.
     - name: Scan for known vulnerabilities
       run: |
-        go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
         govulncheck ./...
