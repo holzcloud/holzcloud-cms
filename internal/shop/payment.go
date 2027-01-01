@@ -26,6 +26,24 @@ const (
 	PaymentHoldUnchecked = 7 * 24 * time.Hour
 )
 
+// CheckGatewayMoney says whether the money a gateway names is the money the
+// order asks for, amount and currency. Everything that records a payment as
+// made asks here first.
+//
+// The amount is checked, not assumed. A gateway confirmed over one franc must
+// never settle an order of five thousand — and that is not a hypothetical, it
+// is what an attacker who can create gateways on their own account would try
+// first. An answer that names no currency is judged by its amount.
+func CheckGatewayMoney(order *Order, gw *payrexx.Gateway) error {
+	if gw.Amount != int64(order.Totals.TotalGross) {
+		return errors.New("payment amount does not match the order")
+	}
+	if gw.Currency != "" && !strings.EqualFold(gw.Currency, order.Currency) {
+		return errors.New("payment currency does not match the order")
+	}
+	return nil
+}
+
 // ApplyGateway writes a provider's verdict onto an order. The webhook, the
 // return page and the expiry job all come through here.
 func (s *OrderStore) ApplyGateway(ctx context.Context, order *Order, gw *payrexx.Gateway) error {
@@ -49,18 +67,10 @@ func (s *OrderStore) ApplyGateway(ctx context.Context, order *Order, gw *payrexx
 
 	switch {
 	case gw.Paid():
-		// The amount is checked, not assumed. A gateway confirmed over one
-		// franc must never settle an order of five thousand — and that is not
-		// a hypothetical, it is what an attacker who can create gateways on
-		// their own account would try first.
-		if gw.Amount != int64(order.Totals.TotalGross) {
-			slog.Error("payment amount does not match the order",
-				"order", order.Number, "paid", gw.Amount, "due", int64(order.Totals.TotalGross))
-			return nil
-		}
-		if gw.Currency != "" && !strings.EqualFold(gw.Currency, order.Currency) {
-			slog.Error("payment currency does not match the order",
-				"order", order.Number, "paid", gw.Currency, "due", order.Currency)
+		if err := CheckGatewayMoney(order, gw); err != nil {
+			slog.Error(err.Error(), "order", order.Number,
+				"paid", gw.Amount, "paid_currency", gw.Currency,
+				"due", int64(order.Totals.TotalGross), "due_currency", order.Currency)
 			return nil
 		}
 		return s.SetPayment(ctx, order.ID, PaymentPaid, order.PaymentReference)
