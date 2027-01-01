@@ -29,7 +29,7 @@ tools/                    mkbundle, i18n and the other checks CI runs
 
 | Component | Choice | Why |
 |---|---|---|
-| Language | Go 1.26 | Single binary, standard library first |
+| Language | Go 1.27 | Single binary, standard library first |
 | Database | SQLite via `modernc.org/sqlite` | Pure Go — a static binary with no C toolchain |
 | Sessions | `alexedwards/scs/v2` | Server-side sessions in SQLite |
 | CSRF | `gorilla/csrf` | Middleware, integrated with htmx headers |

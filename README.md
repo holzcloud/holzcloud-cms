@@ -112,7 +112,7 @@ up a TOTP second factor right after), then add a website and its domain under
 **Websites**.
 
 There is also a container image, `ghcr.io/holzcloud/holzcloud-cms`. To build
-from source you need Go 1.26 and nothing else:
+from source you need Go 1.27 and nothing else:
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o holzcloud ./cmd/holzcloud
