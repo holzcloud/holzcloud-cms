@@ -617,12 +617,12 @@ func funcMap(locale, timezone string, words Catalog) template.FuncMap {
 		"tf": func(key string, args ...any) string {
 			return fmt.Sprintf(words.T(key), args...)
 		},
-		// safeHTML marks a string as safe HTML for template rendering.
-		// This is SAFE because content_html is always pre-sanitized by bluemonday
-		// on page save (see internal/page/markdown.go). The raw goldmark output
-		// is never stored -- only the bluemonday-sanitized version reaches here.
+		// safeHTML prints a string as HTML. The string may be a literal in an
+		// uploaded theme, which the upload checks cannot read as markup, so it
+		// gets the policy every other user HTML gets (page.SanitizeHTML) before
+		// the cast. The helper stays only so that older themes keep loading.
 		"safeHTML": func(s string) template.HTML {
-			return template.HTML(s)
+			return template.HTML(page.SanitizeHTML(s))
 		},
 		// formatDate writes the date out in the site's language, e.g.
 		// "2. April 2026". It used to be hard-wired to "January 2, 2006", so a
