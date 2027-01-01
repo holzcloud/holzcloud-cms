@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/money"
@@ -93,6 +94,13 @@ type Order struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 
+	// StockHeld says the order holds the goods it took. Cancelling it, or a
+	// failed payment, gives them back.
+	StockHeld bool
+	// ExpiredAt is when an unpaid online order was cancelled by the job. Nil
+	// for every other order, and again once a person or a payment changes it.
+	ExpiredAt *time.Time
+
 	// ErasedAt is when the customer's contact data was erased: the order
 	// stays as the record of the invoice, without e-mail
 	// and phone, and its confirmation link no longer opens it. Nil for an
@@ -101,6 +109,20 @@ type Order struct {
 	// RetainUntil is the date the erasure told the person the order is kept
 	// until; the retention job deletes it from then on. Nil when not erased.
 	RetainUntil *time.Time
+}
+
+// StockReturned reports that the goods this order took are back in stock. It
+// needs the lines, so it is false for an order out of List.
+func (o *Order) StockReturned() bool {
+	if o.StockHeld {
+		return false
+	}
+	for _, it := range o.Items {
+		if it.StockTaken > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // OrderItem is one frozen line.
@@ -117,6 +139,9 @@ type OrderItem struct {
 	LineNet   money.Amount
 	LineTax   money.Amount
 	LineGross money.Amount
+	// StockTaken is how many pieces the line took from the stock; 0 for an
+	// article whose stock was not tracked.
+	StockTaken int
 }
 
 // OrderStore reads and writes orders.
@@ -154,8 +179,8 @@ type OrderHook func(ctx context.Context, tx *sql.Tx, order *Order) error
 // same basket may have ordered them since. Only cart's identity is taken from
 // the argument.
 //
-// The stock check is a conditional UPDATE rather than a read followed by a
-// write, so two people buying the last piece at the same moment cannot both
+// The stock check is a conditional UPDATE (reserveStock) rather than a read
+// followed by a write, so two people buying the last piece at the same moment cannot both
 // succeed. The one who loses is told which article, not merely that something
 // went wrong.
 //
@@ -196,14 +221,11 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 		if it.Product.Stock == nil {
 			continue
 		}
-		res, err := tx.ExecContext(ctx,
-			`UPDATE products SET stock = stock - $1
-			 WHERE id = $2 AND stock IS NOT NULL AND stock >= $1`,
-			it.Quantity, it.Product.ID)
+		ok, err := reserveStock(ctx, tx, it.Product.ID, it.Quantity)
 		if err != nil {
-			return nil, fmt.Errorf("reserve stock: %w", err)
+			return nil, err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if !ok {
 			return nil, ErrOutOfStock{Title: it.Product.Title}
 		}
 	}
@@ -221,9 +243,9 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 			shipping_net, shipping_tax, shipping_gross,
 			total_net, total_tax, total_gross, vat_exempt,
 			status, payment_method, payment_status, return_policy,
-			created_at, updated_at)
+			created_at, updated_at, stock_held)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
-		         $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
+		         $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,1)`,
 			websiteID, number, token, string(audience), set.Currency.Code,
 			customer.Email, customer.Name, customer.Company, customer.VATNumber, customer.Phone,
 			customer.Street, customer.PostalCode, customer.City, customer.Country, customer.Note,
@@ -272,16 +294,23 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 		Status: OrderNew, PaymentMethod: method, PaymentStatus: PaymentOpen,
 		ReturnPolicy: set.ReturnPolicy,
 		CreatedAt:    now, UpdatedAt: now,
+		StockHeld: true,
 	}
 
 	for i, it := range current.Items {
+		// What reserveStock took above: nothing for an untracked article.
+		taken := 0
+		if it.Product.Stock != nil {
+			taken = it.Quantity
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO order_items (order_id, product_id, title, subtitle, sku,
-				quantity, tax_bp, unit_gross, unit_net, line_net, line_tax, line_gross, position)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+				quantity, tax_bp, unit_gross, unit_net, line_net, line_tax, line_gross, position,
+				stock_taken)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 			orderID, it.Product.ID, it.Product.Title, it.Product.Subtitle, it.Product.SKU,
 			it.Quantity, int(it.Line.Rate), int64(it.Line.UnitGross), int64(it.Line.UnitNet),
-			int64(it.Line.Net), int64(it.Line.Tax), int64(it.Line.Gross), i); err != nil {
+			int64(it.Line.Net), int64(it.Line.Tax), int64(it.Line.Gross), i, taken); err != nil {
 			return nil, fmt.Errorf("create order item: %w", err)
 		}
 		id := it.Product.ID
@@ -290,6 +319,7 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 			SKU: it.Product.SKU, Quantity: it.Quantity, TaxRate: it.Line.Rate,
 			UnitGross: it.Line.UnitGross, UnitNet: it.Line.UnitNet,
 			LineNet: it.Line.Net, LineTax: it.Line.Tax, LineGross: it.Line.Gross,
+			StockTaken: taken,
 		})
 	}
 
@@ -381,14 +411,14 @@ const orderColumns = `id, website_id, number, token, audience, currency,
 	shipping_net, shipping_tax, shipping_gross,
 	total_net, total_tax, total_gross, vat_exempt,
 	status, payment_method, payment_status, payment_reference, return_policy,
-	created_at, updated_at, erased_at, retain_until`
+	created_at, updated_at, erased_at, retain_until, stock_held, expired_at`
 
 func scanOrder(row interface{ Scan(...any) error }) (*Order, error) {
 	var o Order
 	var audience string
 	var exempt int
 	var createdAt, updatedAt string
-	var erasedAt, retainUntil sql.NullString
+	var erasedAt, retainUntil, expiredAt sql.NullString
 
 	err := row.Scan(&o.ID, &o.WebsiteID, &o.Number, &o.Token, &audience, &o.Currency,
 		&o.Customer.Email, &o.Customer.Name, &o.Customer.Company,
@@ -399,7 +429,8 @@ func scanOrder(row interface{ Scan(...any) error }) (*Order, error) {
 		&o.Totals.ShippingNet, &o.Totals.ShippingTax, &o.Totals.ShippingGross,
 		&o.Totals.TotalNet, &o.Totals.TotalTax, &o.Totals.TotalGross, &exempt,
 		&o.Status, &o.PaymentMethod, &o.PaymentStatus, &o.PaymentReference,
-		&o.ReturnPolicy, &createdAt, &updatedAt, &erasedAt, &retainUntil)
+		&o.ReturnPolicy, &createdAt, &updatedAt, &erasedAt, &retainUntil,
+		&o.StockHeld, &expiredAt)
 	if err != nil {
 		return nil, err
 	}
@@ -409,6 +440,7 @@ func scanOrder(row interface{ Scan(...any) error }) (*Order, error) {
 	o.UpdatedAt, _ = time.Parse(timeLayout, updatedAt)
 	o.ErasedAt = optionalTime(erasedAt)
 	o.RetainUntil = optionalTime(retainUntil)
+	o.ExpiredAt = optionalTime(expiredAt)
 	return &o, nil
 }
 
@@ -505,7 +537,7 @@ func (s *OrderStore) List(ctx context.Context, websiteID int64, limit int) ([]*O
 func (s *OrderStore) itemsOf(ctx context.Context, orderID int64) ([]OrderItem, error) {
 	rows, err := s.carts.DB.Read.QueryContext(ctx,
 		`SELECT id, product_id, title, subtitle, sku, quantity, tax_bp,
-			unit_gross, unit_net, line_net, line_tax, line_gross
+			unit_gross, unit_net, line_net, line_tax, line_gross, stock_taken
 		 FROM order_items WHERE order_id = $1 ORDER BY position, id`, orderID)
 	if err != nil {
 		return nil, err
@@ -519,7 +551,7 @@ func (s *OrderStore) itemsOf(ctx context.Context, orderID int64) ([]OrderItem, e
 		var taxBP int
 		if err := rows.Scan(&it.ID, &productID, &it.Title, &it.Subtitle, &it.SKU,
 			&it.Quantity, &taxBP, &it.UnitGross, &it.UnitNet,
-			&it.LineNet, &it.LineTax, &it.LineGross); err != nil {
+			&it.LineNet, &it.LineTax, &it.LineGross, &it.StockTaken); err != nil {
 			return nil, err
 		}
 		it.TaxRate = money.TaxRate(taxBP)
@@ -531,20 +563,64 @@ func (s *OrderStore) itemsOf(ctx context.Context, orderID int64) ([]OrderItem, e
 	return out, rows.Err()
 }
 
-// SetStatus moves an order along.
+// SetStatus moves an order along, and moves its goods with it: cancelling puts
+// them back into stock; paid, dispatched and any move out of cancelled take
+// them again. When they are no longer there the answer is ErrOutOfStock and
+// nothing has changed.
+//
+// An id that is not an order of this website changes nothing.
 func (s *OrderStore) SetStatus(ctx context.Context, websiteID, orderID int64, status string) error {
 	switch status {
 	case OrderNew, OrderPaid, OrderShipped, OrderCancelled:
 	default:
 		return errors.New("unbekannter Bestellstatus")
 	}
-	_, err := s.carts.DB.Write.ExecContext(ctx,
-		`UPDATE orders SET status = $1, updated_at = $2 WHERE id = $3 AND website_id = $4`,
-		status, s.clock().Format(timeLayout), orderID, websiteID)
-	return err
+
+	tx, err := s.carts.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin status change: %w", err)
+	}
+	defer tx.Rollback()
+
+	var current string
+	err = tx.QueryRowContext(ctx,
+		`SELECT status FROM orders WHERE id = $1 AND website_id = $2`,
+		orderID, websiteID).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read order: %w", err)
+	}
+
+	switch {
+	case status == OrderCancelled:
+		err = returnStock(ctx, tx, orderID)
+	case status == OrderPaid, status == OrderShipped, current == OrderCancelled:
+		err = takeStock(ctx, tx, orderID)
+	}
+	if err != nil {
+		return err
+	}
+
+	// A person decided, so the order no longer counts as one the job cancelled.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE orders SET status = $1, expired_at = NULL, updated_at = $2 WHERE id = $3`,
+		status, s.clock().Format(timeLayout), orderID); err != nil {
+		return fmt.Errorf("set order status: %w", err)
+	}
+	return tx.Commit()
 }
 
 // SetPayment records what the payment provider said.
+//
+// A payment that is settled stays: only a refund changes a paid order, and
+// nothing changes a refunded one. A failed payment leaves a new order as it is
+// and puts its goods back into stock. Money for a new order, or for one the job
+// cancelled, takes them again and marks the order paid; when they are gone the
+// payment is recorded all the same and the order stands as new. An order a
+// person has cancelled or moved on stays where they put it: a webhook that
+// arrives late must not move it backwards.
 func (s *OrderStore) SetPayment(ctx context.Context, orderID int64, state, reference string) error {
 	switch state {
 	case PaymentOpen, PaymentPaid, PaymentFailed, PaymentRefunded:
@@ -552,23 +628,64 @@ func (s *OrderStore) SetPayment(ctx context.Context, orderID int64, state, refer
 		return errors.New("unbekannter Zahlungsstatus")
 	}
 
-	now := s.clock().Format(timeLayout)
-	// A paid order moves to 'paid' as well, but only from 'new': an order the
-	// operator has already shipped or cancelled must not jump backwards
-	// because a webhook arrived late.
-	if state == PaymentPaid {
-		_, err := s.carts.DB.Write.ExecContext(ctx,
-			`UPDATE orders SET payment_status = $1, payment_reference = $2,
-			 status = CASE WHEN status = 'new' THEN 'paid' ELSE status END,
-			 updated_at = $3 WHERE id = $4`,
-			state, reference, now, orderID)
-		return err
+	tx, err := s.carts.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin payment: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Read inside the transaction, so the decision does not rest on what the
+	// caller read before it asked the provider.
+	var number, status, payment string
+	var expiredAt sql.NullString
+	err = tx.QueryRowContext(ctx,
+		`SELECT number, status, payment_status, expired_at FROM orders WHERE id = $1`,
+		orderID).Scan(&number, &status, &payment, &expiredAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read order: %w", err)
+	}
+	if (payment == PaymentRefunded || payment == PaymentPaid) && state != PaymentRefunded {
+		return nil
 	}
 
-	_, err := s.carts.DB.Write.ExecContext(ctx,
-		`UPDATE orders SET payment_status = $1, payment_reference = $2, updated_at = $3
-		 WHERE id = $4`, state, reference, now, orderID)
-	return err
+	switch state {
+	case PaymentFailed:
+		if status == OrderNew {
+			if err := returnStock(ctx, tx, orderID); err != nil {
+				return err
+			}
+		}
+
+	case PaymentPaid:
+		switch {
+		case status == OrderNew, status == OrderCancelled && expiredAt.Valid:
+			var gone ErrOutOfStock
+			err := takeStock(ctx, tx, orderID)
+			switch {
+			case errors.As(err, &gone):
+				status = OrderNew
+				slog.Warn("payment for an order whose goods are gone", "order", number)
+			case err != nil:
+				return err
+			default:
+				status = OrderPaid
+			}
+			expiredAt = sql.NullString{}
+		case status == OrderCancelled:
+			slog.Warn("payment for a cancelled order", "order", number)
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE orders SET payment_status = $1, payment_reference = $2,
+		 status = $3, expired_at = $4, updated_at = $5 WHERE id = $6`,
+		state, reference, status, expiredAt, s.clock().Format(timeLayout), orderID); err != nil {
+		return fmt.Errorf("record payment: %w", err)
+	}
+	return tx.Commit()
 }
 
 // CountByStatus reports how many orders of one website stand in one state.
