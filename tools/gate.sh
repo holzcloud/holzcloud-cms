@@ -8,6 +8,8 @@
 #                           the tests of the packages that changed since main
 #                           (plus every package that imports one of them)
 #   tools/gate.sh release   the same, with every test of every package
+#   tools/gate.sh tests     only the quick test selection, without the checks; what
+#                           ci.yml runs on a pull request
 #   tools/gate.sh race      the whole suite under the race detector, alone and
 #                           slow (about ten minutes); security.yml no longer
 #                           runs it every week, run it before a release if wanted
@@ -38,6 +40,7 @@ if [ -n "$unformatted" ]; then echo "not gofmt-formatted:"; echo "$unformatted";
 
 go build ./... || fail=1
 
+if [ "$mode" != tests ]; then
 step vet go vet ./...
 step english go run ./tools/english
 step wasm go run ./tools/wasm -check
@@ -47,14 +50,16 @@ step assembled go run ./tools/assembled -check
 step themewords go run ./tools/themewords -check
 step licenses go run ./tools/licenses -check
 step i18n go run ./tools/i18n
+fi
 
 pkgs=./...
 if [ "$mode" != release ]; then
-	base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD)
-	changed=$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+	# Without a base there is nothing to compare with, so everything is tested.
+	base=$(git merge-base HEAD origin/main 2>/dev/null || true)
+	changed=$( { git diff --name-only "${base:-HEAD}"; git ls-files --others --exclude-standard; } | sort -u)
 	# Anything embedded (templates, migrations, assets, plugin modules) or any
 	# module-wide file can reach every package, so the quick run then tests all.
-	if ! echo "$changed" | grep -qE '(^|/)(templates|migrations|assets|testdata|lang)/|^go\.(mod|sum)$|^plugins/|^sdk/|\.wasm$'; then
+	if [ -n "$base" ] && ! echo "$changed" | grep -qE '(^|/)(templates|migrations|assets|testdata|lang)/|^go\.(mod|sum)$|^plugins/|^sdk/|^\.github/|\.wasm$'; then
 		pkgs=$(go list -f '{{.ImportPath}}|{{.Dir}}|{{join .Deps " "}}' ./... | CHANGED="$changed" ROOT="$PWD/" python3 -I -c '
 import os, sys
 root = os.environ["ROOT"]
@@ -76,6 +81,7 @@ fi
 
 wait
 for r in "$out"/*.res; do
+	[ -e "$r" ] || continue
 	n=$(basename "$r" .res)
 	if [ "$(cat "$r")" = ok ]; then echo "ok    $n"; else echo "FAIL  $n"; sed 's/^/      /' "$out/$n.log" | tail -15; fail=1; fi
 done

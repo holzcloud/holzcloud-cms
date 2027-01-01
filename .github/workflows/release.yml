@@ -204,35 +204,16 @@ jobs:
         go-version-file: go.mod
         cache: true
 
-    # A module in the tree is a promise only if somebody recomputes it. The
-    # test suite runs the committed .wasm, so a module compiled against an
-    # older SDK is green here and wrong in the field — which is how v2.2 nearly
-    # went out with four of its five plugins built before the SDK grew Locales.
-    # CI has had this step since the modules were committed; the release had
-    # not, and the release is the one that ships them.
-    - name: Verify the committed plugin modules are current
+    # A tag on broken code must not become a published release. This is the one
+    # place that runs everything: a pull request only tests what it changed.
+    # The gate holds the format, vet, every generator's check (stale plugin
+    # modules and notices among them) and every test.
+    - name: Full gate
       if: steps.what.outputs.existing != 'yes'
-      run: go run ./tools/wasm -check
-
-    # The release attaches THIRD-PARTY-NOTICES.txt and the binary embeds the
-    # same text; a stale one would publish licence notices that do not match
-    # what was built.
-    - name: Verify the third-party notices are current
-      if: steps.what.outputs.existing != 'yes'
-      run: go run ./tools/licenses -check
-
-    # A tag on broken code must not become a published release.
-    - name: Test
-      if: steps.what.outputs.existing != 'yes'
-      # internal/admin alone takes about ten minutes on a hosted runner, which
-      # is exactly go test's default limit; on 2026-10-01 it ran out at 600 s
-      # with every test passing. Under -race it needs far longer, which is why security.yml runs it as a job of its own.
-      # ci.yml went to 40 m on 2026-11-14; this file stayed at 20 m
-      # and the release of 0.1.5 ran out there on 2026-11-24, in internal/admin.
       env:
         # Compile the plugin modules once per job, not once per test.
         HOLZCLOUD_WASM_CACHE: ${{ runner.temp }}/wasm-cache
-      run: go test -timeout 40m ./...
+      run: tools/gate.sh release
 
     - name: Build linux/amd64
       if: steps.what.outputs.existing != 'yes'

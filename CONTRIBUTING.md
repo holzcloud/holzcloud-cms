@@ -22,8 +22,9 @@ go test ./...
 
 `go test ./...` takes about a minute and a half: the tests share one compile
 cache for the plugin modules (`HOLZCLOUD_WASM_CACHE`, set by each package's
-`TestMain`). `tools/gate.sh` runs everything CI checks, in parallel: bare, it
-tests only what you changed; `tools/gate.sh release` tests everything, and
+`TestMain`). `tools/gate.sh` runs the checks in parallel: bare, it
+tests only what you changed, as a pull request does in CI; `tools/gate.sh release`
+tests everything and is what a release runs before it publishes, and
 `tools/gate.sh race` runs the suite under the race detector (about ten
 minutes, which CI no longer does on a schedule).
 

@@ -42,7 +42,7 @@ func TestAccessLogWritesOnlyTheTruncatedAddress(t *testing.T) {
 		want, forbidden         string
 	}{
 		{"trusted proxy, IPv4", "127.0.0.1:41234", "203.0.113.77", "ip=203.0.113.0 ", "203.0.113.77"},
-		{"trusted proxy, IPv6", "127.0.0.1:41234", "2001:db8:abcd:1234::77", "ip=2001:db8:abcd:: ", "1234"},
+		{"trusted proxy, IPv6", "127.0.0.1:41234", "2001:db8:abcd:9f3e::77", "ip=2001:db8:abcd:: ", "abcd:9f3e"},
 		{"no proxy", "198.51.100.23:5555", "", "ip=198.51.100.0 ", "198.51.100.23"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
