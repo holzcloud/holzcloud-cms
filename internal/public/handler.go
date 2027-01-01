@@ -212,7 +212,7 @@ func (h *Handler) SetOptOutSigner(s *sharelink.Signer) { h.optoutSigner = s }
 func (h *Handler) ErrHandler(fn func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := fn(w, r); err != nil {
-			slog.Error("public handler error", "err", err, "path", r.URL.Path, "method", r.Method)
+			slog.Error("public handler error", "err", err, "path", web.LogPath(r.URL.Path), "method", r.Method)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}
@@ -519,7 +519,7 @@ func (h *Handler) lookupRedirect(r *http.Request, website *domain.Website) (stri
 	if tag != "" {
 		prefixed := "/" + tag + r.URL.Path
 		if redirect, err := h.pageStore.FindRedirect(r.Context(), website.ID, prefixed); err != nil {
-			slog.Error("redirect lookup failed", "err", err, "path", prefixed)
+			slog.Error("redirect lookup failed", "err", err, "path", web.LogPath(prefixed))
 		} else if redirect != nil && redirect.ToPath != prefixed {
 			if to, ok := web.RedirectTarget(redirect.ToPath); ok {
 				h.pageStore.CountRedirectHit(r.Context(), redirect.ID)
@@ -531,7 +531,7 @@ func (h *Handler) lookupRedirect(r *http.Request, website *domain.Website) (stri
 
 	redirect, err := h.pageStore.FindRedirect(r.Context(), website.ID, r.URL.Path)
 	if err != nil {
-		slog.Error("redirect lookup failed", "err", err, "path", r.URL.Path)
+		slog.Error("redirect lookup failed", "err", err, "path", web.LogPath(r.URL.Path))
 		return "", 0, false
 	}
 	if redirect == nil || redirect.ToPath == r.URL.Path {
@@ -559,7 +559,7 @@ func (h *Handler) lookupRedirect(r *http.Request, website *domain.Website) (stri
 // redirect screen marks the same rows for the operator.
 func logOffsiteRedirect(redirect *page.Redirect, websiteID int64, from string) {
 	slog.Warn("redirect not followed: its target leads to another server",
-		"redirect", redirect.ID, "website", websiteID, "from", from)
+		"redirect", redirect.ID, "website", websiteID, "from", web.LogPath(from))
 }
 
 // withLanguagePrefix puts a language prefix in front of an address on this

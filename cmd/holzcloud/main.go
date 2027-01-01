@@ -1161,7 +1161,7 @@ func newCSRFMiddleware(key []byte, secure bool) func(http.Handler) http.Handler 
 		gorillacsrf.Secure(secure),
 		gorillacsrf.Path("/admin"),
 		gorillacsrf.ErrorHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			slog.Warn("CSRF validation failed", "path", r.URL.Path, "method", r.Method, "reason", gorillacsrf.FailureReason(r))
+			slog.Warn("CSRF validation failed", "path", web.LogPath(r.URL.Path), "method", r.Method, "reason", gorillacsrf.FailureReason(r))
 			http.Error(w, "Forbidden - CSRF validation failed", http.StatusForbidden)
 		})),
 	)

@@ -334,6 +334,12 @@ that:
 - Failed sign-ins and refused single sign-on attempts at the admin still write the
   whole address, under the same retention.
 
+The secret of a one-time link (password reset, invitation, preview, order,
+payment return, upload) is replaced by `[redacted]` before a line is written, and
+before a missed address is handed to a plugin that listens for those
+(`web.LogPath`). Lines written by an older version still hold it until they leave
+with the journal's 14 days.
+
 ### Pictures
 
 On upload the EXIF, XMP and IPTC data and the comments of a picture are removed.
@@ -1147,8 +1153,13 @@ two limits *inside* the one — both under *Users → Edit*:
 
 | Right | Meaning |
 |---|---|
-| **Websites** | Nothing ticked: all of them. Otherwise exactly these — everywhere, including through a hand-typed address. |
+| **Websites** | Exactly the ticked ones, everywhere, including through a hand-typed address. Nothing ticked: none. |
 | **May publish** | Without this right, drafts are written and submitted for review; somebody else puts them online. Everything a visitor sees the moment it is stored opens read-only: published pages, menus, text snippets, albums, labels, redirects, files in use, the website's settings, theme and wording, published products, and plugin screens that change the website. A refused change says whom to ask — somebody who may publish — and does not park the change for later. |
+
+One exception to the first row: an editor nobody has ever limited, which means an
+account created with `holzcloud user create -role editor` or one older than these
+limits, enters every website until somebody saves that account's form. From then
+on the ticks decide.
 
 What that covers in the corners, since version 0.1.5:
 

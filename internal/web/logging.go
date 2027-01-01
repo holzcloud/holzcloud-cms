@@ -149,7 +149,7 @@ func AccessLog(resolver *ClientIPResolver) func(http.Handler) http.Handler {
 
 			slog.LogAttrs(r.Context(), level, "request",
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
+				slog.String("path", LogPath(r.URL.Path)),
 				slog.Int("status", rec.status),
 				slog.Int64("bytes", rec.bytes),
 				slog.Int64("duration_ms", time.Since(start).Milliseconds()),
@@ -179,7 +179,7 @@ func Recoverer(next http.Handler) http.Handler {
 			slog.Error("panic recovered",
 				"err", rec,
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", LogPath(r.URL.Path),
 				"request_id", RequestIDFromContext(r.Context()),
 				"stack", string(debug.Stack()),
 			)

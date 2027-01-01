@@ -80,7 +80,7 @@ func LimitBody(rule func(*http.Request) BodyRule) func(http.Handler) http.Handle
 					return
 				}
 				if err := r.MultipartForm.RemoveAll(); err != nil {
-					slog.Error("remove temporary upload files", "err", err, "path", r.URL.Path)
+					slog.Error("remove temporary upload files", "err", err, "path", LogPath(r.URL.Path))
 				}
 			}()
 			if err := r.ParseMultipartForm(multipartMemory); err != nil {

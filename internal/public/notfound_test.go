@@ -48,3 +48,26 @@ func TestLogMissWithoutPluginsIsSafe(t *testing.T) {
 	h := &Handler{}
 	h.logMiss(httptest.NewRequest("GET", "/gibt-es-nicht", nil), 1)
 }
+
+// The plugin that listens keeps what it is told, so a mistyped order or preview
+// link must arrive without its secret, and so must the page it was followed
+// from. The second referer is long enough to be cut in front of the marker.
+func TestMissEventHoldsNoSecretOfALink(t *testing.T) {
+	const secret = "S3cretOfTheLink"
+	for _, referer := range []string{
+		"https://demo.test/vorschau/" + secret + "?x=1",
+		"https://demo.test/" + strings.Repeat("a", maxLoggedPath-30) + "/vorschau/" + secret,
+	} {
+		r := httptest.NewRequest("GET", "/bestellung/"+secret+"/x", nil)
+		r.Header.Set("Referer", referer)
+		ev := missEvent(r)
+		for key, value := range ev {
+			if strings.Contains(value, secret[:6]) {
+				t.Errorf("%s = %q holds the secret of a link", key, value)
+			}
+		}
+		if ev["path"] != "/bestellung/[redacted]" {
+			t.Errorf("path = %q, want /bestellung/[redacted]", ev["path"])
+		}
+	}
+}
