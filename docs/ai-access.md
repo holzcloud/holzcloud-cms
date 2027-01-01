@@ -117,6 +117,14 @@ What it receives is a row in the key list like a key issued by hand, marked
 refresh secret that is replaced on every use; revoking the row ends both.
 A connection unused for ninety days no longer renews.
 
+A refresh secret works once. When a replaced one is presented again, however
+many renewals later, somebody holds a copy of it, and the server ends the whole
+connection: the row disappears from the key list, its key and its current
+refresh secret stop working, and the activity log shows `ai_key.revoke` with the
+name of the key. Connect the assistant again. The same happens when a client
+renews twice in parallel with one secret, or repeats a renewal whose answer got
+lost: there is no grace period.
+
 Only what these clients need is implemented: dynamic client registration
 (RFC 7591), the authorization code grant with PKCE — `S256` only — refresh
 tokens, and the metadata documents (RFC 8414, RFC 9728). There is no implicit,
@@ -125,10 +133,17 @@ without an administrator saying yes on a screen. An `admin` key is never issued
 this way.
 
 Registration is open, which is what dynamic registration means. A registered
-client can do nothing until somebody agrees; registrations that never led to a
-key are removed after a day, and at most 200 may wait at once. A redirect
-address must be `https`, or `http` on the loopback interface for a desktop
-client, and is compared as a whole string.
+client can do nothing until somebody agrees; registrations nobody agreed to are
+removed after a day, and at most 200 wait at once — when a new one arrives then,
+the oldest of them makes room, never one that has a key or a code about to be
+exchanged. One network (an IPv4 address or an IPv6 /64) may register 10 times an
+hour and the block around it (/24, /48) 30 times; past that the answer is `429`
+with `Retry-After`. Behind a reverse proxy
+[`HOLZCLOUD_TRUSTED_PROXIES`](configuration.md) has to name the proxy for this
+limit to apply: without it every request seems to come from the proxy, and no
+per-network limit is counted at all. A redirect address must be `https`, or
+`http` on the loopback interface for a desktop client, and is compared as a
+whole string.
 
 The consent page names the host the browser returns to, and that is what to
 check: the client's name is whatever it chose to call itself.

@@ -183,7 +183,7 @@ func testRouterWith(t *testing.T, tw routerTweaks) (http.Handler, *scs.SessionMa
 	}
 	var aiOAuth *ai.OAuth
 	if tw.oauth {
-		aiOAuth = &ai.OAuth{Store: tokens}
+		aiOAuth = ai.NewOAuth(tokens, false, tw.clientIP)
 		adminHandler.SetOAuth(aiOAuth)
 	}
 	var aiServer *ai.Server

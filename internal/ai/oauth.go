@@ -14,13 +14,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/holzcloud/holzcloud-cms/internal/activity"
 	"github.com/holzcloud/holzcloud-cms/internal/branding"
+	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
 
 // Signing an assistant in with OAuth.
@@ -71,9 +75,10 @@ const (
 	refreshPrefix = "hcr_"
 )
 
-// pendingClientLimit bounds how many registered clients without a key may
-// exist at once. Registration is open to anybody — that is what dynamic
+// pendingClientLimit bounds how many registered clients nobody has agreed to
+// may exist at once. Registration is open to anybody — that is what dynamic
 // registration means — so something has to stop it from filling the database.
+// At the limit the oldest of them makes room for a new one; see RegisterClient.
 const pendingClientLimit = 200
 
 // Client is an assistant that registered itself.
@@ -107,6 +112,14 @@ type OAuth struct {
 	Secure bool
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// registrations bounds how often one network may register a client.
+	registrations *registrationLimit
+}
+
+// NewOAuth builds the endpoints. clientIP says whose address a request came
+// from, behind a trusted proxy too; the registration budget is counted on it.
+func NewOAuth(store *Store, secure bool, clientIP *web.ClientIPResolver) *OAuth {
+	return &OAuth{Store: store, Secure: secure, registrations: newRegistrationLimit(clientIP)}
 }
 
 func (o *OAuth) now() time.Time {
@@ -216,14 +229,30 @@ func (o *OAuth) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, secret, err := o.Store.RegisterClient(r.Context(), name, req.RedirectURIs, method != "none")
-	if errors.Is(err, errTooManyClients) {
-		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable", err.Error())
+	// Counted only now, so a registration that is not accepted spends nothing.
+	taken, wait, ok := o.registrations.reserve(r)
+	if !ok {
+		seconds := max(1, int((wait+time.Second-1)/time.Second))
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		oauthError(w, http.StatusTooManyRequests, "temporarily_unavailable",
+			"too many registrations from this network; try again later")
 		return
 	}
+	defer func() {
+		// Gives back what was not settled below, on every way out.
+		for _, a := range taken {
+			a.Refund()
+		}
+	}()
+
+	client, secret, err := o.Store.RegisterClient(r.Context(), name, req.RedirectURIs, method != "none")
 	if err != nil {
+		slog.Error("oauth: store client", "err", err)
 		oauthError(w, http.StatusInternalServerError, "server_error", "the client could not be stored")
 		return
+	}
+	for _, a := range taken {
+		a.Fail()
 	}
 
 	resp := map[string]any{
@@ -496,31 +525,115 @@ func (o *OAuth) exchangeCode(w http.ResponseWriter, r *http.Request, client *Cli
 	writeTokens(w, access, refresh)
 }
 
+// refresh replaces a connection's key and refresh secret.
+//
+// A secret works exactly once. Every replaced one is remembered, and when one
+// comes back somebody holds a copy — and this server cannot tell which of the
+// two is the thief — so the whole connection ends: its key, its current refresh
+// secret, its row on the key screen. There is no grace period: two parallel
+// renewals with one secret end the connection too, as OAuth 2.1 describes it,
+// and the operator connects again.
 func (o *OAuth) refresh(w http.ResponseWriter, r *http.Request, client *Client) {
 	old := r.PostForm.Get("refresh_token")
 	access := TokenPrefix + randomString(32)
 	refresh := refreshPrefix + randomString(32)
+
+	renewed, ended, err := o.rotate(r.Context(), client.ID, hash(old), hash(access), hash(refresh))
+	if err != nil {
+		slog.Error("oauth: renew key", "err", err)
+		oauthError(w, http.StatusInternalServerError, "server_error", "the key could not be renewed")
+		return
+	}
+	if ended != nil {
+		o.reportReuse(context.WithoutCancel(r.Context()), ended)
+	}
+	if !renewed {
+		// The same answer whether the secret was unknown, expired or reused.
+		oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token is unknown, used or expired")
+		return
+	}
+	writeTokens(w, access, refresh)
+}
+
+// endedConnection is a connection that a reused refresh secret ended.
+type endedConnection struct {
+	id        int64
+	name      string
+	websiteID *int64
+}
+
+// rotate does the renewal, or the ending, in one transaction. The write pool
+// has one connection: nothing in here may go through anything but tx.
+func (o *OAuth) rotate(ctx context.Context, clientID, oldHash, accessHash, refreshHash string) (bool, *endedConnection, error) {
 	now := o.now()
-	// One statement finds and replaces, so a refresh secret used twice — a copy
-	// in the wrong hands, or a client retrying — works exactly once.
+	tx, err := o.Store.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return false, nil, err
+	}
+	defer tx.Rollback()
+
 	var id int64
-	err := o.Store.DB.Write.QueryRowContext(r.Context(),
+	err = tx.QueryRowContext(ctx,
 		`UPDATE ai_tokens
 		    SET token_hash = $1, expires_at = $2, refresh_hash = $3, refresh_expires_at = $4
 		  WHERE refresh_hash = $5 AND client_id = $6 AND refresh_expires_at > $7
 		 RETURNING id`,
-		hash(access), now.Add(AccessLifetime).Format(timeLayout),
-		hash(refresh), now.Add(RefreshLifetime).Format(timeLayout),
-		hash(old), client.ID, now.Format(timeLayout)).Scan(&id)
+		accessHash, now.Add(AccessLifetime).Format(timeLayout),
+		refreshHash, now.Add(RefreshLifetime).Format(timeLayout),
+		oldHash, clientID, now.Format(timeLayout)).Scan(&id)
+	switch {
+	case err == nil:
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO oauth_refresh_used (refresh_hash, token_id, used_at) VALUES ($1, $2, $3)`,
+			oldHash, id, now.Format(timeLayout)); err != nil {
+			return false, nil, err
+		}
+		// A secret replaced longer ago than one lives has run out anyway.
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM oauth_refresh_used WHERE token_id = $1 AND used_at < $2`,
+			id, now.Add(-RefreshLifetime).Format(timeLayout)); err != nil {
+			return false, nil, err
+		}
+		return true, nil, tx.Commit()
+	case !errors.Is(err, sql.ErrNoRows):
+		return false, nil, err
+	}
+
+	var ended endedConnection
+	err = tx.QueryRowContext(ctx,
+		`SELECT t.id, t.name, t.website_id
+		   FROM oauth_refresh_used u JOIN ai_tokens t ON t.id = u.token_id
+		  WHERE u.refresh_hash = $1 AND t.client_id = $2`,
+		oldHash, clientID).Scan(&ended.id, &ended.name, &ended.websiteID)
 	if errors.Is(err, sql.ErrNoRows) {
-		oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token is unknown, used or expired")
-		return
+		return false, nil, nil
 	}
 	if err != nil {
-		oauthError(w, http.StatusInternalServerError, "server_error", "the key could not be renewed")
-		return
+		return false, nil, err
 	}
-	writeTokens(w, access, refresh)
+	// The remembered secrets go with the row.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ai_tokens WHERE id = $1`, ended.id); err != nil {
+		return false, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, nil, err
+	}
+	return false, &ended, nil
+}
+
+// reportReuse tells an administrator why a connection is gone. It runs after
+// the commit, and neither the secret nor its digest is written anywhere.
+func (o *OAuth) reportReuse(ctx context.Context, c *endedConnection) {
+	slog.Warn("oauth: a replaced refresh secret was presented again; the connection was ended",
+		"key", c.id, "name", c.name)
+	activity.NewStore(o.Store.DB).Log(ctx, activity.Entry{
+		ActorEmail: "KI: " + c.name,
+		Action:     activity.ActionAIKeyRevoke,
+		EntityType: "ai_key",
+		EntityID:   c.id,
+		WebsiteID:  c.websiteID,
+		Metadata:   map[string]any{"name": c.name, "reason": "refresh secret used twice"},
+	})
 }
 
 func writeTokens(w http.ResponseWriter, access, refresh string) {
@@ -543,31 +656,18 @@ func pkceMatches(verifier, challenge string) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(challenge)) == 1
 }
 
-var errTooManyClients = errors.New("too many registrations are waiting for consent; try again tomorrow")
+// neverConfirmed picks the registrations nobody has agreed to: no key, and no
+// code still waiting to be exchanged. $1 is the present.
+const neverConfirmed = `client_id NOT IN (SELECT client_id FROM ai_tokens WHERE client_id IS NOT NULL)
+	AND client_id NOT IN (SELECT client_id FROM oauth_codes WHERE expires_at > $1)`
 
 // RegisterClient stores a new client and returns its secret, if it has one.
 //
-// Registrations that never led to a key are pruned after a day, and while too
-// many are waiting no new one is taken. Nothing else limits registration, and
-// nothing needs to: a client that nobody agreed to cannot do anything.
+// Registrations nobody agreed to are removed after a day, and when too many are
+// waiting the oldest of them make room: a registration is never refused because
+// others wait, or anybody could close it for everybody. How often one network
+// may register is the other bound, in the handler.
 func (s *Store) RegisterClient(ctx context.Context, name string, redirectURIs []string, confidential bool) (*Client, string, error) {
-	cutoff := time.Now().UTC().Add(-24 * time.Hour).Format(timeLayout)
-	if _, err := s.DB.Write.ExecContext(ctx,
-		`DELETE FROM oauth_clients
-		  WHERE created_at < $1
-		    AND client_id NOT IN (SELECT client_id FROM ai_tokens WHERE client_id IS NOT NULL)`, cutoff); err != nil {
-		return nil, "", fmt.Errorf("prune clients: %w", err)
-	}
-	var waiting int
-	if err := s.DB.Read.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM oauth_clients
-		  WHERE client_id NOT IN (SELECT client_id FROM ai_tokens WHERE client_id IS NOT NULL)`).Scan(&waiting); err != nil {
-		return nil, "", fmt.Errorf("count clients: %w", err)
-	}
-	if waiting >= pendingClientLimit {
-		return nil, "", errTooManyClients
-	}
-
 	c := &Client{ID: clientPrefix + randomString(16), Name: name, RedirectURIs: redirectURIs, Confidential: confidential}
 	var secret string
 	var secretHash any
@@ -576,9 +676,33 @@ func (s *Store) RegisterClient(ctx context.Context, name string, redirectURIs []
 		c.secretHash = hash(secret)
 		secretHash = c.secretHash
 	}
-	if _, err := s.DB.Write.ExecContext(ctx,
+
+	now := time.Now().UTC()
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("store client: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM oauth_clients WHERE `+neverConfirmed+` AND created_at < $2`,
+		now.Format(timeLayout), now.Add(-24*time.Hour).Format(timeLayout)); err != nil {
+		return nil, "", fmt.Errorf("prune clients: %w", err)
+	}
+	// Keeps one place free for the new one. created_at has whole seconds, so
+	// the order of insertion decides among equals.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM oauth_clients WHERE rowid IN (
+		     SELECT rowid FROM oauth_clients WHERE `+neverConfirmed+`
+		      ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET $2)`,
+		now.Format(timeLayout), pendingClientLimit-1); err != nil {
+		return nil, "", fmt.Errorf("make room for a client: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO oauth_clients (client_id, name, redirect_uris, secret_hash) VALUES ($1, $2, $3, $4)`,
 		c.ID, c.Name, strings.Join(redirectURIs, "\n"), secretHash); err != nil {
+		return nil, "", fmt.Errorf("store client: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, "", fmt.Errorf("store client: %w", err)
 	}
 	return c, secret, nil

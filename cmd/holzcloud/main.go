@@ -366,7 +366,7 @@ func main() {
 	// OAuth, for the assistants that do not take a pasted key — Claude and
 	// ChatGPT in the browser. They receive the same kind of key, on a consent
 	// page in the admin.
-	aiOAuth := &ai.OAuth{Store: aiTokens, Secure: cfg.Secure}
+	aiOAuth := ai.NewOAuth(aiTokens, cfg.Secure, clientIP)
 	aiServer.SetOAuth(aiOAuth)
 	adminHandler.SetOAuth(aiOAuth)
 
