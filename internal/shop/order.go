@@ -97,6 +97,9 @@ type Order struct {
 	// StockHeld says the order holds the goods it took. Cancelling it, or a
 	// failed payment, gives them back.
 	StockHeld bool
+	// StockRecorded says what the order took is recorded on its lines. An
+	// order written before that holds nothing to give back and never expires.
+	StockRecorded bool
 	// ExpiredAt is when an unpaid online order was cancelled by the job. Nil
 	// for every other order, and again once a person or a payment changes it.
 	ExpiredAt *time.Time
@@ -243,9 +246,9 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 			shipping_net, shipping_tax, shipping_gross,
 			total_net, total_tax, total_gross, vat_exempt,
 			status, payment_method, payment_status, return_policy,
-			created_at, updated_at, stock_held)
+			created_at, updated_at, stock_held, stock_recorded)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
-		         $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,1)`,
+		         $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,1,1)`,
 			websiteID, number, token, string(audience), set.Currency.Code,
 			customer.Email, customer.Name, customer.Company, customer.VATNumber, customer.Phone,
 			customer.Street, customer.PostalCode, customer.City, customer.Country, customer.Note,
@@ -294,7 +297,7 @@ func (s *OrderStore) Place(ctx context.Context, websiteID int64, set Settings,
 		Status: OrderNew, PaymentMethod: method, PaymentStatus: PaymentOpen,
 		ReturnPolicy: set.ReturnPolicy,
 		CreatedAt:    now, UpdatedAt: now,
-		StockHeld: true,
+		StockHeld: true, StockRecorded: true,
 	}
 
 	for i, it := range current.Items {
@@ -411,7 +414,7 @@ const orderColumns = `id, website_id, number, token, audience, currency,
 	shipping_net, shipping_tax, shipping_gross,
 	total_net, total_tax, total_gross, vat_exempt,
 	status, payment_method, payment_status, payment_reference, return_policy,
-	created_at, updated_at, erased_at, retain_until, stock_held, expired_at`
+	created_at, updated_at, erased_at, retain_until, stock_held, expired_at, stock_recorded`
 
 func scanOrder(row interface{ Scan(...any) error }) (*Order, error) {
 	var o Order
@@ -430,7 +433,7 @@ func scanOrder(row interface{ Scan(...any) error }) (*Order, error) {
 		&o.Totals.TotalNet, &o.Totals.TotalTax, &o.Totals.TotalGross, &exempt,
 		&o.Status, &o.PaymentMethod, &o.PaymentStatus, &o.PaymentReference,
 		&o.ReturnPolicy, &createdAt, &updatedAt, &erasedAt, &retainUntil,
-		&o.StockHeld, &expiredAt)
+		&o.StockHeld, &expiredAt, &o.StockRecorded)
 	if err != nil {
 		return nil, err
 	}

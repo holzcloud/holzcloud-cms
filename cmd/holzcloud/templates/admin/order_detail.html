@@ -143,7 +143,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 <option value="{{.Value}}" {{if eq .Value $.Order.Status}}selected{{end}}>{{t .Label}}</option>
                 {{end}}
             </select>
-            <p class="form-hint">{{t "Cancelling an order puts its goods back into stock."}}</p>
+            <p class="form-hint">{{if .Order.StockRecorded}}{{t "Cancelling an order puts its goods back into stock."}}{{else}}{{t "This order was placed before stock was recorded per order: cancelling it does not change the stock."}}{{end}}</p>
         </div>
         <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>
         <a href="/admin/websites/{{.CurrentWebsite.ID}}/bestellungen" class="btn" style="margin-left:var(--space-1)">{{t "Back"}}</a>

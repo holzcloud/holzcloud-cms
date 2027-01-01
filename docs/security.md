@@ -204,7 +204,9 @@ SPDX-License-Identifier: AGPL-3.0-only
   `TestAFailedPaymentReturnsTheStockOnce`), and an online order nobody paid is
   cancelled after a day, after the provider was asked
   (`TestTheProviderIsAskedBeforeExpiring`). Money that arrives later is still
-  recorded (`TestALatePaymentBringsAnExpiredOrderBack`). The basket and the
+  recorded (`TestALatePaymentBringsAnExpiredOrderBack`). Orders placed before
+  version 0.1.14 are left as they are, since what they took was not recorded
+  (`TestAnOrderFromBeforeNeverExpires`). The basket and the
   price display take a POST only from the website's own pages
   (`TestABasketPostFromAnotherWebsiteIsRefused`,
   `TestAPriceSwitchFromAnotherWebsiteIsRefused`). A product takes only a

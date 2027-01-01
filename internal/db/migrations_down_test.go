@@ -1517,10 +1517,9 @@ func TestMigration00071DownAndUp(t *testing.T) {
 	check("after the second Up")
 }
 
-// TestMigration00074DownAndUp fills in what the orders written before the stock
-// columns hold: an open order keeps the pieces of its tracked articles, a
-// cancelled one holds nothing, because its stock may have been corrected by
-// hand.
+// TestMigration00074DownAndUp invents nothing for the orders written before the
+// stock columns: whether they took pieces is not recorded anywhere, so none
+// holds any and none may expire.
 func TestMigration00074DownAndUp(t *testing.T) {
 	ctx := context.Background()
 	database, err := Open(filepath.Join(t.TempDir(), "t.sqlite"))
@@ -1550,7 +1549,7 @@ func TestMigration00074DownAndUp(t *testing.T) {
 		t.Helper()
 		var n int
 		if err := database.Read.QueryRowContext(ctx,
-			`SELECT (SELECT COUNT(*) FROM pragma_table_info('orders') WHERE name IN ('stock_held', 'expired_at'))
+			`SELECT (SELECT COUNT(*) FROM pragma_table_info('orders') WHERE name IN ('stock_held', 'expired_at', 'stock_recorded'))
 			      + (SELECT COUNT(*) FROM pragma_table_info('order_items') WHERE name = 'stock_taken')`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
@@ -1583,8 +1582,8 @@ func TestMigration00074DownAndUp(t *testing.T) {
 	if err := RunMigrations(database.Write); err != nil {
 		t.Fatalf("RunMigrations: %v", err)
 	}
-	if got := columns(); got != 3 {
-		t.Fatalf("%d of 3 columns after Up", got)
+	if got := columns(); got != 4 {
+		t.Fatalf("%d of 4 columns after Up", got)
 	}
 	number := func(query string, id int64) int {
 		t.Helper()
@@ -1601,8 +1600,9 @@ func TestMigration00074DownAndUp(t *testing.T) {
 		id          int64
 		want        int
 	}{
-		{"open order holds", held, open, 1},
-		{"tracked line", took, taken, 2},
+		{"open order holds", held, open, 0},
+		{"open order is recorded", `SELECT stock_recorded FROM orders WHERE id = $1`, open, 0},
+		{"tracked line", took, taken, 0},
 		{"untracked line", took, free, 0},
 		{"cancelled order holds", held, cancelled, 0},
 		{"cancelled line", took, gone, 0},
@@ -1619,7 +1619,7 @@ func TestMigration00074DownAndUp(t *testing.T) {
 	if err := RunMigrations(database.Write); err != nil {
 		t.Fatalf("RunMigrations after the trip back up: %v", err)
 	}
-	if got := columns(); got != 3 {
-		t.Errorf("%d of 3 columns after the second Up", got)
+	if got := columns(); got != 4 {
+		t.Errorf("%d of 4 columns after the second Up", got)
 	}
 }

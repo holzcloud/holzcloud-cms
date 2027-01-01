@@ -326,3 +326,30 @@ func TestMoneyForAnExpiredOrderBringsItBack(t *testing.T) {
 		})
 	}
 }
+
+// An order written before its stock was recorded is left to the operator,
+// however old it is: its money may have arrived without the order saying so.
+func TestAnOrderFromBeforeNeverExpires(t *testing.T) {
+	s := newStockShop(t)
+	o := s.onlineOrder("4711")
+	for _, q := range []string{
+		`UPDATE orders SET stock_held = 0, stock_recorded = 0 WHERE id = $1`,
+		`UPDATE order_items SET stock_taken = 0 WHERE order_id = $1`,
+	} {
+		if _, err := s.products.DB.Write.Exec(q, o.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &standIn{status: payrexx.StatusWaiting}
+
+	if n := s.expire(context.Background(), 365*day, p.client(t)); n != 0 || p.calls != 0 {
+		t.Errorf("cancelled %d, asked %d times; want neither", n, p.calls)
+	}
+	// The UPDATE refuses it too, should a caller come by another road.
+	done, err := s.orders.expire(context.Background(), o.ID, placedAt.Add(365*day))
+	if err != nil || done {
+		t.Errorf("expire = %v, %v; want the order left alone", done, err)
+	}
+	s.status(o, OrderCancelled)
+	s.wantStock(s.p, 3, "cancelled by hand")
+}

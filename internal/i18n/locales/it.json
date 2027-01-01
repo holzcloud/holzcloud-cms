@@ -2032,6 +2032,7 @@
 "This order no longer exists.": "Questo ordine non esiste più.",
 "This order was erased and cannot be corrected.": "Questo ordine è stato cancellato e non si può più rettificare.",
 "This order was not paid online.": "Questo ordine non è stato pagato online.",
+"This order was placed before stock was recorded per order: cancelling it does not change the stock.": "Questo ordine risale a prima che la merce prelevata fosse registrata per ordine: annullarlo non modifica le scorte.",
 "This page has no description of its own, so the one of the website is used. A description that fits this page gets more clicks.": "Questa pagina non ha una descrizione propria, quindi viene usata quella del sito. Una descrizione adatta a questa pagina ottiene più clic.",
 "This page has not been changed since it was created.": "Questa pagina non è stata modificata da quando è stata creata.",
 "This page is built from blocks. Add the image in a block of the editor instead.": "Questa pagina è composta da blocchi. Aggiungi invece l'immagine in un blocco dell'editor.",

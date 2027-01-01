@@ -94,8 +94,9 @@ func (s *OrderStore) ApplyGateway(ctx context.Context, order *Order, gw *payrexx
 // until PaymentHoldUnchecked. The payment stays open, so the return page, the
 // webhook and the operator's check can still settle it later.
 //
-// Invoice and prepayment orders, and orders that are paid, dispatched or whose
-// payment failed, are never touched.
+// Invoice and prepayment orders, orders that are paid, dispatched or whose
+// payment failed, and orders written before their stock was recorded are never
+// touched.
 func (s *OrderStore) ExpireUnpaid(ctx context.Context, payments *payrexx.Client) (int, error) {
 	now := s.clock()
 	due, err := s.unpaid(ctx, now.Add(-PaymentHold))
@@ -127,6 +128,7 @@ func (s *OrderStore) unpaid(ctx context.Context, before time.Time) ([]*Order, er
 	rows, err := s.carts.DB.Read.QueryContext(ctx,
 		`SELECT `+orderColumns+` FROM orders
 		 WHERE payment_method = $1 AND status = $2 AND payment_status = $3 AND updated_at < $4
+		   AND stock_recorded = 1
 		 ORDER BY updated_at, id`,
 		PayPayrexx, OrderNew, PaymentOpen, before.Format(timeLayout))
 	if err != nil {
@@ -201,7 +203,7 @@ func (s *OrderStore) expire(ctx context.Context, orderID int64, now time.Time) (
 	res, err := tx.ExecContext(ctx,
 		`UPDATE orders SET status = $1, expired_at = $2, updated_at = $2
 		 WHERE id = $3 AND status = $4 AND payment_status = $5 AND payment_method = $6
-		   AND updated_at < $7`,
+		   AND updated_at < $7 AND stock_recorded = 1`,
 		OrderCancelled, now.Format(timeLayout), orderID, OrderNew, PaymentOpen, PayPayrexx,
 		now.Add(-PaymentHold).Format(timeLayout))
 	if err != nil {

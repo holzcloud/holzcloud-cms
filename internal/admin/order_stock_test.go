@@ -142,3 +142,28 @@ func TestTheOrderScreenSaysWhatHappenedToTheOrder(t *testing.T) {
 		})
 	}
 }
+
+// An order written before its stock was recorded gives nothing back, and its
+// screen must not promise that it does.
+func TestAnOrderFromBeforeDoesNotPromiseARestock(t *testing.T) {
+	f := newOrderScopeFixture(t)
+	order, product := stockOrder(t, f)
+	for _, q := range []string{
+		`UPDATE orders SET stock_held = 0, stock_recorded = 0 WHERE id = $1`,
+		`UPDATE order_items SET stock_taken = 0 WHERE order_id = $1`,
+	} {
+		if _, err := f.db.Write.Exec(q, order.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body, _ := orderScreen(t, f, order.Number, "")
+	if !strings.Contains(body, "cancelling it does not change the stock") ||
+		strings.Contains(body, "Cancelling an order puts its goods back into stock.") {
+		t.Error("the hint under the status promises a restock")
+	}
+	orderScreen(t, f, order.Number, shop.OrderCancelled)
+	if got := stockOf(t, f, product); got != 3 {
+		t.Errorf("stock after cancelling = %d, want 3 as before", got)
+	}
+}

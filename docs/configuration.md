@@ -68,7 +68,9 @@ affected. The hourly counts live in memory, so a restart clears them.
 Cancelling an order puts its goods back into stock, and so does a failed online
 payment. A payment that arrives later brings the order back if the goods are
 still there. If they are not, the order stands as new with a notice. Invoice and
-prepayment orders never expire.
+prepayment orders never expire. Neither does an order placed before version
+0.1.14, and cancelling one changes no stock: what it took was not recorded, so
+check the open ones and their stock by hand.
 
 Behind a reverse proxy, `HOLZCLOUD_TRUSTED_PROXIES` must name it, or the limits
 per network cannot tell visitors apart. A proxy on a loopback, private or
