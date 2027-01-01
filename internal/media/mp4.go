@@ -55,16 +55,18 @@ func walkBoxes(data []byte, from, to, depth int) {
 		case size == 1:
 			// A 64-bit size follows the name. Nothing that carries metadata is
 			// ever this big, so it is skipped rather than parsed.
-			if pos+16 > to {
+			if to-pos < 16 {
 				return
 			}
+			// Compared against what is left, in the type it is read in: a value
+			// converted first can turn negative and pass the check.
 			big := binary.BigEndian.Uint64(data[pos+8 : pos+16])
-			if big < 16 || pos+int(big) > to {
+			if big < 16 || big > uint64(to-pos) {
 				return
 			}
 			pos += int(big)
 			continue
-		case size < 8 || pos+size > to:
+		case size < 8 || size > to-pos:
 			// Broken or truncated: stop rather than guess.
 			return
 		}

@@ -6,7 +6,10 @@ package media
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
+	"math"
 	"testing"
+	"time"
 )
 
 func box(name string, payload []byte) []byte {
@@ -60,4 +63,121 @@ func TestKeinMP4BleibtUnberuehrt(t *testing.T) {
 			t.Errorf("%q was changed to %q", vorher, out)
 		}
 	}
+}
+
+// largeBox is a box with a 64-bit size: the 32-bit field says 1 and the size
+// follows the name. declared is given apart from the payload, so that it can
+// lie.
+func largeBox(name string, declared uint64, payload []byte) []byte {
+	out := make([]byte, 16+len(payload))
+	binary.BigEndian.PutUint32(out[0:4], 1)
+	copy(out[4:8], name)
+	binary.BigEndian.PutUint64(out[8:16], declared)
+	copy(out[16:], payload)
+	return out
+}
+
+// join puts boxes behind one another in a new slice.
+func join(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
+
+type largeSizeCase struct {
+	name string
+	film []byte
+	// stripped says the walk has to get past the large box to the udta behind
+	// it. Without it the walk stops there and nothing changes.
+	stripped bool
+}
+
+func largeSizeCases() []largeSizeCase {
+	ftyp := box("ftyp", []byte("isomiso2"))
+	udta := box("udta", []byte("+47.3769+008.5417/"))
+	moov := box("moov", udta)
+	mdat := box("mdat", []byte("filmdaten"))
+	payload := []byte("filmdaten")
+
+	// What is left from the large box to the end of the file.
+	rest := uint64(16 + len(payload) + len(moov))
+
+	cases := []largeSizeCase{
+		{name: "a legitimate large box", stripped: true,
+			film: join(ftyp, largeBox("mdat", uint64(16+len(payload)), payload), moov)},
+		{name: "a legitimate large box inside moov", stripped: true,
+			film: join(ftyp, box("moov", join(largeBox("mvhd", 16+4, make([]byte, 4)), udta)), mdat)},
+		{name: "one byte more than is left inside moov",
+			film: join(ftyp, box("moov", join(largeBox("mvhd", uint64(16+4+len(udta)+1), make([]byte, 4)), udta)), mdat)},
+	}
+	for _, declared := range []uint64{0, 15, math.MaxUint64 - 15, 1 << 63, math.MaxInt64, rest + 1} {
+		cases = append(cases, largeSizeCase{
+			name: fmt.Sprintf("a size of %d", declared),
+			film: join(ftyp, largeBox("mdat", declared, payload), moov),
+		})
+	}
+	return cases
+}
+
+// A box size is a number somebody else wrote. Whatever it says, the walk has to
+// return, and it may only step over what is really there.
+func TestMP4LargeBoxSizes(t *testing.T) {
+	for _, c := range largeSizeCases() {
+		t.Run(c.name, func(t *testing.T) {
+			type result struct {
+				out      []byte
+				panicked any
+			}
+			done := make(chan result, 1)
+			in := bytes.Clone(c.film)
+			go func() {
+				var r result
+				defer func() {
+					r.panicked = recover()
+					done <- r
+				}()
+				r.out = StripMP4Metadata(in)
+			}()
+
+			select {
+			case r := <-done:
+				switch {
+				case r.panicked != nil:
+					t.Fatalf("panic: %v", r.panicked)
+				case len(r.out) != len(c.film):
+					t.Fatalf("length %d instead of %d", len(r.out), len(c.film))
+				case c.stripped && bytes.Contains(r.out, []byte("47.3769")):
+					t.Error("the position behind the large box is still there")
+				case !c.stripped && !bytes.Equal(r.out, c.film):
+					t.Errorf("%q was changed to %q", c.film, r.out)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the walk does not come to an end")
+			}
+		})
+	}
+}
+
+// Any bytes at all: the walk returns, the length stays, and a second run over
+// the result finds nothing left to do.
+func FuzzStripMP4Metadata(f *testing.F) {
+	udta := box("udta", []byte("+47.3769+008.5417/"))
+	f.Add(join(box("ftyp", []byte("isomiso2")),
+		box("moov", join(box("mvhd", make([]byte, 100)), udta)),
+		box("mdat", []byte("filmdaten"))))
+	for _, c := range largeSizeCases() {
+		f.Add(c.film)
+	}
+	f.Add([]byte("überhaupt kein mp4"))
+	f.Add([]byte{})
+	f.Add([]byte{0, 0, 0, 3})
+	f.Add(box("moov", []byte{0, 0, 0, 99, 'u', 'd', 't', 'a'}))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		// The strip works in place, and a fuzz target must not write into its
+		// argument.
+		out := StripMP4Metadata(bytes.Clone(data))
+		if len(out) != len(data) {
+			t.Fatalf("length %d instead of %d", len(out), len(data))
+		}
+		if again := StripMP4Metadata(bytes.Clone(out)); !bytes.Equal(again, out) {
+			t.Fatalf("a second run changed %q to %q", out, again)
+		}
+	})
 }
