@@ -5,9 +5,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/csv"
-	"fmt"
 	"sort"
+	"strings"
 
 	plugin "github.com/holzcloud/holzcloud-cms/sdk"
 )
@@ -23,6 +22,11 @@ import (
 // after that one column for every field that occurred in any message. A message
 // that does not have a field leaves the cell empty rather than shifting the
 // columns.
+// The separator is the semicolon, which is what a spreadsheet with German,
+// French or Italian settings splits at, and every cell stands in quotes. No
+// import in this program reads the file back; the test that reads it with
+// Comma=';' is the proof that another program can.
+//
 // columnMessage is the column the built-in form's free text goes into.
 //
 // It is NOT translated, and that is the stored-value rule: it is matched
@@ -31,7 +35,7 @@ import (
 // as the admin language changes — one from this build and one from the last.
 const columnMessage = "Nachricht" //nolint:german — a stored column key, not a sentence
 
-func asCSV(liste []message) ([]byte, error) {
+func asCSV(liste []message) []byte {
 	columns := fieldColumns(liste)
 
 	// The header row is read by a person, so it is translated. The column
@@ -47,10 +51,7 @@ func asCSV(liste []message) ([]byte, error) {
 	// Ü becomes a Ãœ, and then somebody types it out again after all. //nolint:german — names the two spellings it is about
 	buf.WriteString("\ufeff")
 
-	w := csv.NewWriter(&buf)
-	if err := w.Write(entschaerfen(kopf)); err != nil {
-		return nil, fmt.Errorf("write header row: %w", err)
-	}
+	writeRow(&buf, entschaerfen(kopf))
 
 	for _, n := range liste {
 		read := "nein"
@@ -76,16 +77,25 @@ func asCSV(liste []message) ([]byte, error) {
 			row = append(row, values[s])
 		}
 
-		if err := w.Write(entschaerfen(row)); err != nil {
-			return nil, fmt.Errorf("write row: %w", err)
-		}
+		writeRow(&buf, entschaerfen(row))
 	}
+	return buf.Bytes()
+}
 
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return nil, fmt.Errorf("tabelle abschliessen: %w", err)
+// writeRow appends one row: semicolons between the cells, every cell in quotes
+// whatever it holds, an inner quote doubled. encoding/csv quotes only where its
+// own separator asks for it, and a spreadsheet splitting elsewhere would then
+// read an unquoted text as several cells.
+func writeRow(buf *bytes.Buffer, row []string) {
+	for i, cell := range row {
+		if i > 0 {
+			buf.WriteByte(';')
+		}
+		buf.WriteByte('"')
+		buf.WriteString(strings.ReplaceAll(cell, `"`, `""`))
+		buf.WriteByte('"')
 	}
-	return buf.Bytes(), nil
+	buf.WriteByte('\n')
 }
 
 // fieldColumns are all the field labels that occur, in a stable order: first in
@@ -120,8 +130,7 @@ func fieldColumns(liste []message) []string {
 // then runs on the recipient's machine. A leading apostrophe takes that meaning
 // away; it is the spelling both programs understand as "this is text".
 //
-// The quotation mark and the separator are handled by encoding/csv. Nothing is
-// assembled by hand here.
+// The quotes and the separator are writeRow's business.
 //
 // This rule stands twice in this directory tree. The second copy is
 // internal/csv/example.go, for the CSV import's example file. This one here
@@ -130,18 +139,42 @@ func fieldColumns(liste []message) []string {
 func entschaerfen(row []string) []string {
 	out := make([]string, len(row))
 	for i, cell := range row {
-		if cell == "" {
-			out[i] = cell
-			continue
-		}
-		switch cell[0] {
-		case '=', '+', '-', '@', 0x09, 0x0d:
-			out[i] = "'" + cell
-		default:
-			out[i] = cell
-		}
+		out[i] = defuseCell(cell)
 	}
 	return out
+}
+
+// defuseCell puts an apostrophe before a formula wherever a spreadsheet may
+// start a cell.
+//
+// At the very front that is = + - @, a tab or a carriage return. Further in, a
+// program set to another separator than the one this file was written with
+// starts a cell in the middle of a text: after a comma, a semicolon, a tab or a
+// line break. There = + - @ get the apostrophe. Quotes between do not count,
+// because such a program takes them off. Tab and carriage return are triggers
+// at the front only, or every blank line of a message would gain an apostrophe.
+func defuseCell(cell string) string {
+	var b strings.Builder
+	if cell != "" && (cell[0] == '\t' || cell[0] == '\r') {
+		b.WriteByte('\'')
+	}
+	starts := true // a spreadsheet may start a cell here
+	for i := 0; i < len(cell); i++ {
+		switch cell[i] {
+		case '=', '+', '-', '@':
+			if starts {
+				b.WriteByte('\'')
+			}
+			starts = false
+		case ',', ';', '\t', '\r', '\n':
+			starts = true
+		case '"':
+		default:
+			starts = false
+		}
+		b.WriteByte(cell[i])
+	}
+	return b.String()
 }
 
 // csvFilename names the file after the day, so that two exports in the same
@@ -169,10 +202,7 @@ func newestKey(liste []message) string {
 
 // csvOutput is the answer the host passes on as a file.
 func csvAusgabe(liste []message) (plugin.AdminOut, error) {
-	body, err := asCSV(liste)
-	if err != nil {
-		return plugin.AdminOut{}, err
-	}
+	body := asCSV(liste)
 	return plugin.AdminOut{
 		Download: &plugin.Download{
 			Filename:    csvFilename(liste),

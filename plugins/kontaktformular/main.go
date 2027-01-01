@@ -307,8 +307,8 @@ type data struct {
 	Attach bool
 	// Consent is the operator's sentence, or empty when they ask for none.
 	//
-	// It is the operator's own HTML, cleaned by the host the way any of their
-	// text is, so that a link to their privacy page can stand inside it.
+	// It is HTML, passed through filterConsent, so that a link to their privacy
+	// page can stand inside it and nothing that reaches beyond the sentence can.
 	Consent string
 	Name    string
 	Email   string
@@ -1229,13 +1229,13 @@ func screen(in plugin.AdminIn) (plugin.AdminOut, error) {
 		// What they agreed to, exactly as it stood beside the box. Not
 		// "consent given" — that is a claim, and this is the evidence.
 		if n.Consent != "" {
-			// The sentence is written as it STOOD, markup and all, not escaped
+			// The sentence is written as it STOOD, links and all, not escaped
 			// into <a href="…">. The record is meant to answer "what did this
 			// person see and agree to", and a record nobody can read does not
-			// answer it. It is the operator's own text either way — the same
-			// text the public form already renders.
+			// answer it. It goes through the same filter as the public form,
+			// because a sentence stored before the filter existed did not.
 			fmt.Fprintf(&b, `<p class="text-muted">%s</p>`,
-				plugin.Tf("Agreed on %s: “%s”", escape(shortDate(n.ConsentTime)), n.Consent))
+				plugin.Tf("Agreed on %s: “%s”", escape(shortDate(n.ConsentTime)), filterConsent(n.Consent)))
 		}
 
 		// What was already answered, and when. It stands above the box so that
@@ -1545,8 +1545,9 @@ func release(key string) (plugin.AdminOut, error) {
 		Flash: plugin.T("Moved into the messages.")}, nil
 }
 
-// consentText is the sentence the operator asks visitors to agree to, or empty.
-// consentText is the sentence a visitor of THIS page has to agree to.
+// consentText is the sentence a visitor of THIS page has to agree to, or empty,
+// filtered as filterConsent describes. Public form and stored message both take
+// it from here.
 //
 // The operator writes one per language the website publishes in. A language
 // they left empty falls back to the one they wrote first, which is better than
@@ -1558,7 +1559,7 @@ func release(key string) (plugin.AdminOut, error) {
 func consentText(lang string) string {
 	if lang != "" {
 		if raw, ok, err := plugin.Get(consentKey(lang)); err == nil && ok {
-			if text := clip(raw, maxConsent); text != "" {
+			if text := consentSentence(raw); text != "" {
 				return text
 			}
 		}
@@ -1567,7 +1568,7 @@ func consentText(lang string) string {
 	if err != nil || !ok {
 		return ""
 	}
-	return clip(raw, maxConsent)
+	return consentSentence(raw)
 }
 
 // knownLocale keeps only a language this website actually publishes in.

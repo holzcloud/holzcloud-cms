@@ -7,6 +7,7 @@ import (
 	"bytes"
 	stdcsv "encoding/csv"
 	"fmt"
+	"strings"
 )
 
 // Example writes the example file an operator downloads before they write
@@ -66,16 +67,40 @@ func Example(header []string, rows [][]string) ([]byte, error) {
 func defuse(row []string) []string {
 	out := make([]string, len(row))
 	for i, cell := range row {
-		if cell == "" {
-			out[i] = cell
-			continue
-		}
-		switch cell[0] {
-		case '=', '+', '-', '@', 0x09, 0x0d:
-			out[i] = "'" + cell
-		default:
-			out[i] = cell
-		}
+		out[i] = defuseCell(cell)
 	}
 	return out
+}
+
+// defuseCell puts an apostrophe before a formula wherever a spreadsheet may
+// start a cell.
+//
+// At the very front that is = + - @, a tab or a carriage return. Further in, a
+// program set to another separator than the one this file was written with
+// starts a cell in the middle of a text: after a comma, a semicolon, a tab or a
+// line break. There = + - @ get the apostrophe. Quotes between do not count,
+// because such a program takes them off. Tab and carriage return are triggers
+// at the front only, or every blank line of a message would gain an apostrophe.
+func defuseCell(cell string) string {
+	var b strings.Builder
+	if cell != "" && (cell[0] == '\t' || cell[0] == '\r') {
+		b.WriteByte('\'')
+	}
+	starts := true // a spreadsheet may start a cell here
+	for i := 0; i < len(cell); i++ {
+		switch cell[i] {
+		case '=', '+', '-', '@':
+			if starts {
+				b.WriteByte('\'')
+			}
+			starts = false
+		case ',', ';', '\t', '\r', '\n':
+			starts = true
+		case '"':
+		default:
+			starts = false
+		}
+		b.WriteByte(cell[i])
+	}
+	return b.String()
 }

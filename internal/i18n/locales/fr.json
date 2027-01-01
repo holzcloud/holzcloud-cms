@@ -934,6 +934,7 @@
 "Link to a page": "Lien vers une page",
 "Links and accents": "Liens et accents",
 "Links to": "Lie vers",
+"Links, bold, italic and line breaks are kept; any other HTML is removed.": "Les liens, le gras, l'italique et les retours à la ligne sont conservés ; tout autre HTML est supprimé.",
 "List emptied.": "Liste vidée.",
 "Little text": "Peu de texte",
 "Local business": "Commerce local",
