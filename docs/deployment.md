@@ -43,6 +43,7 @@ sudo mkdir -p /opt/holzcloud/data /opt/holzcloud/backups
 sudo cp /tmp/holzcloud /opt/holzcloud/holzcloud
 sudo cp -r /tmp/deploy /opt/holzcloud/deploy
 sudo chown -R holzcloud:holzcloud /opt/holzcloud/data /opt/holzcloud/backups
+sudo chmod 700 /opt/holzcloud/data /opt/holzcloud/backups
 
 # 3. Install the systemd service
 sudo cp /tmp/deploy/holzcloud.service /etc/systemd/system/
@@ -90,7 +91,9 @@ The unit also limits socket families, system calls and capabilities and sets
 `UMask=0077`. `ReadWritePaths` lists `/opt/holzcloud/data`; a data directory
 elsewhere means editing that line. An existing installation copies the new unit,
 runs `sudo systemctl daemon-reload && sudo systemctl restart holzcloud`, then
-checks `journalctl -u holzcloud` and `systemd-analyze security holzcloud`.
+checks `journalctl -u holzcloud` and `systemd-analyze security holzcloud`. The
+program sets this umask itself, in a container and as a subcommand too; only
+`holzcloud export` writes files others can read.
 
 Behind TLS, set `HOLZCLOUD_SECURE=true` so cookies are marked Secure. See
 [configuration](configuration.md).
@@ -105,6 +108,7 @@ holzcloud [serve]                 run the HTTP server (default)
 holzcloud version                 print version and commit
 holzcloud user list|create|passwd manage accounts
 holzcloud user 2fa status|disable the way back in when a phone is lost
+holzcloud user sso                link an account to single sign-on, or forget what it remembers
 holzcloud backup <dir>            write a verified database snapshot
 holzcloud migrate status|up       show or apply pending migrations
 holzcloud compact                 rebuild the search index and the database file (VACUUM)
@@ -113,7 +117,7 @@ holzcloud thumbnails [-force]     generate the scaled copies of older images; -f
 holzcloud check                   run an integrity check
 holzcloud template check <path>   check a template directory or .zip
 holzcloud template spec           print the template authoring specification
-holzcloud ai key create           create a key for an AI assistant (-name, -level read|content|admin)
+holzcloud ai key create           create a key for an AI assistant (-name, -level read|content|admin, -customer-data)
 holzcloud ai key list|revoke <id> show or withdraw the keys
 holzcloud export -website <id|domain> <dir>
                                   write a website as plain HTML files
@@ -132,6 +136,9 @@ Passwords are read from stdin, so they never reach the shell history:
 ```bash
 echo -n 'new password' | holzcloud user passwd -email admin@example.com
 ```
+
+`holzcloud user passwd` also signs that account out everywhere, with no restart
+needed.
 
 ## Backups
 

@@ -29,12 +29,14 @@ import (
 // "holzcloud ai key create -level admin". The one exception is key_info, which
 // any key may call to find out what it is.
 //
-// Two decisions are made here rather than inherited from a screen:
+// Three decisions are made here rather than inherited from a screen:
 //
 //   - create_ai_key issues read and content keys only. An admin key through
 //     this connection would let a key mint its own successor and outlive its
 //     revocation; making one stays a command on the server, where the
 //     authority to run the installation already lives.
+//   - create_ai_key never grants the customers in orders. That permission comes
+//     from a person: on the AI screen, on the consent page or on the server.
 //   - revoke_ai_key refuses the key that is calling it. A call that cuts its
 //     own connection leaves the assistant unable to report what it did, and a
 //     key that should end is ended by a person — on the AI screen or with
@@ -187,10 +189,11 @@ func keyInfo(d Deps) Tool {
 				level = LevelContent
 			}
 			out := map[string]any{
-				"id":      c.Scope.TokenID,
-				"name":    c.Scope.Name,
-				"level":   level.String(),
-				"website": c.Scope.WebsiteID,
+				"id":            c.Scope.TokenID,
+				"name":          c.Scope.Name,
+				"level":         level.String(),
+				"website":       c.Scope.WebsiteID,
+				"customer_data": c.Scope.CustomerData,
 			}
 			if c.Scope.WebsiteID == 0 {
 				out["website_name"] = "every website"
@@ -212,6 +215,12 @@ func keyInfo(d Deps) Tool {
 			may := []string{"read pages, media, menus and settings"}
 			if c.Scope.CanWrite {
 				may = append(may, "create and change content")
+			}
+			if c.Scope.CustomerData {
+				may = append(may, "see the customers in orders: name, e-mail, address and phone")
+			} else {
+				may = append(may, "not see the customers in orders; an administrator grants that "+
+					"when issuing a key")
 			}
 			if c.Scope.Admin {
 				may = append(may, "manage the installation: users, AI keys, plugins, mail, "+
@@ -623,7 +632,7 @@ var errNoTokens = errors.New("AI keys are not available on this installation")
 func keyOut(t Token, self int64) map[string]any {
 	out := map[string]any{
 		"id": t.ID, "name": t.Name, "level": t.LevelOf().String(),
-		"website": t.WebsiteID, "created_at": t.CreatedAt.Format(timeLayout),
+		"website": t.WebsiteID, "customer_data": t.CustomerData, "created_at": t.CreatedAt.Format(timeLayout),
 		"last_used_at": nil, "expires_at": nil, "this_key": t.ID == self,
 	}
 	if t.LastUsedAt != nil {
@@ -685,7 +694,8 @@ func createAIKey(d Deps) Tool {
 		Description: "Creates an access key for an AI assistant and returns its secret — once; " +
 			"it cannot be shown again. Level read may only read; content may also write. An " +
 			"admin key cannot be made here, only on the server. Leave website out for every " +
-			"website.",
+			"website. A key made here does not see the customers in orders; that permission " +
+			"is granted on the admin screen or on the server only.",
 		InputSchema: Schema{Type: "object", Properties: map[string]Property{
 			"name":    {Type: "string", Description: "what the key is for, such as the assistant's name"},
 			"level":   {Type: "string", Enum: []string{"read", "content"}, Description: "content by default"},

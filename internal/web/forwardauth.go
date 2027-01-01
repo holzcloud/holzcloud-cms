@@ -85,11 +85,16 @@ const groupSeparator = "|"
 // installation that changes the mode would silently acquire a second population
 // of users. X-authentik-uid is read into nothing here; it is stripped like
 // every other identity header.
+//
+// Issuer and Subject are filled by the OpenID Connect callback only, from a
+// token it has verified. This middleware leaves them empty.
 type Identity struct {
 	Username string
 	Email    string
 	Name     string
 	Groups   []string
+	Issuer   string
+	Subject  string
 }
 
 // HasGroup reports membership by comparing whole elements.

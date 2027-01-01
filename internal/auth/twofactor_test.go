@@ -256,3 +256,23 @@ func TestRequireSecondFactorTreatsAnOIDCSessionByItsOwnSwitch(t *testing.T) {
 		}
 	}
 }
+
+// The setup screen sends an account that still owes its factor to the
+// confirmation screen. That one screen is reachable, and nothing that merely
+// begins like it.
+func TestTheConfirmationScreenIsReachableDuringForcedSetup(t *testing.T) {
+	sm := scs.New()
+	lookup := lookupSecondFactor("admin", false)
+	for path, want := range map[string]bool{
+		ConfirmPath:              true,
+		ConfirmPath + "-anderes": false,
+		ConfirmPath + "/anderes": false,
+		"/admin/users":           false,
+	} {
+		rec, reached := serveSecondFactor(t, sm, lookup, 1, false, path)
+		if *reached != want {
+			t.Errorf("%s: reached = %v (status %d to %q), want %v",
+				path, *reached, rec.Code, rec.Header().Get("Location"), want)
+		}
+	}
+}

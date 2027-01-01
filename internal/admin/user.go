@@ -160,9 +160,7 @@ func (h *Handler) createUser(ctx context.Context, name, email, hash, role string
 }
 
 func (h *Handler) updatePassword(ctx context.Context, id int64, hash string) error {
-	_, err := h.db.Write.ExecContext(ctx,
-		`UPDATE users SET password = $1 WHERE id = $2`, hash, id)
-	return err
+	return h.users.StorePasswordHash(ctx, id, hash)
 }
 
 func (h *Handler) deleteUser(ctx context.Context, id int64) error {

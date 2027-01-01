@@ -8,6 +8,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"html"
 	"log/slog"
 	"net/http"
@@ -424,6 +425,47 @@ func TestEigenesFormularVonEndeZuEnde(t *testing.T) {
 	}
 }
 
+// With a consent sentence set, an assembled form draws the box for it, and what
+// is sent with the tick arrives.
+func TestAnAssembledFormAsksForTheConsentItRequires(t *testing.T) {
+	h, database, ws, manager := formularAufbau(t)
+	ctx := context.Background()
+	admin := func(form url.Values) {
+		t.Helper()
+		if _, err := manager.Admin(ctx, "kontaktformular", plugin.AdminIn{
+			WebsiteID: ws.ID, Method: "POST", Form: form,
+		}); err != nil {
+			t.Fatalf("Admin: %v", err)
+		}
+	}
+	admin(url.Values{"neues_formular": {"Hoffest"}})
+	admin(url.Values{"kennung": {"hoffest"}, "name": {"Hoffest"}, "feldaktion": {"neu"}})
+	admin(url.Values{"kennung": {"hoffest"}, "name": {"Hoffest"},
+		"fe0.beschriftung": {"Dein Name"}, "fe0.art": {"text"}, "sichern": {"1"}})
+	admin(url.Values{"einwilligungstext": {"Ich bin einverstanden."}, "einwilligung_sichern": {"1"}})
+
+	drawn := manager.FilterContent(ctx, ws.ID, plugin.ContentIn{
+		WebsiteID: ws.ID, Slug: "hoffest", Title: "Hoffest", Path: "/hoffest", Lang: "de",
+		HTML: "<p>[[formular:hoffest]]</p>",
+	})
+	if !strings.Contains(drawn, `name="einwilligung"`) || !strings.Contains(drawn, "Ich bin einverstanden.") {
+		t.Fatalf("the assembled form does not ask for the consent:\n%s", drawn)
+	}
+
+	rec := submit(t, h, ws, url.Values{
+		"seite": {"hoffest"}, "formular": {"hoffest"}, "sprache": {"de"},
+		"gestellt":     {timeToken(t, database, -10*time.Second)},
+		"f_dein-name":  {"Eva Muster"},
+		"einwilligung": {"1"},
+	})
+	if ort := rec.Header().Get("Location"); !strings.Contains(ort, "formular=gesendet") {
+		t.Errorf("Location = %q", ort)
+	}
+	if got := storedMessage(t, database)["einwilligung"]; got != "Ich bin einverstanden." {
+		t.Errorf("stored consent = %q", got)
+	}
+}
+
 // The token stays backwards compatible: what names no form is, as before, a
 // pre-filled subject.
 func TestATokenWithAnUnknownArgumentStaysTheSubject(t *testing.T) {
@@ -836,6 +878,187 @@ func TestTheConsentIsAskedInTheLanguageOfThePage(t *testing.T) {
 	for _, lang := range []string{"de", "fr"} {
 		if s := draw(lang); strings.Contains(s, "einwilligung") {
 			t.Errorf("%s still asks for consent after it was switched off:\n%s", lang, s)
+		}
+	}
+}
+
+// mailSetup gives the website a notification address, receipts switched on and
+// an outbox that only has to exist: what is checked is what gets queued.
+func mailSetup(t *testing.T, h *Handler, database *db.DB, ws *domain.Website) {
+	t.Helper()
+	domains := domain.NewStore(database)
+	if err := domains.UpdateSettings(context.Background(), ws.ID, domain.Settings{
+		Locale: "de", ExtraLocales: "fr", TimeZone: "Europe/Zurich",
+		OfflineMode: "notfound", PostsPerPage: 10,
+		NotifyEmail: operatorAddress, ConfirmSenders: true,
+	}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	h.SetNotify(domains, mail.NewQueue(database, mail.NewSender(mail.Config{
+		Host: "mail.example.test", From: "cms@example.test",
+	}), slog.New(slog.DiscardHandler)))
+}
+
+// storedMessage is the one enquiry in the plugin's store, as it was written.
+func storedMessage(t *testing.T, database *db.DB) map[string]any {
+	t.Helper()
+	var raw string
+	if err := database.Read.QueryRow(
+		`SELECT value FROM plugin_store WHERE plugin_id = 'kontaktformular' AND key LIKE 'nachricht:%'`).
+		Scan(&raw); err != nil {
+		t.Fatalf("read the message: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		t.Fatalf("read the message: %v", err)
+	}
+	return out
+}
+
+// enquiry is a submission of the built-in form that passes its checks.
+func enquiry(t *testing.T, database *db.DB, name, subject, text string) url.Values {
+	t.Helper()
+	return url.Values{
+		"seite":     {"kontakt"},
+		"pfad":      {"/kontakt"},
+		"gestellt":  {timeToken(t, database, -10*time.Second)},
+		"name":      {name},
+		"email":     {"besucher@example.test"},
+		"betreff":   {subject},
+		"nachricht": {text},
+	}
+}
+
+// The receipt goes to an address somebody typed into a form, so it repeats
+// nothing of what they typed. The operator's notification does.
+func TestTheReceiptRepeatsNothingTheSenderTyped(t *testing.T) {
+	h, database, ws, _ := formularAufbau(t)
+	mailSetup(t, h, database, ws)
+
+	submit(t, h, ws, enquiry(t, database, "MARKE Muster", "MARKE Wolle", "MARKE https://spam.example.test/"))
+
+	notifications, receipts := outboxRows(t, database, ws.ID)
+	if len(notifications) != 1 || len(receipts) != 1 {
+		t.Fatalf("%d notifications and %d receipts, want one of each", len(notifications), len(receipts))
+	}
+	if !strings.Contains(notifications[0].subject+notifications[0].body, "MARKE") {
+		t.Errorf("the operator's notification lost the enquiry: %+v", notifications[0])
+	}
+	got := receipts[0]
+	if got.recipient != "besucher@example.test" {
+		t.Errorf("receipt to %q", got.recipient)
+	}
+	for _, word := range []string{"MARKE", "spam.example.test"} {
+		if strings.Contains(got.subject+got.body, word) {
+			t.Errorf("the receipt carries %q: %q / %q", word, got.subject, got.body)
+		}
+	}
+}
+
+// An answer from the Messages screen reaches the sender in the operator's
+// words, however many messages that address has had: the mark that says a
+// person wrote it survives the way through the sandbox.
+func TestTheOperatorsAnswerReachesTheSender(t *testing.T) {
+	h, database, ws, manager := formularAufbau(t)
+	mailSetup(t, h, database, ws)
+	submit(t, h, ws, enquiry(t, database, "Eva Muster", "Rohwolle", "Habt ihr noch Wolle?"))
+	for range receiptRecipientCap {
+		if _, err := database.Write.Exec(
+			`INSERT INTO mail_outbox (website_id, recipient, subject, body) VALUES (?, ?, 's', 'b')`,
+			ws.ID, "besucher@example.test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, before := outboxRows(t, database, ws.ID)
+
+	key, _ := storedMessage(t, database)["kennung"].(string)
+	out, err := manager.Admin(context.Background(), "kontaktformular", plugin.AdminIn{
+		WebsiteID: ws.ID, Method: "POST",
+		Form: url.Values{"antworten": {key}, "antwort": {"Ja, fünf Kilo sind noch da."}},
+	})
+	if err != nil {
+		t.Fatalf("Admin: %v", err)
+	}
+	if out.FlashError {
+		t.Errorf("the screen reports a failure: %q", out.Flash)
+	}
+	_, after := outboxRows(t, database, ws.ID)
+	if len(after) != len(before)+1 {
+		t.Fatalf("%d messages to the sender, want %d", len(after), len(before)+1)
+	}
+	got := after[len(after)-1]
+	if got.recipient != "besucher@example.test" || !strings.Contains(got.body, "Ja, fünf Kilo sind noch da.") {
+		t.Errorf("the answer = %+v", got)
+	}
+}
+
+// The consent sentence stands inside the public form. Links and simple
+// formatting stay; nothing in it reaches the form around it.
+func TestTheConsentSentenceCannotReachBeyondItself(t *testing.T) {
+	h, database, ws, manager := formularAufbau(t)
+	ctx := context.Background()
+	const typed = `Ja, <a href="/datenschutz" onclick="a()">Datenschutz</a>` +
+		`<style>form{display:none}</style></label></form>` +
+		`<form action="https://example.test/"><input name="passwort">.`
+	const want = `Ja, <a href="/datenschutz">Datenschutz</a>.`
+
+	if _, err := manager.Admin(ctx, "kontaktformular", plugin.AdminIn{
+		WebsiteID: ws.ID, Method: "POST",
+		Form: url.Values{"einwilligungstext": {typed}, "einwilligung_sichern": {"1"}},
+	}); err != nil {
+		t.Fatalf("Admin: %v", err)
+	}
+
+	drawn := manager.FilterContent(ctx, ws.ID, plugin.ContentIn{
+		WebsiteID: ws.ID, Slug: "kontakt", Title: "Kontakt",
+		HTML: "<p>[[formular]]</p>", Path: "/kontakt", Lang: "de",
+	})
+	_, block, found := strings.Cut(drawn, `<div class="contact-form__consent">`)
+	block, _, closed := strings.Cut(block, `</div>`)
+	if !found || !closed {
+		t.Fatalf("the form has no consent block:\n%s", drawn)
+	}
+	if !strings.Contains(block, `<span>`+want+`</span></label>`) {
+		t.Errorf("the sentence is not the filtered one:\n%s", block)
+	}
+	for _, unwanted := range []string{"<style", "display:none", "onclick", "passwort", "example.test", "<form", "</form"} {
+		if strings.Contains(block, unwanted) {
+			t.Errorf("%q stands in the consent block:\n%s", unwanted, block)
+		}
+	}
+	if open, end := strings.Count(drawn, "<form"), strings.Count(drawn, "</form>"); open != 1 || end != 1 {
+		t.Errorf("%d opening and %d closing form tags:\n%s", open, end, drawn)
+	}
+
+	form := enquiry(t, database, "Eva Muster", "", "Eine Frage.")
+	form.Set("einwilligung", "1")
+	submit(t, h, ws, form)
+	if got := storedMessage(t, database)["einwilligung"]; got != want {
+		t.Errorf("stored consent = %q, want %q", got, want)
+	}
+}
+
+// The export is separated by semicolons, and what a visitor wrote does not
+// start a formula in it.
+func TestTheExportIsSeparatedBySemicolonsAndDefused(t *testing.T) {
+	h, database, ws, manager := formularAufbau(t)
+	submit(t, h, ws, enquiry(t, database, "Eva Muster", "Rohwolle", "=1+1"))
+
+	out, err := manager.Admin(context.Background(), "kontaktformular",
+		plugin.AdminIn{WebsiteID: ws.ID, Method: "GET", Query: "ansicht=csv"})
+	if err != nil {
+		t.Fatalf("Admin: %v", err)
+	}
+	if out.Download == nil {
+		t.Fatal("no download")
+	}
+	body := out.Download.Body
+	if !strings.HasPrefix(body, "\ufeff\"") {
+		t.Errorf("the file does not start with the byte-order mark and a quoted cell: %q", body)
+	}
+	for _, want := range []string{`";"`, `;"Eva Muster";`, `;"'=1+1"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%q missing in %q", want, body)
 		}
 	}
 }

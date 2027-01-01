@@ -5,6 +5,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -45,7 +46,7 @@ func RequireAuth(sm *scs.SessionManager, lookup UserLookup) Middleware {
 					return
 				}
 				if !found {
-					if err := sm.Destroy(r.Context()); err != nil {
+					if err := sm.Destroy(r.Context()); err != nil && !errors.Is(err, ErrSessionEnded) {
 						slog.Error("destroy session for deleted user", "err", err, "user_id", userID)
 					}
 					http.Redirect(w, r, "/admin/login", http.StatusSeeOther)

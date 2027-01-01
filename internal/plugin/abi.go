@@ -340,12 +340,12 @@ type NotifyArg struct {
 	// design, and note that the host also needs the operator's own switch —
 	// asking is not the same as being allowed.
 	Confirm bool `json:"confirm,omitempty"`
-	// ConfirmSubject and ConfirmBody are what the sender reads. They are
-	// separate from Subject and Body because the two messages are for two
-	// different people: the operator gets "New enquiry from Anna Beispiel" and
-	// the sender gets their own words back with a sentence saying they arrived.
-	// Empty means the operator's text is copied, which is a poor confirmation
-	// and never what a plugin should send.
+	// ConfirmSubject and ConfirmBody are used only for an answer the operator
+	// sends from the plugin's admin screen, a POST there: then the sender reads
+	// them as given. In every other call the host writes a fixed receipt itself,
+	// ignores these two and applies its limits per mailbox and per network, so
+	// nothing a visitor typed goes back out. Confirmed is false when a limit
+	// stopped the receipt.
 	ConfirmSubject string `json:"confirm_subject,omitempty"`
 	ConfirmBody    string `json:"confirm_body,omitempty"`
 }

@@ -84,7 +84,7 @@ No other rights are granted, and in particular none under trademark law. The
 Brand Assets are provided as they are, without any warranty.
 
 ================================================================================
-Go standard library and runtime: go1.26.12
+Go standard library and runtime: go1.27.5
 File: LICENSE
 --------------------------------------------------------------------------------
 Copyright 2009 The Go Authors.

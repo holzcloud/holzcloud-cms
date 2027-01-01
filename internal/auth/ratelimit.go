@@ -7,6 +7,8 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,18 +37,25 @@ const (
 
 // DefaultMaxKeys is how many keys a limiter keeps. Each key holds at most its
 // limit of timestamps, so a full limiter is bounded at DefaultMaxKeys times its
-// limit: about 40 MiB for the largest, the login's account axis (100 each),
-// and a few megabytes for every other one.
+// limit: about 40 MiB for the largest, the login's limiters of accounts (100
+// each), and a few megabytes for every other one.
 //
-// A key that still has an attempt in its window is never forgotten to make
-// room. The account axis of the login is keyed on whatever address is typed,
-// so anybody can mint fresh keys; if a flood of them could push out a key at
-// its limit, that account would get a fresh budget each time. When every
-// held key is still live, a NEW key is refused instead,
-// with the wait until the oldest one leaves its window, and a key already held
-// goes on being counted as before. Filling a limiter therefore takes
-// DefaultMaxKeys attempts inside one window, each of which went through the
-// Argon2 gate or is waiting at it; a restart clears it, like every throttle.
+// What happens when every held key still has an attempt in its window depends
+// on what the keys are, and nobody may be locked out by a table somebody else
+// filled:
+//
+//   - A limiter of accounts that exist (the id of an account or of a page) never
+//     forgets a live key, or an account under attack would get a fresh budget
+//     each time. Strangers cannot mint such keys, so it does not fill.
+//   - A limiter of client addresses refuses a new one, and the Throttle then
+//     holds that attempt to the account's limit alone (Throttle.Reserve). An
+//     attempt with no account key is refused.
+//   - A limiter whose keys anybody can mint, and behind which there is no
+//     account, forgets the key reserved longest ago (evictWhenFull): the
+//     addresses typed at the login that have no account, the pending sign-ins,
+//     and the budgets of NewEvictingThrottle.
+//
+// A restart clears every limiter.
 const DefaultMaxKeys = 10000
 
 // maxStoredKey is the longest key kept as given. A longer one is stored as a
@@ -75,6 +84,10 @@ func storeKey(key string) string {
 // An attempt is reserved before any work is done: Reserve checks and counts in
 // one step under the lock, so a parallel burst of N requests against a limit of
 // M passes at most M. The caller then settles what it reserved (see Attempt).
+//
+// A client axis full of other live clients does not refuse a new one while
+// there is an account to count: the account limit decides alone (see
+// DefaultMaxKeys).
 type Throttle struct {
 	client  *LoginLimiter
 	account *LoginLimiter
@@ -94,13 +107,14 @@ func NewThrottle(clientMax, accountMax int, window time.Duration) *Throttle {
 // reserved longest ago, instead of refusing the new one.
 //
 // For a budget that has no account behind it: the hourly uploads of a network.
-// There, refusing a new key is the danger:
-// whoever has enough addresses (one IPv6 /48 is 65,536 networks) fills the
-// table and every other client is refused for the window. Forgetting a key can
-// only hand that one key a fresh budget, and the client who keeps sending keeps
-// its own key fresh: each attempt, a refused one too, makes it the most
-// recently seen. The login's throttles must not use this: forgetting a live
-// account key would reset the guess budget of that account.
+// There, refusing a new key is the danger, and with no account axis there is no
+// other limit to fall back on: whoever has enough addresses (one IPv6 /48 is
+// 65,536 networks) fills the table and every other client is refused for the
+// window. Forgetting a key can only hand that one key a fresh budget, and the
+// client who keeps sending keeps its own key fresh: each attempt, a refused one
+// too, makes it the most recently seen. No limiter of accounts that exist may
+// do this: forgetting a live account key would reset the guess budget of that
+// account.
 func NewEvictingThrottle(clientMax int, window time.Duration) *Throttle {
 	t := NewThrottle(clientMax, 0, window)
 	t.client.evictWhenFull = true
@@ -109,24 +123,36 @@ func NewEvictingThrottle(clientMax int, window time.Duration) *Throttle {
 
 // Reserve counts one attempt for the client and the account, or refuses.
 //
-// It returns an Attempt to settle, or nil and how long to wait when either axis
-// is full; a refusal counts nothing. An empty key skips its axis. The caller
-// should defer attempt.Refund() right away, so that every exit that does not
-// settle the attempt gives its reservation back.
+// It returns an Attempt to settle, or nil and how long to wait when the client
+// or the account is at its limit; a refusal counts nothing. An empty key skips
+// its axis. A client the full client axis has no room for is not refused when
+// there is an account key: the attempt is counted on the account alone. The
+// caller should defer attempt.Refund() right away, so that every exit that does
+// not settle the attempt gives its reservation back.
 func (t *Throttle) Reserve(client, account string) (*Attempt, time.Duration) {
-	a := &Attempt{t: t, client: client, account: account}
+	return t.reserveWith(client, account, t.account)
+}
+
+// reserveWith is Reserve with the account counted in accounts, which the
+// Attempt remembers and settles on.
+func (t *Throttle) reserveWith(client, account string, accounts *LoginLimiter) (*Attempt, time.Duration) {
+	a := &Attempt{t: t, accounts: accounts, client: client, account: account}
 	if client != "" {
-		at, wait, ok := t.client.reserve(client)
-		if !ok {
+		at, wait, full, ok := t.client.reserve(client)
+		switch {
+		case ok:
+			a.clientAt, a.hasClient = at, true
+		case full && account != "":
+			// No room to count this client: the account limit decides.
+		default:
 			if account != "" {
-				wait = max(wait, t.account.RetryAfter(account))
+				wait = max(wait, accounts.RetryAfter(account))
 			}
 			return nil, wait
 		}
-		a.clientAt, a.hasClient = at, true
 	}
 	if account != "" {
-		at, wait, ok := t.account.reserve(account)
+		at, wait, _, ok := accounts.reserve(account)
 		if !ok {
 			if a.hasClient {
 				t.client.refund(client, a.clientAt)
@@ -161,6 +187,7 @@ func (t *Throttle) Cleanup() {
 //     gate, a server error, a cancelled request).
 type Attempt struct {
 	t          *Throttle
+	accounts   *LoginLimiter // where the account was counted
 	client     string
 	account    string
 	clientAt   time.Time
@@ -182,7 +209,7 @@ func (a *Attempt) Succeed() {
 		a.t.client.refund(a.client, a.clientAt)
 	}
 	if a.account != "" {
-		a.t.account.clear(a.account)
+		a.accounts.clear(a.account)
 	}
 }
 
@@ -195,15 +222,28 @@ func (a *Attempt) Refund() {
 		a.t.client.refund(a.client, a.clientAt)
 	}
 	if a.hasAccount {
-		a.t.account.refund(a.account, a.accountAt)
+		a.accounts.refund(a.account, a.accountAt)
 	}
 }
 
 // LoginThrottle owns the throttles of the admin: the login, the second step of
 // a sign-in, the wrong codes of one pending sign-in and the re-entering of
 // one's own password.
+//
+// The second step and the confirmation count their account on the id of an
+// account that exists, so strangers cannot fill that axis, and their client
+// axis falls back to it when full (Throttle.Reserve).
 type LoginThrottle struct {
-	login        *Throttle
+	// login is the sign-in form's: clients, and accounts that exist, keyed by
+	// id. Reached through ReserveLogin only, so that no caller goes round the
+	// split from unknown.
+	login *Throttle
+	// unknown counts the addresses typed at the login that have no account.
+	// Anybody can mint them, so it forgets rather than refuses. Accepted with
+	// that: whoever spends the budget of an unknown address and then pushes it
+	// out with DefaultMaxKeys others gets a fresh budget for an address that
+	// opens nothing.
+	unknown      *LoginLimiter
 	secondFactor *Throttle
 	pending      *Throttle
 	confirm      *Throttle
@@ -213,16 +253,36 @@ type LoginThrottle struct {
 // login's limits; the second step and the confirmation have their own (the
 // constants above), all on the same window.
 func NewLoginThrottle(clientMax, accountMax int, window time.Duration) *LoginThrottle {
+	unknown := NewLoginLimiter(accountMax, window)
+	unknown.evictWhenFull = true
+	// Every right password mints a nonce, remembered for a day, so this table
+	// can fill, and full it would refuse everybody's second step. Making room
+	// is safe: the bound on guessing a code is SecondFactorAccountMax per
+	// account, not the nonce.
+	pending := NewThrottle(PendingSecondFactorFailures, PendingSecondFactorFailures, PendingSignInWindow)
+	pending.account.evictWhenFull = true
 	return &LoginThrottle{
 		login:        NewThrottle(clientMax, accountMax, window),
+		unknown:      unknown,
 		secondFactor: NewThrottle(SecondFactorClientMax, SecondFactorAccountMax, window),
-		pending:      NewThrottle(PendingSecondFactorFailures, PendingSecondFactorFailures, PendingSignInWindow),
+		pending:      pending,
 		confirm:      NewThrottle(ConfirmClientMax, ConfirmUserMax, window),
 	}
 }
 
-// Login is the throttle of the sign-in form.
-func (t *LoginThrottle) Login() *Throttle { return t.login }
+// ReserveLogin reserves one attempt at the sign-in form, like Throttle.Reserve.
+//
+// accountID is the account the typed address belongs to, or 0 when there is
+// none; address is the address as typed. An account that exists is counted by
+// its id and never forgotten while it counts; an address without one is counted
+// in lower case in a limiter of its own, where it can crowd out only other such
+// addresses. Both have the same limit, so the answer does not say which it was.
+func (t *LoginThrottle) ReserveLogin(client string, accountID int64, address string) (*Attempt, time.Duration) {
+	if accountID != 0 {
+		return t.login.reserveWith(client, strconv.FormatInt(accountID, 10), t.login.account)
+	}
+	return t.login.reserveWith(client, strings.ToLower(address), t.unknown)
+}
 
 // SecondFactor is the throttle of the second step of a sign-in.
 func (t *LoginThrottle) SecondFactor() *Throttle { return t.secondFactor }
@@ -241,6 +301,7 @@ func (t *LoginThrottle) Confirm() *Throttle { return t.confirm }
 // Cleanup drops fully expired entries on every axis of every throttle.
 func (t *LoginThrottle) Cleanup() {
 	t.login.Cleanup()
+	t.unknown.Cleanup()
 	t.secondFactor.Cleanup()
 	t.pending.Cleanup()
 	t.confirm.Cleanup()
@@ -251,15 +312,15 @@ func (t *LoginThrottle) Cleanup() {
 // It is a plain in-memory sliding-window counter, appropriate for a
 // single-binary, single-host deployment, and it is bounded: it keeps at most
 // maxKeys keys and sweeps the keys whose window has passed on every
-// reservation. A live key is never forgotten to make room; a new key is refused
-// while the limiter is full of them (see DefaultMaxKeys), except in the client
-// limiter of NewEvictingThrottle. A restart clears it.
+// reservation. Full of live keys, it either refuses a new one and never forgets
+// a live key, or, with evictWhenFull, forgets the key reserved longest ago to
+// make room (see DefaultMaxKeys for which does which). A restart clears it.
 type LoginLimiter struct {
 	mu   sync.Mutex
 	keys map[string]*list.Element // of *limitedKey
 	// order is by the newest reservation, most recent at the front, so the
 	// sweep can stop at the first key still in its window. A refused
-	// reservation does not move its key: no live key is ever evicted, so the
+	// reservation does not move its key: such a limiter evicts no live key, so the
 	// order decides only what the sweep looks at, and moving a key whose newest
 	// attempt is old to the front would hide it from the sweep.
 	//
@@ -276,7 +337,8 @@ type LoginLimiter struct {
 	window  time.Duration
 	// evictWhenFull makes room for a new key in a full limiter by forgetting
 	// the key reserved longest ago, instead of refusing the new one. Only for
-	// a limiter no account budget depends on (NewEvictingThrottle).
+	// a limiter no budget of an existing account depends on: the login's
+	// unknown addresses, the pending sign-ins and NewEvictingThrottle.
 	evictWhenFull bool
 
 	// now is injectable for tests.
@@ -303,12 +365,14 @@ func NewLoginLimiter(max int, window time.Duration) *LoginLimiter {
 
 // reserve counts an attempt for key when there is room and reports the moment
 // it was counted at; otherwise it counts nothing and reports how long until
-// there will be room. The check and the count are one step under the lock.
+// there will be room, and with full whether that is because the limiter is full
+// of other live keys rather than because this key is at its limit. The check
+// and the count are one step under the lock.
 //
 // There is no room when the key is at its limit, and, for a key the limiter
 // does not hold yet, when it already holds maxKeys live keys, unless the
 // limiter makes room by forgetting the oldest (evictWhenFull).
-func (l *LoginLimiter) reserve(key string) (at time.Time, wait time.Duration, ok bool) {
+func (l *LoginLimiter) reserve(key string) (at time.Time, wait time.Duration, full, ok bool) {
 	key = storeKey(key)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -317,7 +381,7 @@ func (l *LoginLimiter) reserve(key string) (at time.Time, wait time.Duration, ok
 	l.sweepLocked(now)
 	times := l.recentLocked(key, now)
 	if l.max <= 0 {
-		return time.Time{}, l.window, false
+		return time.Time{}, l.window, false, false
 	}
 	if len(times) >= l.max {
 		if l.evictWhenFull {
@@ -326,16 +390,16 @@ func (l *LoginLimiter) reserve(key string) (at time.Time, wait time.Duration, ok
 			// by forgetting it, and it has a fresh budget inside its window.
 			l.order.MoveToFront(l.keys[key])
 		}
-		return time.Time{}, times[0].Add(l.window).Sub(now), false
+		return time.Time{}, times[0].Add(l.window).Sub(now), false, false
 	}
 	if len(times) == 0 && l.order.Len() >= l.maxKeys {
 		if !l.evictWhenFull {
-			return time.Time{}, l.fullWaitLocked(now), false
+			return time.Time{}, l.fullWaitLocked(now), true, false
 		}
 		l.forgetLocked(l.order.Back())
 	}
 	l.addLocked(key, now)
-	return now, 0, true
+	return now, 0, false, true
 }
 
 // fullWaitLocked is how long a new key waits while the limiter is full: until

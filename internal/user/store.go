@@ -141,13 +141,16 @@ func (s *Store) GetBySSOUsername(ctx context.Context, username string) (*User, e
 // LinkSSO links an account to an identity at the identity provider. The empty
 // username removes the link, and the account is then unreachable through
 // single sign-on until it is linked again.
+//
+// Either way the identity remembered from an OpenID Connect sign-in is
+// forgotten: an operator who links an account says whose it is from then on.
 func (s *Store) LinkSSO(ctx context.Context, id int64, username string) error {
 	var value any
 	if username != "" {
 		value = username
 	}
 	res, err := s.DB.Write.ExecContext(ctx,
-		`UPDATE users SET sso_username = $1 WHERE id = $2`, value, id)
+		`UPDATE users SET sso_username = $1, sso_issuer = NULL, sso_subject = NULL WHERE id = $2`, value, id)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrSSOUsernameTaken
@@ -158,6 +161,126 @@ func (s *Store) LinkSSO(ctx context.Context, id int64, username string) error {
 		return fmt.Errorf("link identity: no account %d", id)
 	}
 	return nil
+}
+
+// LinkProvisioned links an account single sign-on has just created, and marks in
+// the same statement that it exists only through it: nobody was told its
+// password. The errors are LinkSSO's.
+func (s *Store) LinkProvisioned(ctx context.Context, id int64, username string) error {
+	if username == "" {
+		return errors.New("link identity: a provisioned account needs an identity")
+	}
+	res, err := s.DB.Write.ExecContext(ctx,
+		`UPDATE users SET sso_username = $1, sso_only = 1, sso_issuer = NULL, sso_subject = NULL
+		 WHERE id = $2`, username, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrSSOUsernameTaken
+		}
+		return fmt.Errorf("link identity: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("link identity: no account %d", id)
+	}
+	return nil
+}
+
+// SSOOnly reports whether an account exists only through single sign-on: it was
+// created by it and nobody has set a password since. An account that does not
+// exist is not one.
+func (s *Store) SSOOnly(ctx context.Context, id int64) (bool, error) {
+	var only bool
+	err := s.DB.Read.QueryRowContext(ctx, `SELECT sso_only FROM users WHERE id = $1`, id).Scan(&only)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read how the account exists: %w", err)
+	}
+	return only, nil
+}
+
+// ErrSSOSubjectMismatch is returned when an account remembers another identity,
+// or another account already holds this one.
+var ErrSSOSubjectMismatch = errors.New("the account belongs to another identity at the provider")
+
+// GetBySSOSubject returns the account that remembers this issuer and sub, or nil
+// when none does or either value is empty. The comparison is exact, as for the
+// username.
+func (s *Store) GetBySSOSubject(ctx context.Context, issuer, subject string) (*User, error) {
+	if issuer == "" || subject == "" {
+		return nil, nil
+	}
+	return s.scanOne(s.DB.Read.QueryRowContext(ctx,
+		`SELECT id, name, email, role, password, locale FROM users WHERE sso_issuer = $1 AND sso_subject = $2`,
+		issuer, subject))
+}
+
+// PinSSOSubject remembers whose account this is, and reports whether it did so
+// now. An account that already remembers the same pair answers false without an
+// error; any other pair is ErrSSOSubjectMismatch.
+//
+// The UPDATE matches only while nothing is remembered, so of two first sign-ins
+// at once only one writes.
+func (s *Store) PinSSOSubject(ctx context.Context, id int64, issuer, subject string) (bool, error) {
+	if issuer == "" || subject == "" {
+		return false, errors.New("remember identity: issuer and subject are required")
+	}
+	res, err := s.DB.Write.ExecContext(ctx,
+		`UPDATE users SET sso_issuer = $1, sso_subject = $2 WHERE id = $3 AND sso_subject IS NULL`,
+		issuer, subject, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return false, ErrSSOSubjectMismatch
+		}
+		return false, fmt.Errorf("remember identity: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("remember identity: %w", err)
+	}
+	if n > 0 {
+		return true, nil
+	}
+
+	var haveIssuer, haveSubject sql.NullString
+	err = s.DB.Read.QueryRowContext(ctx,
+		`SELECT sso_issuer, sso_subject FROM users WHERE id = $1`, id).Scan(&haveIssuer, &haveSubject)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the remembered identity: %w", err)
+	}
+	if haveIssuer.String == issuer && haveSubject.String == subject {
+		return false, nil
+	}
+	return false, ErrSSOSubjectMismatch
+}
+
+// ResetSSOSubject forgets the identity one account remembers, and reports
+// whether there was one. The link by username stays.
+func (s *Store) ResetSSOSubject(ctx context.Context, id int64) (bool, error) {
+	res, err := s.DB.Write.ExecContext(ctx,
+		`UPDATE users SET sso_issuer = NULL, sso_subject = NULL WHERE id = $1 AND sso_subject IS NOT NULL`, id)
+	if err != nil {
+		return false, fmt.Errorf("forget identity: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("forget identity: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ResetAllSSOSubjects forgets every remembered identity and returns how many.
+func (s *Store) ResetAllSSOSubjects(ctx context.Context) (int64, error) {
+	res, err := s.DB.Write.ExecContext(ctx,
+		`UPDATE users SET sso_issuer = NULL, sso_subject = NULL WHERE sso_subject IS NOT NULL`)
+	if err != nil {
+		return 0, fmt.Errorf("forget identities: %w", err)
+	}
+	return res.RowsAffected()
 }
 
 // LinkedIdentity returns the identity an account is linked to, or the empty
@@ -360,7 +483,26 @@ func (s *Store) SetPassword(ctx context.Context, id int64, password string) erro
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	res, err := s.DB.Write.ExecContext(ctx, `UPDATE users SET password = $1 WHERE id = $2`, hash, id)
+	return writePassword(ctx, s.DB.Write, id, hash)
+}
+
+// execer is the write pool or a transaction on it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// writePassword stores the hash of a new password, and ErrNotFound says there
+// is no such account. It is the one place the password of an existing account is
+// written, so that a rule about a password change holds for every way of making
+// one (StorePasswordHash, SetPassword and SetPasswordWithToken).
+//
+// An unfinished second-factor setup ends with the old password: its secret has
+// been on a screen, and whoever saw it must not find it waiting. A confirmed
+// factor stays. And an account somebody chose a password for is no longer one
+// that exists only through single sign-on.
+func writePassword(ctx context.Context, to execer, id int64, hash string) error {
+	res, err := to.ExecContext(ctx,
+		`UPDATE users SET password = $1, totp_pending_secret = '', sso_only = 0 WHERE id = $2`, hash, id)
 	if err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
@@ -368,6 +510,12 @@ func (s *Store) SetPassword(ctx context.Context, id int64, password string) erro
 		return ErrNotFound
 	}
 	return nil
+}
+
+// StorePasswordHash stores an already hashed password with everything that goes
+// with a password change. ErrNotFound says there is no such account.
+func (s *Store) StorePasswordHash(ctx context.Context, id int64, hash string) error {
+	return writePassword(ctx, s.DB.Write, id, hash)
 }
 
 // Delete removes a user, refusing to remove the last admin.

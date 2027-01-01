@@ -79,7 +79,7 @@ func TestTheBrandLicenceIsDeclaredAndDefined(t *testing.T) {
 	}
 
 	in := fixture()
-	in.notices = notices(noticeSection{title: "Go standard library and runtime: go1.26.11", files: []noticeFile{{"LICENSE", bsd3Text}}})
+	in.notices = notices(noticeSection{title: "Go standard library and runtime: go1.27.5", files: []noticeFile{{"LICENSE", bsd3Text}}})
 	in.info.Deps = nil
 	if _, err := build(in); err == nil {
 		t.Error("notices without the brand licence were accepted")
@@ -127,7 +127,7 @@ func notices(secs ...noticeSection) string {
 func fixture() input {
 	return input{
 		info: &debug.BuildInfo{
-			GoVersion: "go1.26.11",
+			GoVersion: "go1.27.5",
 			Main:      debug.Module{Path: ownModule, Version: "v0.1.7"},
 			Deps: []*debug.Module{
 				{Path: "example.org/zeta", Version: "v2.0.0+incompatible"},
@@ -144,7 +144,7 @@ func fixture() input {
 		created:  time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		notices: notices(
 			noticeSection{title: "Name and mark of " + branding.ProductName + ": LicenseRef-holzcloud-Brand", files: []noticeFile{{"LicenseRef-holzcloud-Brand.txt", brandText}}},
-			noticeSection{title: "Go standard library and runtime: go1.26.11", files: []noticeFile{{"LICENSE", bsd3Text}, {"PATENTS", "Additional IP Rights Grant"}}},
+			noticeSection{title: "Go standard library and runtime: go1.27.5", files: []noticeFile{{"LICENSE", bsd3Text}, {"PATENTS", "Additional IP Rights Grant"}}},
 			noticeSection{title: "Module: example.org/alpha v1.0.0", files: []noticeFile{{"LICENSE", mitText}}},
 			noticeSection{title: "Module: example.org/multi v0.3.0", files: []noticeFile{{"AUTHORS", "Somebody"}, {"LICENSE", bsd3Text}, {"LICENSE-3RD-PARTY.md", mitText + bsd2Text}}},
 			noticeSection{title: "Module: example.org/zeta v2.0.0+incompatible", files: []noticeFile{{"LICENSE.txt", apacheText}, {"NOTICE", "Copyright Zeta"}}},
@@ -198,7 +198,7 @@ func TestTheDocumentIsCompleteAndRepeatable(t *testing.T) {
 	}
 	want := []row{
 		{"holzcloud-linux-amd64", "v0.1.7", "AGPL-3.0-only AND LicenseRef-holzcloud-Brand", "pkg:golang/github.com/holzcloud/holzcloud-cms@v0.1.7"},
-		{"stdlib", "go1.26.11", "BSD-3-Clause", "pkg:golang/stdlib@1.26.11"},
+		{"stdlib", "go1.27.5", "BSD-3-Clause", "pkg:golang/stdlib@1.27.5"},
 		// Sorted by the path the binary was built against; a replaced module
 		// is listed under its replacement.
 		{"example.org/fork", "v1.0.1", "MIT", "pkg:golang/example.org/fork@v1.0.1"},

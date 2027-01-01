@@ -23,9 +23,7 @@ import (
 
 // HandleWordPressImport creates a website from a WordPress export file.
 func (h *Handler) HandleWordPressImport(w http.ResponseWriter, r *http.Request) error {
-	// A WXR file is text and is exported without images; ten megabytes is more
-	// than any of them and little enough for a small server.
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, wordPressMaxUpload)
 
 	file, _, err := r.FormFile("wxr")
 	if err != nil {

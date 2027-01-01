@@ -21,6 +21,45 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.14 — 2027-01-01
+
+Ein Sicherheits-Release. Bitte bald einspielen.
+
+### Verbessert
+
+- Ein gestohlener oder erratener Zugang hat weniger Spielraum: Sitzungen liegen nur noch gehasht in der Datenbank, und die erste Einrichtung des zweiten Faktors fragt nach dem Passwort.
+- Bei der Anmeldung über OpenID Connect merkt sich das CMS beim ersten Mal die feste Kennung des Anbieters und verlangt sie danach.
+- KI-Schlüssel sehen Kundendaten in Bestellungen nur noch mit einem eigenen Recht.
+- Wird ein altes Erneuerungs-Token eines KI-Zugangs nochmals benutzt, ist die ganze Verbindung gesperrt; neue Registrierungen sind begrenzt.
+- Stornierte und nicht bezahlte Online-Bestellungen geben ihre Ware an den Lagerbestand zurück; unbezahlte verfallen von selbst.
+- Die Empfangsbestätigung des Kontaktformulars ist ein fester Text und je Empfänger und Netz begrenzt.
+- Go 1.27.5, und das Container-Image steht auf Debian 13.
+
+### Behoben
+
+- Ohne Anmeldung konnten grosse Uploads an die Verwaltung Platte und Speicher füllen.
+- Eine präparierte Video-Datei konnte den Server in eine Endlosschleife schicken.
+- Viele Fehlversuche von vielen Adressen konnten die Anmeldung für alle sperren.
+- Eine beendete Sitzung blieb unter Umständen bestehen, auch nach `holzcloud user passwd`.
+- Einmal-Links und der Payrexx-Schlüssel erscheinen nicht mehr im Protokoll.
+- Bilder und Videos behalten auch beim Website-Import keine Kamera- und Ortsdaten mehr.
+- Der CSV-Export des Kontaktformulars kann in Excel keine Formeln mehr ausführen.
+- Ein Theme kann über `safeHTML` keine Skripte oder Weiterleitungen mehr einschleusen.
+- Zusammengestellte Kontaktformulare mit Einwilligungstext liessen sich nicht absenden.
+- Weitere kleinere Lücken bei Warenkorb, Passwort-Links, Import-Grenzen und Dateirechten.
+
+### Gut zu wissen
+
+- Nach dem Update melden sich alle neu an.
+- Das neue `kontaktformular.zip` (1.6.1) muss einmal hochgeladen werden, sonst fehlen die Korrekturen am Formular.
+- Bestellungen von vor dem Update verfallen nicht und buchen beim Stornieren nichts zurück; offene bitte von Hand prüfen.
+- Wer Kundendaten per KI braucht, stellt einen neuen Schlüssel mit diesem Recht aus.
+- Nach dem Update sollten Administratoren sich einmal per OpenID Connect anmelden. Vor einem Anbieterwechsel hilft `holzcloud user sso -reset-subject`.
+- Konten, die nur per Single Sign-on angelegt wurden, brauchen für den zweiten Faktor ein Passwort (`holzcloud user passwd`).
+- Ein Website-Import darf bis 1 GB gross sein; die übrigen Formulare der Verwaltung ohne Anmeldung höchstens 1 MB.
+- Ausserhalb der mitgelieferten systemd-Unit bitte einmal `chmod 700` auf das Datenverzeichnis setzen und die neue Backup-Unit übernehmen.
+- Ein Zurück auf 0.1.13 braucht den Snapshot, den der Dienst vor dem Update schreibt (Migrationen 00072 bis 00076).
+
 ## 0.1.13 — 2026-12-18
 
 ### Neu

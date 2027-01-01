@@ -217,9 +217,9 @@ Host die Datei neben das Modul; ausgeliefert wird sie nie.
 
 Das Container-Image baut auf
 
-`gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`
+`gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`
 
-(linux/amd64) und gibt damit weiter, was darin liegt. Geprüft am 2026-12-05 an
+(linux/amd64) und gibt damit weiter, was darin liegt. Geprüft am 2027-01-01 an
 zwei unabhängigen Quellen: Quelle 1 ist das Image am gepinnten Digest selbst
 (`docker create` und `docker export`, nichts daraus ausgeführt), Quelle 2 das
 Debian-Quellpaket. Die Prüfsumme ist jeweils auf beiden Seiten dieselbe, die
@@ -227,20 +227,25 @@ Dateien sind also Byte für Byte gleich.
 
 | Paket | Version | Lizenz laut `copyright` | SHA-256 der `copyright`-Datei (Image = Debian) | Quelle 2 |
 |---|---|---|---|---|
-| base-files | 12.4+deb12u15 | GPL-2+ (im Fliesstext, ohne `License:`-Feld) | `fd7e4aae7e7b05f217bcf2d02322825c360e66c52c4c2f1b28d784d6297a1c23` | https://sources.debian.org/data/main/b/base-files/12.4+deb12u15/debian/copyright |
-| ca-certificates | 20250419~deb12u1 | GPL-2+ und MPL-2.0 | `e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c` | `ca-certificates/debian/copyright` aus `ca-certificates_20250419~deb12u1.tar.xz`, https://snapshot.debian.org/file/ab7ed787f56c6ca86d0022213279936ddd2af735 (kam über debian-security, fehlt auf sources.debian.org) |
-| media-types | 10.0.0 | ad-hoc (`Copyright: public-domain`) | `5ded7c53199b6a1d089b0b7e231d77e5c84081c7156b372b3f11ad9c1c2c5cc7` | https://sources.debian.org/data/main/m/media-types/10.0.0/debian/copyright |
-| netbase | 6.4 | GPL-2 | `795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2` | https://sources.debian.org/data/main/n/netbase/6.4/debian/copyright |
-| tzdata | 2026b-0+deb12u1 | public-domain | `cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a` | https://sources.debian.org/data/main/t/tzdata/2026b-0+deb12u1/debian/copyright |
+| base-files | 13.8+deb13u8 | GPL-2+; für die Texte unter `common-licenses/` «verbatim» | `c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd` | https://sources.debian.org/data/main/b/base-files/13.8+deb13u8/debian/copyright |
+| ca-certificates | 20250419+deb13u1 | GPL-2+ und MPL-2.0 | `e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c` | https://sources.debian.org/data/main/c/ca-certificates/20250419+deb13u1/debian/copyright |
+| media-types | 13.0.0 | ad-hoc (`Copyright: public-domain`) | `5ded7c53199b6a1d089b0b7e231d77e5c84081c7156b372b3f11ad9c1c2c5cc7` | https://sources.debian.org/data/main/m/media-types/13.0.0/debian/copyright |
+| netbase | 6.5 | GPL-2 | `795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2` | https://sources.debian.org/data/main/n/netbase/6.5/debian/copyright |
+| tzdata | 2026f-0+deb13u1 | public-domain | `cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a` | https://sources.debian.org/data/main/t/tzdata/2026f-0+deb13u1/debian/copyright |
+| tzdata-legacy | 2026f-0+deb13u1 (Quellpaket tzdata) | public-domain | `cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a` | wie tzdata |
 
 Die Lizenztexte, auf die diese Dateien verweisen, ebenfalls an beiden Quellen
-gleich (Quelle 2: `https://sources.debian.org/data/main/b/base-files/12.4+deb12u15/licenses/<name>`):
+gleich (Quelle 2: `https://sources.debian.org/data/main/b/base-files/13.8+deb13u8/licenses/<name>`):
 
 | Text | SHA-256 (Image = Debian) | gebraucht von |
 |---|---|---|
-| GPL-2 | `8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643` | ca-certificates, netbase |
-| GPL-3 | `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986` | base-files (verweist auf `common-licenses/GPL`, im Image ein Verweis auf GPL-3) |
+| GPL-2 | `edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6` | base-files, ca-certificates, netbase |
 | MPL-2.0 | `fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85` | ca-certificates (im `copyright` selbst genannt) |
+
+Unter `/usr/share/common-licenses/` liegen darüber hinaus die übrigen Texte, die
+Debian 13 mit base-files ausliefert (AGPL, GFDL, LGPL, Apache, Artistic, BSD,
+BSL, CC, MPL-1.1, OFL). Auch sie stimmen Byte für Byte mit dem Quellpaket
+überein.
 
 **distroless** (https://github.com/GoogleContainerTools/distroless) steht unter
 Apache-2.0, geprüft an der `LICENSE` des Repositorys (SHA-256
@@ -267,7 +272,7 @@ Urteil: die GPL-Anteile liegen nur als Daten- oder Quellform vor, die Pflichten
 der GPL für Objektcode entstehen nicht.
 
 **Die Texte reisen schon mit.** Das Image trägt `/usr/share/doc/<paket>/copyright`
-für alle fünf Pakete und die Texte unter `/usr/share/common-licenses/`. Ein
+für alle sechs Pakete und die Texte unter `/usr/share/common-licenses/`. Ein
 zusätzliches `COPY` ist nicht nötig.
 
 ### Nachführen

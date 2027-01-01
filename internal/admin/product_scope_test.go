@@ -5,6 +5,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -354,5 +355,86 @@ func TestSetGalleryRefusesAForeignWebsitesProduct(t *testing.T) {
 	// The honest half: the own product still works.
 	if err := f.products.SetGallery(ctx, f.siteA.ID, f.productA.ID, nil); err != nil {
 		t.Errorf("SetGallery refused website A's own product: %v", err)
+	}
+}
+
+// picture puts one file into a website's media library and answers its id.
+func (f *productScopeFixture) picture(t *testing.T, websiteID int64, name, mimeType string) int64 {
+	t.Helper()
+	m, err := f.handler.mediaStore.Create(context.Background(), websiteID, name, name, mimeType, 10, "hash-"+name)
+	if err != nil {
+		t.Fatalf("Create media %s: %v", name, err)
+	}
+	return m.ID
+}
+
+// The picture is an id from the form, so it is evidence of nothing: only a
+// picture of the product's own website may be stored with it.
+func TestProductSaveRefusesAPictureThatIsNotTheWebsites(t *testing.T) {
+	f := newProductScopeFixture(t)
+	refused := map[string]int64{
+		"picture of website B":  f.picture(t, f.siteB.ID, "fremd.jpg", "image/jpeg"),
+		"document of website A": f.picture(t, f.siteA.ID, "preise.pdf", "application/pdf"),
+		"film of website A":     f.picture(t, f.siteA.ID, "film.mp4", "video/mp4"),
+		"no such file":          999999,
+	}
+	existing := fmt.Sprintf("/admin/websites/%d/produkte/%d", f.siteA.ID, f.productA.ID)
+	fresh := fmt.Sprintf("/admin/websites/%d/produkte/neu", f.siteA.ID)
+	for name, id := range refused {
+		for _, target := range []string{existing, fresh} {
+			form := attackerForm()
+			form.Set("featured_media_id", fmt.Sprint(id))
+			rec := f.post(t, target, form)
+			if rec.Code != http.StatusOK ||
+				!strings.Contains(rec.Body.String(), "Please choose a picture of this website.") {
+				t.Errorf("%s at %s: status %d, want the form again with the error", name, target, rec.Code)
+			}
+		}
+	}
+	after := f.reread(t, f.productA.ID)
+	if after.Title != f.productA.Title || after.FeaturedMediaID != nil {
+		t.Errorf("the product was written: title %q, picture %v", after.Title, after.FeaturedMediaID)
+	}
+	list, err := f.products.List(context.Background(), f.siteA.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Errorf("website A has %d products, want 1", len(list))
+	}
+}
+
+func TestProductSaveStoresTheWebsitesOwnPicture(t *testing.T) {
+	f := newProductScopeFixture(t)
+	own := f.picture(t, f.siteA.ID, "eigen.jpg", "image/jpeg")
+	target := fmt.Sprintf("/admin/websites/%d/produkte/%d", f.siteA.ID, f.productA.ID)
+
+	form := attackerForm()
+	form.Set("featured_media_id", fmt.Sprint(own))
+	if rec := f.post(t, target, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("status %d, want 303", rec.Code)
+	}
+	if got := f.reread(t, f.productA.ID).FeaturedMediaID; got == nil || *got != own {
+		t.Errorf("picture = %v, want %d", got, own)
+	}
+	form.Set("featured_media_id", "0")
+	if rec := f.post(t, target, form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("status %d, want 303", rec.Code)
+	}
+	if got := f.reread(t, f.productA.ID).FeaturedMediaID; got != nil {
+		t.Errorf("picture = %d, want none", *got)
+	}
+}
+
+// The assistant's tool saves through the same function as the form.
+func TestOpSaveProductRefusesAForeignPicture(t *testing.T) {
+	f := newProductScopeFixture(t)
+	_, err := f.handler.OpSaveProduct(context.Background(), f.siteA.ID, shop.ProductInput{
+		Title: "Stuhl", Price: "10", TaxBP: 810,
+		FeaturedID: f.picture(t, f.siteB.ID, "fremd.jpg", "image/jpeg"),
+	})
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) || invalid.Fields["featured_media_id"] == "" {
+		t.Errorf("OpSaveProduct = %v, want a ValidationError for featured_media_id", err)
 	}
 }

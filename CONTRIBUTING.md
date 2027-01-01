@@ -11,7 +11,7 @@ decision most of the others follow from.
 
 ## What you need
 
-Go 1.26 or newer. Nothing else.
+Go 1.27 or newer. Nothing else.
 
 ```bash
 go build ./cmd/holzcloud

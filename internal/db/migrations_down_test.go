@@ -1516,3 +1516,110 @@ func TestMigration00071DownAndUp(t *testing.T) {
 	}
 	check("after the second Up")
 }
+
+// TestMigration00074DownAndUp invents nothing for the orders written before the
+// stock columns: whether they took pieces is not recorded anywhere, so none
+// holds any and none may expire.
+func TestMigration00074DownAndUp(t *testing.T) {
+	ctx := context.Background()
+	database, err := Open(filepath.Join(t.TempDir(), "t.sqlite"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer database.Close()
+	if err := RunMigrations(database.Write); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+	provider, err := migrationProvider(database.Write)
+	if err != nil {
+		t.Fatalf("migrationProvider: %v", err)
+	}
+	rollBackTo(t, ctx, provider, 73)
+
+	exec := func(query string, args ...any) int64 {
+		t.Helper()
+		res, err := database.Write.ExecContext(ctx, query, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	columns := func() int {
+		t.Helper()
+		var n int
+		if err := database.Read.QueryRowContext(ctx,
+			`SELECT (SELECT COUNT(*) FROM pragma_table_info('orders') WHERE name IN ('stock_held', 'expired_at', 'stock_recorded'))
+			      + (SELECT COUNT(*) FROM pragma_table_info('order_items') WHERE name = 'stock_taken')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	site := exec(`INSERT INTO websites (name, description) VALUES ('A', '')`)
+	tracked := exec(`INSERT INTO products (website_id, slug, title, stock, created_at, updated_at)
+		VALUES ($1, 'hocker', 'Hocker', 3, '2026-01-01', '2026-01-01')`, site)
+	untracked := exec(`INSERT INTO products (website_id, slug, title, created_at, updated_at)
+		VALUES ($1, 'tisch', 'Tisch', '2026-01-01', '2026-01-01')`, site)
+	order := func(number, status string) int64 {
+		return exec(`INSERT INTO orders (website_id, number, token, audience, email, name,
+			street, postal_code, city, items_net, items_tax, items_gross,
+			total_net, total_tax, total_gross, status, created_at, updated_at)
+			VALUES ($1, $2, $2, 'private', 'a@example.ch', 'Anna',
+			'x', 'x', 'x', 0, 0, 0, 0, 0, 0, $3, '2026-01-01', '2026-01-01')`, site, number, status)
+	}
+	item := func(orderID, productID int64, quantity int) int64 {
+		return exec(`INSERT INTO order_items (order_id, product_id, title, quantity, tax_bp,
+			unit_gross, unit_net, line_net, line_tax, line_gross)
+			VALUES ($1, $2, 'x', $3, 810, 4900, 4533, 4533, 367, 4900)`, orderID, productID, quantity)
+	}
+	open := order("2026-0001", "new")
+	taken := item(open, tracked, 2)
+	free := item(open, untracked, 3)
+	cancelled := order("2026-0002", "cancelled")
+	gone := item(cancelled, tracked, 1)
+
+	if err := RunMigrations(database.Write); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+	if got := columns(); got != 4 {
+		t.Fatalf("%d of 4 columns after Up", got)
+	}
+	number := func(query string, id int64) int {
+		t.Helper()
+		var n int
+		if err := database.Read.QueryRowContext(ctx, query, id).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return n
+	}
+	const held = `SELECT stock_held FROM orders WHERE id = $1`
+	const took = `SELECT stock_taken FROM order_items WHERE id = $1`
+	for _, c := range []struct {
+		name, query string
+		id          int64
+		want        int
+	}{
+		{"open order holds", held, open, 0},
+		{"open order is recorded", `SELECT stock_recorded FROM orders WHERE id = $1`, open, 0},
+		{"tracked line", took, taken, 0},
+		{"untracked line", took, free, 0},
+		{"cancelled order holds", held, cancelled, 0},
+		{"cancelled line", took, gone, 0},
+	} {
+		if got := number(c.query, c.id); got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	rollBackTo(t, ctx, provider, 73)
+	if got := columns(); got != 0 {
+		t.Errorf("%d of the new columns remain after Down", got)
+	}
+	if err := RunMigrations(database.Write); err != nil {
+		t.Fatalf("RunMigrations after the trip back up: %v", err)
+	}
+	if got := columns(); got != 4 {
+		t.Errorf("%d of 4 columns after the second Up", got)
+	}
+}

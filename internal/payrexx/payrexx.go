@@ -20,6 +20,7 @@
 package payrexx
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -246,7 +247,7 @@ func (c *Client) do(ctx context.Context, method, endpoint string, params url.Val
 
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
-		return nil, fmt.Errorf("payrexx request: %w", err)
+		return nil, fmt.Errorf("payrexx request: %w", withoutAddress(err))
 	}
 	if params != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -254,7 +255,7 @@ func (c *Client) do(ctx context.Context, method, endpoint string, params url.Val
 
 	res, err := c.httpClient().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("payrexx unreachable: %w", err)
+		return nil, fmt.Errorf("payrexx unreachable: %w", withoutAddress(err))
 	}
 	defer res.Body.Close()
 
@@ -262,12 +263,35 @@ func (c *Client) do(ctx context.Context, method, endpoint string, params url.Val
 	// down with it.
 	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read payrexx response: %w", err)
+		return nil, fmt.Errorf("read payrexx response: %w", withoutAddress(err))
+	}
+	// An error page may repeat the request, and the errors below quote the
+	// answer. The signature is taken out of it before anything reads it.
+	sent := []string{req.URL.Query().Get("ApiSignature"), params.Get("ApiSignature")}
+	for _, sig := range sent {
+		if sig == "" {
+			continue
+		}
+		for _, form := range []string{url.QueryEscape(sig), sig} {
+			body = bytes.ReplaceAll(body, []byte(form), []byte("…"))
+		}
 	}
 	if res.StatusCode >= 400 {
 		return nil, fmt.Errorf("payrexx answered %d: %s", res.StatusCode, snippet(body))
 	}
 	return body, nil
+}
+
+// withoutAddress is the cause of a failed request without the request's
+// address. net/http puts the whole address into its error, the address of a
+// read carries the signature, and callers write errors to the log. The cause
+// still answers errors.Is, for a cancelled or timed out request.
+func withoutAddress(err error) error {
+	var request *url.Error
+	for errors.As(err, &request) {
+		err = request.Err
+	}
+	return err
 }
 
 func firstGateway(body []byte) (*Gateway, error) {

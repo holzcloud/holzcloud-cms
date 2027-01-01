@@ -436,3 +436,46 @@ func TestTheServiceUnitOffersTheAdminHost(t *testing.T) {
 		}
 	}
 }
+
+// The database, its snapshots and the keys are for the service user alone. The
+// program sets its own umask; the units and the directory mode hold the same
+// for what the scripts and an older binary write.
+func TestDeployKeepsTheDataPrivate(t *testing.T) {
+	unit := readDeploy(t, "holzcloud-backup.service")
+	if !strings.Contains(unit, "\nUMask=0077\n") {
+		t.Error("deploy/holzcloud-backup.service has no UMask=0077")
+	}
+
+	const private = "sudo chmod 700 /opt/holzcloud/data /opt/holzcloud/backups"
+	holds := func(lines []string, want string) bool {
+		for _, line := range lines {
+			if line == want {
+				return true
+			}
+		}
+		return false
+	}
+	doc := readDeploy(t, "DEPLOY.md")
+	if !holds(bashBlocks(deploySection(t, doc, "## Install")), private) {
+		t.Errorf("Install of deploy/DEPLOY.md has no line %q", private)
+	}
+	// An installation from before gets there in a block of its own.
+	upgrade := bashBlocks(deploySection(t, doc, "## systemd Service"))
+	for _, want := range []string{
+		"sudo cp ~/deploy/holzcloud-backup.service /etc/systemd/system/holzcloud-backup.service",
+		"sudo chmod 700 /opt/holzcloud/data",
+		"sudo systemctl daemon-reload",
+	} {
+		if !holds(upgrade, want) {
+			t.Errorf("systemd Service of deploy/DEPLOY.md has no line %q", want)
+		}
+	}
+
+	short, err := os.ReadFile(filepath.Join("..", "..", "docs", "deployment.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !holds(bashBlocks(string(short)), private) {
+		t.Errorf("docs/deployment.md has no line %q", private)
+	}
+}

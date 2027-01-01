@@ -214,6 +214,12 @@ func (h *Handler) HandleOrderDetail(w http.ResponseWriter, r *http.Request) erro
 
 		default:
 			_, mailErr, err := h.setOrderStatus(r.Context(), ws, order, r.FormValue("status"), h.opHost(r.Context(), ws.ID))
+			var gone shop.ErrOutOfStock
+			if errors.As(err, &gone) {
+				web.SetFlashError(h.sm, r.Context(), web.Titlef(r,
+					"%s: not enough in stock for this order. Correct the stock first.", gone.Title))
+				break
+			}
 			if err != nil {
 				web.SetFlashError(h.sm, r.Context(), err.Error())
 				break
@@ -300,9 +306,12 @@ func (h *Handler) checkPayment(ctx context.Context, order *shop.Order) (string, 
 
 	switch {
 	case gw.Paid():
-		// The amount is checked here for the same reason as on the public
-		// side: a gateway is only evidence for the amount it names.
-		if gw.Amount != int64(order.Totals.TotalGross) {
+		// The same check as on the public side and in the expiry job: a
+		// gateway is only evidence for the money it names.
+		if err := shop.CheckGatewayMoney(order, gw); err != nil {
+			slog.Error(err.Error(), "order", order.Number,
+				"paid", gw.Amount, "paid_currency", gw.Currency,
+				"due", int64(order.Totals.TotalGross), "due_currency", order.Currency)
 			return "", errors.New(i18n.N("The amount recorded with the provider does not match the order."))
 		}
 		if err := h.orders.SetPayment(ctx, order.ID, shop.PaymentPaid, order.PaymentReference); err != nil {

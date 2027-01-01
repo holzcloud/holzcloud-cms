@@ -14,6 +14,22 @@ SPDX-License-Identifier: AGPL-3.0-only
         {{if eq .Order.Audience "business"}}{{t "Trade customer (net prices)"}}{{else}}{{t "Private customer (gross prices)"}}{{end}}
     </p>
 
+    {{if .Order.ExpiredAt}}
+    <div class="alert" role="status" id="order-expired">
+        <p>{{t "Cancelled automatically: no online payment came in. The goods went back into stock."}}</p>
+    </div>
+    {{end}}
+    {{if and (eq .Order.Status "cancelled") (eq .Order.PaymentStatus "paid")}}
+    <div class="alert alert--warning" role="status" id="order-cancelled-paid">
+        <p>{{t "This order is cancelled but paid. Refund the amount, or set the status to Paid to deliver it after all."}}</p>
+    </div>
+    {{end}}
+    {{if and .Order.StockReturned (ne .Order.Status "cancelled")}}
+    <div class="alert alert--warning" role="status" id="order-not-reserved">
+        <p>{{t "The goods of this order are not reserved: they went back into stock. Setting the status to Paid or Dispatched reserves them again."}}</p>
+    </div>
+    {{end}}
+
     <table class="table" style="margin-block:var(--space-3)">
         <thead><tr><th>{{t "Item"}}</th><th>{{t "Quantity"}}</th><th>{{t "Unit price"}}</th><th>{{t "Line"}}</th></tr></thead>
         <tbody>
@@ -127,6 +143,7 @@ SPDX-License-Identifier: AGPL-3.0-only
                 <option value="{{.Value}}" {{if eq .Value $.Order.Status}}selected{{end}}>{{t .Label}}</option>
                 {{end}}
             </select>
+            <p class="form-hint">{{if .Order.StockRecorded}}{{t "Cancelling an order puts its goods back into stock."}}{{else}}{{t "This order was placed before stock was recorded per order: cancelling it does not change the stock."}}{{end}}</p>
         </div>
         <button type="submit" class="btn btn--primary" hx-disabled-elt="this">{{t "Save"}}</button>
         <a href="/admin/websites/{{.CurrentWebsite.ID}}/bestellungen" class="btn" style="margin-left:var(--space-1)">{{t "Back"}}</a>

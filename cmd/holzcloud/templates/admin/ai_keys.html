@@ -78,6 +78,16 @@ SPDX-License-Identifier: AGPL-3.0-only
         </div>
 
         <div class="form-group">
+            <label class="form-check">
+                <input type="checkbox" name="kundendaten" value="1">
+                <span class="form-check-label">{{t "May see the customers in orders: name, e-mail, address and phone"}}</span>
+            </label>
+            <p class="form-hint text-muted">
+                {{t "Leave it off unless the assistant needs it. Without it an order shows its lines, totals and payment, but not who placed it. An assistant that runs at a provider passes what it reads on to that provider."}}
+            </p>
+        </div>
+
+        <div class="form-group">
             <label class="form-label" for="ai-tage">{{t "Valid for"}}</label>
             <input type="number" id="ai-tage" name="tage" class="form-input" min="0" max="3650" value="0">
             <p class="form-hint text-muted">
@@ -105,7 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <tr>
                 <td>{{.Name}}{{if .ViaOAuth}} <span class="badge badge--draft">{{t "signed in itself"}}</span>{{end}}</td>
                 <td>{{if .WebsiteID}}{{$data.WebsiteName .WebsiteID}}{{else}}<span class="text-muted">{{t "all"}}</span>{{end}}</td>
-                <td>{{if .Admin}}<span class="badge badge--warning">{{t "Admin"}}</span>{{else if .CanWrite}}<span class="badge badge--primary">{{t "read and write"}}</span>{{else}}<span class="badge badge--draft">{{t "read only"}}</span>{{end}}</td>
+                <td>{{if .Admin}}<span class="badge badge--warning">{{t "Admin"}}</span>{{else if .CanWrite}}<span class="badge badge--primary">{{t "read and write"}}</span>{{else}}<span class="badge badge--draft">{{t "read only"}}</span>{{end}}{{if .CustomerData}} <span class="badge badge--warning">{{t "with customer data"}}</span>{{end}}</td>
                 <td>{{if .LastUsedAt}}{{.LastUsedAt.Format "02.01.2006 15:04"}}{{else}}<span class="text-muted">{{t "never"}}</span>{{end}}</td>
                 <td>{{if .ViaOAuth}}<span class="text-muted">{{t "renews itself"}}</span>{{else if .ExpiresAt}}{{.ExpiresAt.Format "02.01.2006"}}{{else}}<span class="text-muted">–</span>{{end}}</td>
                 <td class="table-actions">

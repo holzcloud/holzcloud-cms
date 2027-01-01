@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -104,6 +105,32 @@ const MaxMediaBytes = 64 << 20
 // there is against a machine with half a gigabyte of memory.
 const MaxManifestBytes = 32 << 20
 
+// MaxMediaFiles is how many files an import takes: what an export lists at
+// most, so no archive of this program's own is over it.
+const MaxMediaFiles = 10_000
+
+// maxArchiveEntries bounds the entries of the archive itself. It is twice
+// MaxMediaFiles, which leaves room for what a zip tool adds by itself, such as
+// directory entries.
+const maxArchiveEntries = 20_000
+
+// MaxUnpackedBytes is how much the files of an archive may unpack to, all of
+// them together: 1 GB, which is far more than the website of a small business
+// and still something a small server's disk can be asked for. See
+// unpackBudget for the archives that are larger themselves.
+const MaxUnpackedBytes = 1 << 30
+
+// errFileTooLarge is readEntry's answer for a file over MaxMediaBytes.
+var errFileTooLarge = errors.New("file over the size limit")
+
+// unpackBudget is how much the files of an archive of this size may unpack to.
+//
+// An export stores its media as they are, without compressing them, so a large
+// archive of this program's own never unpacks to more than its own size.
+func unpackBudget(size int64) int64 {
+	return max(MaxUnpackedBytes, size)
+}
+
 // Import reads an archive and creates a website from it.
 //
 // It always creates rather than merges. Merging would need an answer for every
@@ -113,6 +140,10 @@ func Import(ctx context.Context, s Stores, r io.ReaderAt, size int64, name strin
 	zr, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid archive: %w", err)
+	}
+	if len(zr.File) > maxArchiveEntries {
+		return nil, refuse(ctx, i18n.N("the archive holds %d files, at most %d are allowed"),
+			len(zr.File), maxArchiveEntries)
 	}
 
 	manifest, err := readManifest(zr)
@@ -129,6 +160,11 @@ func Import(ctx context.Context, s Stores, r io.ReaderAt, size int64, name strin
 	}
 	if siteName == "" {
 		return nil, fmt.Errorf("the archive names no name for the website")
+	}
+	// Before anything is created, so that a refused archive leaves nothing
+	// behind.
+	if err := checkRoom(ctx, s, zr, manifest, size); err != nil {
+		return nil, err
 	}
 
 	created, err := s.Domains.CreateWebsite(ctx, siteName, manifest.Site.Description)
@@ -192,6 +228,78 @@ func Import(ctx context.Context, s Stores, r io.ReaderAt, size int64, name strin
 	importRetention(ctx, s, websiteID, manifest, report)
 
 	return report, nil
+}
+
+// refuse is why an archive is not imported at all, as a sentence in the
+// language of whoever started the import.
+func refuse(ctx context.Context, format string, args ...any) error {
+	return errors.New(i18n.Tf(i18n.Lang(ctx), format, args...))
+}
+
+// checkRoom says whether the files of an archive may be unpacked: not too many,
+// not more than the budget together, and not so much that the disk goes below
+// its floor of free space.
+//
+// The sum is taken over the sizes the archive declares. That is an upper bound:
+// archive/zip refuses to deliver more than an entry declares.
+func checkRoom(ctx context.Context, s Stores, zr *zip.Reader, m *Manifest, size int64) error {
+	if len(m.Media) > MaxMediaFiles {
+		return refuse(ctx, i18n.N("the archive holds %d files, at most %d are allowed"),
+			len(m.Media), MaxMediaFiles)
+	}
+
+	var total int64
+	if s.Media != nil {
+		// Every time it is listed, because every time it is written.
+		for _, entry := range m.Media {
+			name := safeName(entry.Filename)
+			if name == "" {
+				continue
+			}
+			// Asked through the resolver readEntry reads through, so that it
+			// is the size of the entry that will be read. A name that is not
+			// there counts nothing; importMedia reports it.
+			info, err := fs.Stat(zr, MediaDir+name)
+			if err != nil {
+				continue
+			}
+			n := info.Size()
+			if n < 0 || n > MaxMediaBytes {
+				n = MaxMediaBytes
+			}
+			total += n
+		}
+	}
+	if budget := unpackBudget(size); total > budget {
+		return refuse(ctx, i18n.N("the archive unpacks to %d MB, at most %d MB are allowed"),
+			megabytes(uint64(total)), megabytes(uint64(budget)))
+	}
+
+	if s.FreeBytes == nil {
+		return nil
+	}
+	free, err := s.FreeBytes()
+	if err != nil {
+		// A free space that cannot be read counts as too little, as it does for
+		// a public form.
+		slog.Error("website import: free disk space", "err", err)
+		return refuse(ctx, i18n.N("the free disk space could not be determined"))
+	}
+	// By subtraction, never by adding to the floor, so that nothing wraps.
+	if free < s.MinFreeBytes || free-s.MinFreeBytes < uint64(total) {
+		return refuse(ctx, i18n.N("not enough free disk space: the files need %d MB, and %d MB have to stay free"),
+			megabytes(uint64(total)), megabytes(s.MinFreeBytes))
+	}
+	return nil
+}
+
+// megabytes rounds a number of bytes up to whole megabytes.
+func megabytes(n uint64) uint64 {
+	mb := n >> 20
+	if n&(1<<20-1) != 0 {
+		mb++
+	}
+	return mb
 }
 
 // importRetention sets the retention periods the website had chosen.
@@ -406,6 +514,10 @@ func importMedia(ctx context.Context, s Stores, websiteID int64, zr *zip.Reader,
 		}
 
 		data, err := readEntry(zr, MediaDir+name)
+		if errors.Is(err, errFileTooLarge) {
+			report.warnf(i18n.N("file %q is larger than %d MB and was skipped"), entry.Filename, MaxMediaBytes>>20)
+			continue
+		}
 		if err != nil {
 			// Absent and damaged are different problems with different answers:
 			// one means the archive was assembled wrong, the other that it did
@@ -440,13 +552,17 @@ func importMedia(ctx context.Context, s Stores, websiteID int64, zr *zip.Reader,
 			}
 		}
 
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		// The camera data comes off as on upload, and only after the checksum:
+		// that one belongs to the bytes in the archive, the record to the bytes
+		// on the disk.
+		stored, hash, err := media.StoreStripped(data, mimeType, filepath.Join(dir, name), MaxMediaBytes)
+		if err != nil {
 			report.warnf(i18n.N("file %q could not be stored: %v"), entry.Filename, err)
 			continue
 		}
 
 		created, err := s.Media.Create(ctx, websiteID, name, entry.OriginalName,
-			mimeType, int64(len(data)), hashBytes(data))
+			mimeType, stored, hash)
 		if err != nil {
 			report.warnf(i18n.N("file %q could not be recorded: %v"), entry.Filename, err)
 			continue
@@ -460,14 +576,23 @@ func importMedia(ctx context.Context, s Stores, websiteID int64, zr *zip.Reader,
 	return byName
 }
 
-// readEntry reads one archive member under a hard size limit.
+// readEntry reads one archive member under a hard size limit. A file over the
+// limit is errFileTooLarge, never a file cut off at it.
 func readEntry(zr *zip.Reader, name string) ([]byte, error) {
 	f, err := zr.Open(name)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, MaxMediaBytes))
+	// One byte past the limit, which is how a file that is over it shows.
+	data, err := io.ReadAll(io.LimitReader(f, MaxMediaBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxMediaBytes {
+		return nil, errFileTooLarge
+	}
+	return data, nil
 }
 
 // safeName rejects anything that is not a plain file name.

@@ -6,8 +6,10 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -54,6 +56,22 @@ func TestEveryShippedZipInstallsOnAnEmptyDatabase(t *testing.T) {
 		if !seen[id] {
 			t.Errorf("%s is not in the list", id)
 		}
+	}
+}
+
+// An installed plugin changes only when its archive is uploaded again, and the
+// version is how an operator sees whether that happened. 1.6.1 is the first with
+// the fixes of the export and of the consent sentence.
+func TestTheShippedContactFormSaysItChanged(t *testing.T) {
+	m, _, _ := neuerManager(t)
+	man := einspielen(t, m, shippedZip(t, "kontaktformular"))
+
+	var major, minor, patch int
+	if _, err := fmt.Sscanf(man.Version, "%d.%d.%d", &major, &minor, &patch); err != nil {
+		t.Fatalf("version %q: %v", man.Version, err)
+	}
+	if slices.Compare([]int{major, minor, patch}, []int{1, 6, 1}) < 0 {
+		t.Errorf("version %s, want 1.6.1 or later", man.Version)
 	}
 }
 

@@ -271,12 +271,12 @@ func (h *Handler) ErrHandler(fn func(http.ResponseWriter, *http.Request) error) 
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := fn(w, r); err != nil {
 			if errors.Is(err, auth.ErrBusy) {
-				slog.Warn("password check refused: gate full", "path", r.URL.Path, "method", r.Method)
+				slog.Warn("password check refused: gate full", "path", web.LogPath(r.URL.Path), "method", r.Method)
 				web.RetryAfter(w, auth.BusyRetryAfter)
 				http.Error(w, web.T(r, "The server is busy checking other passwords. Please try again in a moment."), http.StatusServiceUnavailable)
 				return
 			}
-			slog.Error("handler error", "err", err, "path", r.URL.Path, "method", r.Method)
+			slog.Error("handler error", "err", err, "path", web.LogPath(r.URL.Path), "method", r.Method)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}

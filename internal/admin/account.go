@@ -199,18 +199,20 @@ func (h *Handler) HandleSetPassword(purpose string) func(http.ResponseWriter, *h
 			return web.RenderFormError(w, h.templates, r, "set_password", data)
 		}
 
-		// Order matters: the password is stored first, so a failure leaves the
-		// link usable rather than burning it with nothing to show for it.
-		if err := h.users.SetPassword(r.Context(), u.ID, password); err != nil {
-			return err
-		}
-		if err := h.users.ConsumeToken(r.Context(), token, purpose); err != nil {
+		// The link is used up and the password written in one step, the link
+		// first: of several submissions at once only the one that gets the link
+		// writes a password, and a failed write leaves the link usable.
+		err = h.users.SetPasswordWithToken(r.Context(), token, purpose, password)
+		if errors.Is(err, user.ErrTokenInvalid) || errors.Is(err, user.ErrNotFound) {
 			return h.invalidLink(w, r)
 		}
-		if err := h.users.SetMustChangePassword(r.Context(), u.ID, false); err != nil {
+		if err != nil {
 			return err
 		}
 		// Whoever was logged in with the old password is logged out.
+		if err := h.leaveOwnSession(r, u.ID); err != nil {
+			return err
+		}
 		if err := auth.DestroyUserSessions(r.Context(), h.sm, u.ID, ""); err != nil {
 			slog.Error("destroy sessions after password change", "err", err, "user_id", u.ID)
 		}
@@ -219,6 +221,20 @@ func (h *Handler) HandleSetPassword(purpose string) func(http.ResponseWriter, *h
 		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
 		return nil
 	}
+}
+
+// leaveOwnSession gives this browser a fresh session before all sessions of
+// the account id are ended, if its own session is one of them. A message set
+// afterwards would otherwise go into an ended session and never be shown.
+func (h *Handler) leaveOwnSession(r *http.Request, id int64) error {
+	ctx := r.Context()
+	if h.sm.GetInt64(ctx, auth.SessionKeyUserID) != id && h.sm.GetInt64(ctx, auth.SessionKeyPendingUserID) != id {
+		return nil
+	}
+	if err := h.sm.Destroy(ctx); err != nil && !errors.Is(err, auth.ErrSessionEnded) {
+		return err
+	}
+	return nil
 }
 
 // linkTitle is the heading of the screen behind an invite or a reset link.
@@ -257,6 +273,9 @@ func (h *Handler) HandleUserSessions(w http.ResponseWriter, r *http.Request) err
 		return nil
 	}
 
+	if err := h.leaveOwnSession(r, id); err != nil {
+		return err
+	}
 	if err := auth.DestroyUserSessions(r.Context(), h.sm, id, ""); err != nil {
 		return err
 	}

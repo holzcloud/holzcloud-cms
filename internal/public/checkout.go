@@ -549,6 +549,13 @@ func currencyOf(code string) money.Currency { return money.CurrencyFor(code) }
 // online payment it means the payment did not go through and they should try
 // again, with an invoice it means nothing is expected of them yet.
 func paymentNote(o *shop.Order) string {
+	// A cancelled order waits for no money and goes into no work.
+	if o.Status == shop.OrderCancelled && o.PaymentStatus != shop.PaymentRefunded {
+		if o.PaymentStatus == shop.PaymentPaid {
+			return "Diese Bestellung wurde storniert. Die Zahlung ist eingegangen, wir melden uns bei Ihnen."
+		}
+		return "Diese Bestellung wurde storniert."
+	}
 	switch o.PaymentMethod {
 	case shop.PayPayrexx:
 		switch o.PaymentStatus {

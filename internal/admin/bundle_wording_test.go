@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -254,6 +255,67 @@ func TestWhatTheImportScreenRefuses(t *testing.T) {
 	sites, _ := domain.NewStore(database).ListWebsites(ctx)
 	if len(sites) != 1 {
 		t.Errorf("%d websites after three refusals, want the one that was there", len(sites))
+	}
+}
+
+// An import that would take the disk below its floor of free space is refused
+// on the screen, and creates no website.
+func TestTheImportScreenKeepsTheFreeSpaceFloor(t *testing.T) {
+	h, sm, database, ws := newTestAdmin(t)
+	ctx := context.Background()
+	h.cfg.MaxMediaSize = 5 << 20
+	seedPage(t, database, ws.ID, "Über uns", "ueber-uns", "Wir bauen **Möbel**.", "published")
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/websites/1/export", nil)
+	req.SetPathValue("id", strconv.FormatInt(ws.ID, 10))
+	archive := serve(t, h, sm, h.HandleWebsiteExport, req).Body.Bytes()
+
+	h.cfg.MinFreeBytes = math.MaxUint64
+	rec, bad, _ := albumFlash(t, h, sm, h.HandleWebsiteImport,
+		bundleUpload(t, "kopie.holzcloud.zip", archive, "Kopie"))
+	if rec.Code != http.StatusSeeOther {
+		t.Errorf("status %d, want a redirect with a message", rec.Code)
+	}
+	if !strings.Contains(bad, "Import failed") {
+		t.Errorf("answered %q, want it to mention that the import failed", bad)
+	}
+	sites, err := domain.NewStore(database).ListWebsites(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sites) != 1 {
+		t.Errorf("%d websites after a refused import, want the one that was there", len(sites))
+	}
+}
+
+// A large upload lies in a temporary file and not in memory. The import reads
+// it there.
+func TestAnArchiveInATemporaryFileIsImported(t *testing.T) {
+	h, sm, database, ws := newTestAdmin(t)
+	ctx := context.Background()
+	h.cfg.MaxMediaSize = 5 << 20
+	seedPage(t, database, ws.ID, "Über uns", "ueber-uns", "Wir bauen **Möbel**.", "published")
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/websites/1/export", nil)
+	req.SetPathValue("id", strconv.FormatInt(ws.ID, 10))
+	archive := serve(t, h, sm, h.HandleWebsiteExport, req).Body.Bytes()
+
+	upload := bundleUpload(t, "kopie.holzcloud.zip", archive, "Kopie")
+	// One byte of memory, so that the file goes to the disk.
+	if err := upload.ParseMultipartForm(1); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = upload.MultipartForm.RemoveAll() })
+
+	if rec := serve(t, h, sm, h.HandleWebsiteImport, upload); rec.Code != http.StatusOK {
+		t.Fatalf("import: status %d", rec.Code)
+	}
+	sites, err := domain.NewStore(database).ListWebsites(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sites) != 2 {
+		t.Errorf("%d websites after the import, want 2", len(sites))
 	}
 }
 

@@ -33,7 +33,7 @@ A key has one of three levels:
 
 | Level | May | Where it is made |
 |---|---|---|
-| `read` | read everything the key's website(s) hold | admin (*AI access*) or command line |
+| `read` | read everything the key's website(s) hold, [customers in orders](#customers-in-orders) apart | admin (*AI access*) or command line |
 | `content` | also write: pages, media, menus, design, shop … | admin (*AI access*) or command line |
 | `admin` | also manage the installation: users, keys, plugins, languages, brand | **command line only** |
 
@@ -48,6 +48,27 @@ A key is not bound by any person's publishing right
 ([rights per person](security.md#rights-per-person)): it belongs to no person,
 and only an administrator can issue one — on the command line, under *AI access*
 or by saying yes on the OAuth consent screen. A `content` key may publish.
+
+### Customers in orders
+
+Who placed an order is a permission of its own, beside the level. It is off by
+default for every key, an `admin` key and every key issued before this
+permission existed included, and it cannot be added to an existing key: issue a
+new one. It is granted on the *New key* form, on the OAuth consent page or with
+`holzcloud ai key create -customer-data`; no tool grants it.
+
+Without it `list_orders` and `get_order` give the number, the status, the
+payment and the totals, and `get_order` the lines, the tax per rate and the
+mails with their kind and state — but no name, e-mail address, postal address,
+phone number or note, and for a mail neither recipient nor subject nor the mail
+server's error text, only that it failed. The answer says that the customer is
+withheld (`TestCustomerDataNeedsItsOwnPermission`). `key_info`, `list_ai_keys`,
+the key list and `holzcloud ai key list` show which keys have it. An assistant
+that runs at a provider passes what it reads on to that provider.
+
+The permission governs the order tools. `get_mail_status`, which only an admin
+key has, repeats the mail server's last error word for word, and such a refusal
+may name the address it refused.
 
 ### Without the web interface
 
@@ -82,8 +103,10 @@ take a pasted key. They connect to an MCP server only through OAuth, and since
    `/oauth/register` and opens `/oauth/authorize` in the browser.
 3. That address leads to the consent page, `/admin/ai/verbinden`. Sign in if
    needed (the page is remembered through password and second factor), confirm
-   the password, and choose the website and the rights. *Connect* sends the
-   browser back to the assistant.
+   the password, and choose the website and the rights, and whether the
+   assistant may see the [customers in orders](#customers-in-orders) (off unless
+   ticked; the assistant's link cannot tick it). *Connect* sends the browser back
+   to the assistant.
 4. The assistant exchanges the code at `/oauth/token` for a `content` or
    `read` key and uses it like any other.
 
@@ -98,6 +121,14 @@ What it receives is a row in the key list like a key issued by hand, marked
 refresh secret that is replaced on every use; revoking the row ends both.
 A connection unused for ninety days no longer renews.
 
+A refresh secret works once. When a replaced one is presented again, however
+many renewals later, somebody holds a copy of it, and the server ends the whole
+connection: the row disappears from the key list, its key and its current
+refresh secret stop working, and the activity log shows `ai_key.revoke` with the
+name of the key. Connect the assistant again. The same happens when a client
+renews twice in parallel with one secret, or repeats a renewal whose answer got
+lost: there is no grace period.
+
 Only what these clients need is implemented: dynamic client registration
 (RFC 7591), the authorization code grant with PKCE — `S256` only — refresh
 tokens, and the metadata documents (RFC 8414, RFC 9728). There is no implicit,
@@ -106,10 +137,17 @@ without an administrator saying yes on a screen. An `admin` key is never issued
 this way.
 
 Registration is open, which is what dynamic registration means. A registered
-client can do nothing until somebody agrees; registrations that never led to a
-key are removed after a day, and at most 200 may wait at once. A redirect
-address must be `https`, or `http` on the loopback interface for a desktop
-client, and is compared as a whole string.
+client can do nothing until somebody agrees; registrations nobody agreed to are
+removed after a day, and at most 200 wait at once — when a new one arrives then,
+the oldest of them makes room, never one that has a key or a code about to be
+exchanged. One network (an IPv4 address or an IPv6 /64) may register 10 times an
+hour and the block around it (/24, /48) 30 times; past that the answer is `429`
+with `Retry-After`. Behind a reverse proxy
+[`HOLZCLOUD_TRUSTED_PROXIES`](configuration.md) has to name the proxy for this
+limit to apply: without it every request seems to come from the proxy, and no
+per-network limit is counted at all. A redirect address must be `https`, or
+`http` on the loopback interface for a desktop client, and is compared as a
+whole string.
 
 The consent page names the host the browser returns to, and that is what to
 check: the client's name is whatever it chose to call itself.
@@ -191,10 +229,12 @@ the texts are in the website's main language. What the program cannot know —
 hosting and mail provider, the server's country, a data protection officer, TLS
 at the proxy — comes back marked as to be filled in. The record describes the
 website and holds nobody's data, so every key with access to the website may
-read it. A person's data is not reachable over MCP at all: searching by
-address, the access export and the printable answer, correction, erasure and
-the privacy requests stay in the admin, where somebody has checked who is
-asking (`TestNoToolReturnsAPersonsData`).
+read it. The Privacy screens have no tool: searching by address, the access
+export and the printable answer, correction, erasure and the privacy requests
+stay in the admin, where somebody has checked who is asking
+(`TestNoToolReturnsAPersonsData`). An order's customer is shown only to a key
+with the [permission to see customers](#customers-in-orders)
+(`TestCustomerDataNeedsItsOwnPermission`).
 
 `create_ai_key` issues `read` and `content` keys only; `revoke_ai_key` refuses
 the key that calls it, so an assistant cannot cut its own connection halfway

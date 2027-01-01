@@ -578,9 +578,10 @@ func splitTerms(raw string) []string {
 
 var orderStatusWire = []string{shop.OrderNew, shop.OrderPaid, shop.OrderShipped, shop.OrderCancelled}
 
-// orderOut is an order as an assistant reads it; full adds the lines, the
-// customer and the totals.
-func orderOut(o *shop.Order, full bool) map[string]any {
+// orderOut is an order as an assistant reads it; full adds the lines and the
+// totals. customers is the key's permission to see who ordered: without it the
+// answer says that the customer is withheld, and holds nothing about them.
+func orderOut(o *shop.Order, full, customers bool) map[string]any {
 	cur := money.CurrencyFor(o.Currency)
 	amount := func(a money.Amount) map[string]any {
 		return map[string]any{"amount": money.Input(a), "formatted": cur.Format(a)}
@@ -588,9 +589,13 @@ func orderOut(o *shop.Order, full bool) map[string]any {
 	out := map[string]any{
 		"number": o.Number, "status": o.Status,
 		"payment_method": o.PaymentMethod, "payment_status": o.PaymentStatus,
-		"customer_name": o.Customer.Name, "customer_email": o.Customer.Email,
 		"total": amount(o.Totals.TotalGross), "currency": o.Currency,
 		"created": o.CreatedAt.UTC().Format(timeLayout),
+	}
+	if customers {
+		customerOut(out, o.Customer, full)
+	} else {
+		out["customer_withheld"] = customerWithheld
 	}
 	if !full {
 		return out
@@ -628,26 +633,48 @@ func orderOut(o *shop.Order, full bool) map[string]any {
 		})
 	}
 	out["tax_breakdown"] = breakdown
-	cu := o.Customer
-	out["customer"] = map[string]any{
-		"name": cu.Name, "company": cu.Company, "email": cu.Email, "phone": cu.Phone,
-		"street": cu.Street, "postal_code": cu.PostalCode, "city": cu.City,
-		"country": cu.Country, "vat_number": cu.VATNumber, "note": cu.Note,
-	}
 	out["payment_reference"] = o.PaymentReference
 	out["updated"] = o.UpdatedAt.UTC().Format(timeLayout)
 	return out
 }
 
-func mailsOut(mails []outbox.Mail) []map[string]any {
+// customerWithheld is what a key without the permission reads in place of the
+// customer.
+const customerWithheld = "Name, e-mail, address and phone are not shown to this access key. " +
+	"An administrator grants that when issuing the key; it cannot be added to an existing one."
+
+// customerOut adds what an order says about the person who placed it. It is the
+// one place that does, so that the permission is asked in one place.
+func customerOut(out map[string]any, cu shop.Customer, full bool) {
+	out["customer_name"], out["customer_email"] = cu.Name, cu.Email
+	if !full {
+		return
+	}
+	out["customer"] = map[string]any{
+		"name": cu.Name, "company": cu.Company, "email": cu.Email, "phone": cu.Phone,
+		"street": cu.Street, "postal_code": cu.PostalCode, "city": cu.City,
+		"country": cu.Country, "vat_number": cu.VATNumber, "note": cu.Note,
+	}
+}
+
+// mailsOut are the messages of an order. Recipient, subject and the mail
+// server's refusal name the customer, so they follow the same permission;
+// without it a failure is only marked.
+func mailsOut(mails []outbox.Mail, customers bool) []map[string]any {
 	out := make([]map[string]any, 0, len(mails))
 	for _, m := range mails {
 		e := map[string]any{
-			"id": m.ID, "kind": m.Kind, "recipient": m.Recipient, "subject": m.Subject,
-			"status": m.Status, "attempts": m.Attempts,
+			"id": m.ID, "kind": m.Kind, "status": m.Status, "attempts": m.Attempts,
+		}
+		if customers {
+			e["recipient"], e["subject"] = m.Recipient, m.Subject
 		}
 		if m.LastError != "" {
-			e["last_error"] = m.LastError
+			if customers {
+				e["last_error"] = m.LastError
+			} else {
+				e["failed"] = true
+			}
 		}
 		if m.SentAt != nil {
 			e["sent_at"] = m.SentAt.UTC().Format(timeLayout)
@@ -666,7 +693,8 @@ func listOrders(d Deps) Tool {
 	return Tool{
 		Name: "list_orders",
 		Description: "Lists the orders of a website's shop, newest first, with number, status, " +
-			"payment, customer and total. get_order fetches the lines.",
+			"payment and total, and the customer only for a key with the permission to see " +
+			"customers. get_order fetches the lines.",
 		InputSchema: Schema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -699,7 +727,7 @@ func listOrders(d Deps) Tool {
 			}
 			out := make([]map[string]any, 0, len(list))
 			for _, o := range list {
-				out = append(out, orderOut(o, false))
+				out = append(out, orderOut(o, false, c.Scope.CustomerData))
 			}
 			return map[string]any{"orders": out}, nil
 		},
@@ -710,7 +738,8 @@ func getOrder(d Deps) Tool {
 	return Tool{
 		Name: "get_order",
 		Description: "Fetches one order by its number: lines, totals with the tax per rate, " +
-			"customer and address, payment, and the mails sent or queued for it.",
+			"payment, and the mails sent or queued for it. The customer, the address and who " +
+			"a mail went to are shown only to a key with the permission to see customers.",
 		InputSchema: Schema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -738,8 +767,8 @@ func getOrder(d Deps) Tool {
 			if err != nil {
 				return nil, err
 			}
-			out := orderOut(o, true)
-			out["mails"] = mailsOut(mails)
+			out := orderOut(o, true, c.Scope.CustomerData)
+			out["mails"] = mailsOut(mails, c.Scope.CustomerData)
 			out["can_recheck_payment"] = canRecheck
 			return out, nil
 		},
@@ -752,7 +781,11 @@ func setOrderStatus(d Deps) Tool {
 		Writes: true,
 		Description: "Moves an order to new, paid, shipped or cancelled, as the order screen does. " +
 			"Moving it to shipped queues the dispatch notice to the customer (once; setting " +
-			"shipped again sends nothing). Cancelling does not refund or restock anything.",
+			"shipped again sends nothing). Cancelling puts the goods the order took back into " +
+			"stock and refunds nothing: do not add them with update_product. An order placed " +
+			"before version 0.1.14 returns nothing; its stock is the operator's to correct. " +
+			"Paid, shipped and any move out of cancelled take the goods again and fail when " +
+			"there are not enough.",
 		InputSchema: Schema{
 			Type: "object",
 			Properties: map[string]Property{

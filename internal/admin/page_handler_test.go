@@ -49,6 +49,9 @@ func newTestAdmin(t *testing.T) (*Handler, *scs.SessionManager, *db.DB, *domain.
 
 	sm := scs.New()
 	sm.Store = memstore.New()
+	// As auth.NewSessionManager has it, so every admin test runs with the form
+	// of token the program stores.
+	sm.HashTokenInStore = true
 
 	domains := domain.NewStore(database)
 	ws, err := domains.CreateWebsite(context.Background(), "Testseite", "")

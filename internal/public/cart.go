@@ -160,10 +160,23 @@ func (h *Handler) cartView(ctx context.Context, website *domain.Website, set sho
 	return view
 }
 
+// refuseForeignPost answers 403 to a POST another website sent, and reports
+// that it did. The basket and the price display live in cookies and take no
+// CSRF token, so the check of the public forms is what stands between them and
+// a form on somebody else's page. It runs before the form is read and before a
+// basket is looked up or a cookie written.
+func refuseForeignPost(w http.ResponseWriter, r *http.Request) bool {
+	if optoutSameOrigin(r) {
+		return false
+	}
+	http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+	return true
+}
+
 // HandleCartAdd puts an article into the basket.
 func (h *Handler) HandleCartAdd(w http.ResponseWriter, r *http.Request) error {
 	website, _, ok := h.shopRequest(w, r)
-	if !ok {
+	if !ok || refuseForeignPost(w, r) {
 		return nil
 	}
 	if err := r.ParseForm(); err != nil {
@@ -243,7 +256,7 @@ func (h *Handler) cartLineChange(w http.ResponseWriter, r *http.Request,
 	apply func(cartID, productID int64, r *http.Request) error) error {
 
 	website, _, ok := h.shopRequest(w, r)
-	if !ok {
+	if !ok || refuseForeignPost(w, r) {
 		return nil
 	}
 	if err := r.ParseForm(); err != nil {

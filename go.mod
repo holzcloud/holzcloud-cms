@@ -3,7 +3,7 @@
 
 module github.com/holzcloud/holzcloud-cms
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/alexedwards/scs/v2 v2.9.0

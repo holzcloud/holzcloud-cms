@@ -44,6 +44,8 @@ func cmdAI(args []string) error {
 		level := fs.String("level", "content", "read, content or admin")
 		website := fs.Int64("website", 0, "limit the key to one website (not for admin keys)")
 		days := fs.Int("days", 0, "expire after this many days; 0 never expires")
+		customers := fs.Bool("customer-data", false,
+			"let the key see the customers in orders: name, e-mail, address and phone")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
@@ -51,14 +53,21 @@ func cmdAI(args []string) error {
 		if err != nil {
 			return err
 		}
-		secret, tok, err := store.IssueLevel(ctx, *name, *website, lvl, time.Duration(*days)*24*time.Hour)
+		secret, tok, err := store.IssueKey(ctx, ai.KeySpec{
+			Name: *name, WebsiteID: *website, Level: lvl, CustomerData: *customers,
+			Lifetime: time.Duration(*days) * 24 * time.Hour,
+		})
 		if errors.Is(err, ai.ErrNameMissing) {
 			return errors.New("give the key a name: -name \"what it is for\"")
 		}
 		if err != nil {
 			return err
 		}
-		fmt.Printf("key %d created: %s, level %s\n\n", tok.ID, tok.Name, tok.LevelOf())
+		fmt.Printf("key %d created: %s, level %s\n", tok.ID, tok.Name, tok.LevelOf())
+		if tok.CustomerData {
+			fmt.Println("This key sees the customers in orders.")
+		}
+		fmt.Println()
 		fmt.Println(secret)
 		fmt.Println("\nThis is the only time the key is shown. Connect an assistant to /ai on this")
 		fmt.Println("server with the header:  Authorization: Bearer <the key above>")
@@ -70,13 +79,18 @@ func cmdAI(args []string) error {
 			return err
 		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tNAME\tLEVEL\tWEBSITE\tLAST USED\tEXPIRES")
+		fmt.Fprintln(tw, "ID\tNAME\tLEVEL\tCUSTOMERS\tWEBSITE\tLAST USED\tEXPIRES")
 		for _, k := range keys {
 			site := "all"
 			if k.WebsiteID != 0 {
 				site = strconv.FormatInt(k.WebsiteID, 10)
 			}
-			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", k.ID, k.Name, k.LevelOf(), site, when(k.LastUsedAt), when(k.ExpiresAt))
+			customers := "no"
+			if k.CustomerData {
+				customers = "yes"
+			}
+			fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", k.ID, k.Name, k.LevelOf(), customers, site,
+				when(k.LastUsedAt), when(k.ExpiresAt))
 		}
 		return tw.Flush()
 

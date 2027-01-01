@@ -253,14 +253,13 @@ type Config struct {
 	OIDCRedirectURL string
 	// OIDCScopes are asked for; groups usually travel in profile.
 	OIDCScopes string
-	// OIDCUsernameClaim is the claim the account is linked by.
+	// OIDCUsernameClaim is the claim that finds the account at the first
+	// sign-in; the issuer and sub remembered then decide from the second on.
 	//
-	// preferred_username by default and deliberately not sub, for the reason
-	// forward authentication already gives for X-authentik-username over
-	// X-authentik-uid: the subject's shape depends on the provider's subject
-	// mode, and a changed mode would silently make every person a stranger. It
-	// also means an account linked for forward authentication is the same
-	// account here.
+	// preferred_username by default: an operator links an account by a name
+	// they know, and an account linked for forward authentication is the same
+	// account here. The name alone would not do for longer than that, because a
+	// provider can give it to somebody else.
 	OIDCUsernameClaim string
 	// OIDCGroupsClaim is the claim the groups are read from.
 	OIDCGroupsClaim string

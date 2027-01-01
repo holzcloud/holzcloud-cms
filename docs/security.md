@@ -36,7 +36,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 - **Session rotation** on login, to prevent fixation
 - **Session revalidation** — every admin request re-checks the user against the
   database, so deleting a user or changing a role takes effect immediately
-- **Session revocation** — changing a password ends that user's other sessions
+- **Session revocation** — changing a password ends that user's other sessions,
+  sign-ins that passed the password and still owe the second step included. An
+  ended session stays ended: a request that was still running when it happened
+  cannot write it back or renew its token
+- **Session tokens are stored hashed**: the database holds the SHA-256 of each
+  token, never the value of the cookie, so a copy of the database or a backup
+  signs nobody in
 - **Throttling of every password check**, all within 15 minutes and all in memory
   only (a restart clears them): the sign-in allows 10 failures per client
   address and 100 per account; the second sign-in step 10 per client and 5 per
@@ -48,13 +54,18 @@ SPDX-License-Identifier: AGPL-3.0-only
   An IPv6 address counts by its /64, not as 18 quintillion budgets. A check is
   reserved before it is made and given back when the server was too busy to make
   it, so parallel guesses cannot get past a limit and a busy answer costs
-  nothing. Each limit remembers at most 10,000 addresses or accounts and never
-  forgets one that is still counting to make room for another, so a flood of
-  invented addresses cannot hand an account under attack a fresh budget; while
-  all 10,000 are still counting, a new one has to wait (a restart clears it). The per-account limits are deliberately loose, or accepted as the
-  price: whoever knows an account's password can spend its second-step budget
-  and keep the owner out of the second step for up to 15 minutes. A sign-in code
-  (TOTP) works once, even when several requests send it at the same moment
+  nothing. Nobody can be locked out by filling a limit's table: an account that
+  exists is never forgotten while it counts, so a flood of invented addresses
+  cannot hand an account under attack a fresh budget; e-mail addresses that
+  have no account are counted apart, at most 10,000 of them, and make room for
+  each other; and when 10,000 client addresses are counting, a further one is
+  held to the account's limit (or the protected page's) alone instead of being
+  refused. The per-account limits are deliberately loose, or accepted as the
+  price: 100 wrong tries still close one known account for up to 15 minutes,
+  and whoever knows an account's password can spend its second-step budget and
+  keep the owner out of the second step for as long. A restart clears every
+  limit. A sign-in code (TOTP) works once, even when several requests send it
+  at the same moment
 - **Nothing loads at runtime** — a `default-src 'self'` CSP on every response,
   stricter still on `/admin`; template archives are refused at upload if they
   reference an external stylesheet, script, font or image
@@ -67,6 +78,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 - **Path validation** on template assets — `http.ServeMux` cleans the *escaped*
   URL, so `%2e%2e` reaches handlers as `..` and has to be rejected explicitly
 - **Draft isolation** — draft pages never leak into public queries
+- **Admin requests are bounded before anything reads them.** A request to the
+  administration may carry 1 MiB without a valid session and 10 MiB with one.
+  Only the addresses that take a file accept more, up to that upload's own limit
+  and again only with a valid session. Temporary files are removed when the
+  request ends, whether it was accepted or refused.
 - **Public form attachments are bounded.** A plugin that has the `attach`
   permission (the contact form, once its attachment field is switched on) takes
   files from strangers, so the host bounds what a submission may cost before the
@@ -183,6 +199,19 @@ SPDX-License-Identifier: AGPL-3.0-only
   in memory, so a restart clears them, and behind a reverse proxy they need
   `HOLZCLOUD_TRUSTED_PROXIES`
   ([fixed limits of the shop](configuration.md#fixed-limits-of-the-shop)).
+  Goods do not stay reserved for ever: cancelling an order or a failed payment
+  puts them back into stock, once (`TestParallelCancelsReturnTheStockOnce`,
+  `TestAFailedPaymentReturnsTheStockOnce`), and an online order nobody paid is
+  cancelled after a day, after the provider was asked
+  (`TestTheProviderIsAskedBeforeExpiring`). Money that arrives later is still
+  recorded (`TestALatePaymentBringsAnExpiredOrderBack`). Orders placed before
+  version 0.1.14 are left as they are, since what they took was not recorded
+  (`TestAnOrderFromBeforeNeverExpires`). The basket and the
+  price display take a POST only from the website's own pages
+  (`TestABasketPostFromAnotherWebsiteIsRefused`,
+  `TestAPriceSwitchFromAnotherWebsiteIsRefused`). A product takes only a
+  picture of its own website
+  (`TestProductSaveRefusesAPictureThatIsNotTheWebsites`).
 
 ## No runtime dependencies on third parties
 
@@ -320,6 +349,12 @@ that:
   in the file is the confirmation.
 - Failed sign-ins and refused single sign-on attempts at the admin still write the
   whole address, under the same retention.
+
+The secret of a one-time link (password reset, invitation, preview, order,
+payment return, upload) is replaced by `[redacted]` before a line is written, and
+before a missed address is handed to a plugin that listens for those
+(`web.LogPath`). Lines written by an older version still hold it until they leave
+with the journal's 14 days.
 
 ### Pictures
 
@@ -559,7 +594,10 @@ refused with the read-only sentence (`TestAnEditorWithoutThePublishingRightCanno
 over the assistant connection: a person's data, the requests and the opt-outs
 stay in the admin, and the one privacy tool an AI key has is
 `get_processing_record` ([below](#record-of-processing-activities);
-`TestNoToolReturnsAPersonsData`, `TestThePrivacyScreenIsNotOverMCP`).
+`TestNoToolReturnsAPersonsData`, `TestThePrivacyScreenIsNotOverMCP`). An
+order's customer is shown over that connection only to a key that was granted
+the [permission to see customers](ai-access.md#customers-in-orders)
+(`TestCustomerDataNeedsItsOwnPermission`).
 
 ### Finding one person's data
 
@@ -1015,6 +1053,18 @@ with the apps rather than merely with itself. The QR code is generated and drawn
 as inline SVG; nothing is fetched at page load, and the shared secret is also
 printed in blocks of four for anyone whose camera will not focus.
 
+Setting one up asks for the password, the first time as much as when moving to a
+new device: an open, unattended session must not be able to tie the account to
+somebody else's phone. A new administrator is sent from the setup screen to the
+confirmation screen and back. The one exception is an account that single sign-on
+created and that nobody has set a password for, in a session through the identity
+provider: it knows no password to give, and a factor counts only when signing in
+with one. An account that existed before version 0.1.14 is asked either way:
+whether it had been given a password since was not recorded.
+
+A change of password, by any route, ends a setup nobody finished. Its secret has
+been on a screen, so the next visit shows a new one.
+
 Making it compulsory would turn the phone into a single point of failure for the
 whole installation, so there are two ways back:
 
@@ -1106,6 +1156,15 @@ and every algorithm nobody configured are refused, and a secret-signed token
 (HS256) is only accepted where no public key is configured — the other way
 round is the textbook confusion of using a public key as a secret.
 
+Which account a token names is settled once by name and from then on by the
+provider's own identifier. The first sign-in finds the linked account by the
+username claim and remembers the token's `iss` and `sub`; every later sign-in has
+to present the same pair, so a username given to somebody else opens nothing and
+a renamed person keeps the account. A refusal is recorded as `subject_mismatch`.
+If the provider changes how it makes that pair, an operator resets it with
+`holzcloud user sso -reset-subject`. Forward authentication has no `sub` to check
+and goes by the username.
+
 It keeps the rule at the top of this document to the letter. The usual flow
 trades a code for a token at the provider and fetches the provider's keys from
 it, which is a request to another server while the program runs. This one asks
@@ -1134,8 +1193,13 @@ two limits *inside* the one — both under *Users → Edit*:
 
 | Right | Meaning |
 |---|---|
-| **Websites** | Nothing ticked: all of them. Otherwise exactly these — everywhere, including through a hand-typed address. |
+| **Websites** | Exactly the ticked ones, everywhere, including through a hand-typed address. Nothing ticked: none. |
 | **May publish** | Without this right, drafts are written and submitted for review; somebody else puts them online. Everything a visitor sees the moment it is stored opens read-only: published pages, menus, text snippets, albums, labels, redirects, files in use, the website's settings, theme and wording, published products, and plugin screens that change the website. A refused change says whom to ask — somebody who may publish — and does not park the change for later. |
+
+One exception to the first row: an editor nobody has ever limited, which means an
+account created with `holzcloud user create -role editor` or one older than these
+limits, enters every website until somebody saves that account's form. From then
+on the ticks decide.
 
 What that covers in the corners, since version 0.1.5:
 
@@ -1289,7 +1353,8 @@ configured the link is additionally sent by mail; it is still shown on screen,
 because mail can be delayed or filtered.
 
 *Locked out?* If nobody can get in any more, the CLI on the machine is the way
-back: `holzcloud user passwd`.
+back: `holzcloud user passwd`. It also signs that account out everywhere, with
+no restart needed.
 
 ## The brand of the admin
 

@@ -159,7 +159,9 @@ func RequireSecondFactor(sm *scs.SessionManager, lookup SecondFactorLookup, ssoE
 // account still owes its second factor.
 //
 // Signing out has to work too: an account that cannot finish the setup and
-// cannot leave is an account stuck on one screen.
+// cannot leave is an account stuck on one screen. So does the confirmation
+// screen, exactly it and nothing below it: the setup screen asks for the
+// password and sends people there, and from there back again.
 func isSecondFactorPath(path string) bool {
-	return strings.HasPrefix(path, "/admin/2fa") || path == "/admin/logout"
+	return strings.HasPrefix(path, "/admin/2fa") || path == "/admin/logout" || path == ConfirmPath
 }

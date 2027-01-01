@@ -20,10 +20,10 @@ no configuration file: a process with the right environment is the whole setup.
 | `HOLZCLOUD_HSTS_MAX_AGE` | `604800` | Seconds of the `Strict-Transport-Security` header, sent only with `HOLZCLOUD_SECURE=true`: one week, with no `includeSubDomains` and no `preload`. `0` sends none. A negative or non-numeric value stops the service at start. A proxy that sets its own value overrides this one |
 | `HOLZCLOUD_ADMIN_HOST` | unset | The one host name the administration, its sign-in, the OAuth endpoints, `/ai` and the upload links answer on; on any other host they are a plain 404. Unset, they answer on every host and the start log warns once. With OpenID Connect on it must be the host of `HOLZCLOUD_OIDC_REDIRECT_URL`, or the service refuses to start. It separates browser origins and is no hiding place: the sign-in stays the protection. See [Admin host](../deploy/DEPLOY.md#admin-host) |
 | `HOLZCLOUD_MAX_TEMPLATE_SIZE` | `10485760` | Largest template archive, in bytes (10 MB) |
-| `HOLZCLOUD_MAX_MEDIA_SIZE` | `5242880` | Largest media file, in bytes (5 MB) |
+| `HOLZCLOUD_MAX_MEDIA_SIZE` | `5242880` | Largest media file, in bytes (5 MB). One upload request may carry 20 times this (or one video, if larger), and a website import 1 GB (or 10 times this, if that is more), see [import and export](import-export.md) |
 | `HOLZCLOUD_MAX_VIDEO_SIZE` | `67108864` | Largest video file, in bytes (64 MB) |
 | `HOLZCLOUD_MAX_MEGAPIXELS` | `24` | Largest image area decoded for scaled-down versions; the "scale down to 2560 px?" question is only offered for images within it |
-| `HOLZCLOUD_MIN_FREE_BYTES` | `536870912` | The free-space floor of the data directory, in bytes (512 MB). Below it `/readyz` reports the service unready, and a public form refuses files once the free space is below the floor plus room for the four largest submissions it may take at once, each twice: in the spool and as the kept copy beside it (about 595 MiB more at the default file limits, about 1107 MiB in all); a message without a file is still taken. The administration's own upload does not read it. The start-up log line `public form attachments need free space` states the effective figure and the free space at that moment |
+| `HOLZCLOUD_MIN_FREE_BYTES` | `536870912` | The free-space floor of the data directory, in bytes (512 MB). Below it `/readyz` reports the service unready, and a public form refuses files once the free space is below the floor plus room for the four largest submissions it may take at once, each twice: in the spool and as the kept copy beside it (about 595 MiB more at the default file limits, about 1107 MiB in all); a message without a file is still taken. The administration's own upload does not read it. A website import is refused when its files would take the free space below the floor. The start-up log line `public form attachments need free space` states the effective figure and the free space at that moment |
 | `HOLZCLOUD_ARGON2_MEMORY` | `65536` | Argon2id memory cost in KB (64 MB). Changing it, or `HOLZCLOUD_ARGON2_ITERATIONS`, leaves stored passwords at their old cost until each is changed, and until then the time of a failed sign-in tells an existing address from an unknown one |
 | `HOLZCLOUD_ARGON2_ITERATIONS` | `1` | Argon2id time cost |
 | `HOLZCLOUD_ARGON2_PARALLELISM` | `2` | Argon2id parallelism |
@@ -57,12 +57,20 @@ hourly number counts the hour before the request.
 | New baskets one network starts | 30 an hour |
 | New baskets one website starts, from all networks together | 1000 an hour |
 | A basket nobody has changed | deleted after 30 days, by an hourly job |
+| An online order nobody paid | after 24 hours the provider is asked and the order is cancelled, its goods back in stock; after 7 days also when the provider cannot be asked |
 
 An order refused for a limit is answered 429 with "try again later or contact
 the shop" and stores nothing: no order, no stock taken, no mail. An order that
 fails for any reason does not count against the network. A basket that cannot be
 started is answered 429 too; a visitor who already has a basket is never
 affected. The hourly counts live in memory, so a restart clears them.
+
+Cancelling an order puts its goods back into stock, and so does a failed online
+payment. A payment that arrives later brings the order back if the goods are
+still there. If they are not, the order stands as new with a notice. Invoice and
+prepayment orders never expire. Neither does an order placed before version
+0.1.14, and cancelling one changes no stock: what it took was not recorded, so
+check the open ones and their stock by hand.
 
 Behind a reverse proxy, `HOLZCLOUD_TRUSTED_PROXIES` must name it, or the limits
 per network cannot tell visitors apart. A proxy on a loopback, private or
@@ -98,7 +106,7 @@ provider's public key is read from a file at start-up.
 | `HOLZCLOUD_OIDC_CLIENT_SECRET` | — | Instead of the key file, for HS256; at least 32 characters |
 | `HOLZCLOUD_OIDC_REDIRECT_URL` | — | `https://<host>/admin/oidc/callback`, as registered at the provider |
 | `HOLZCLOUD_OIDC_SCOPES` | `openid email profile` | Must contain `openid` |
-| `HOLZCLOUD_OIDC_USERNAME_CLAIM` | `preferred_username` | The claim an account is linked by |
+| `HOLZCLOUD_OIDC_USERNAME_CLAIM` | `preferred_username` | The claim that finds the account at its first sign-in; from then on the token's `sub` decides |
 | `HOLZCLOUD_OIDC_GROUPS_CLAIM` | `groups` | The claim the groups are read from |
 
 The group, role and provisioning settings of the section above apply to it as

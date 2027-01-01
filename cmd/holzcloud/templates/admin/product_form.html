@@ -93,6 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-only
             <option value="{{.ID}}" {{if eq .ID $.Values.FeaturedID}}selected{{end}}>{{.OriginalName}}</option>
             {{end}}
         </select>
+        {{with .Errors.featured_media_id}}<p class="form-error">{{t .}}</p>{{end}}
     </div>
 
     <div class="form-group">

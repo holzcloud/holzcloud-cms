@@ -661,16 +661,18 @@ func consentScreen(readOnly bool) (plugin.AdminOut, error) {
 					"in a language they may not read.", wort)))
 		}
 	}
-	fmt.Fprintf(&b, `<p class="text-muted">%s</p>%s%s`,
+	fmt.Fprintf(&b, `<p class="text-muted">%s %s</p>%s%s`,
 		plugin.T("A link may stand inside it, written as HTML: "+
 			`&lt;a href="/datenschutz"&gt;Privacy&lt;/a&gt;. `+
 			"Whoever has to follow a link to find out what they are agreeing to has not "+
 			"agreed to it, so the sentence itself has to say it."),
+		e(plugin.T("Links, bold, italic and line breaks are kept; any other HTML is removed.")),
 		saveButton("einwilligung_sichern"), formClose)
 
-	if current != "" {
+	// The boxes above show what was typed; this shows what visitors get.
+	if shown := consentSentence(current); shown != "" {
 		fmt.Fprintf(&b, `<div class="card"><p class="text-muted">%s</p><p>%s</p></div>`,
-			e(plugin.T("This is how it stands beside the box:")), current)
+			e(plugin.T("This is how it stands beside the box:")), shown)
 	}
 
 	// The attachment field lives on this screen and not on one of its own,

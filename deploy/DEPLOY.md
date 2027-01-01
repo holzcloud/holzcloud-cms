@@ -32,7 +32,7 @@ sudo apt install -y ca-certificates curl jq sqlite3 rsync psmisc gnupg openssl
 
 On your **development machine**, you need:
 
-- Go 1.26.12 or later (the `go` line of `go.mod` names the version)
+- Go 1.27.5 or later (the `go` line of `go.mod` names the version)
 - `git` and the holzcloud-CMS source code as a git checkout, because the build takes the version from it
 
 **Note:** Go is NOT needed on the server. The binary is built on the development machine and is fully self-contained — all templates, assets, and migrations are embedded.
@@ -122,7 +122,7 @@ sudo chmod 755 /opt/holzcloud/deploy/backup.sh /opt/holzcloud/deploy/restore.sh
 # Set ownership: the service writes the data directory, and the backup unit,
 # which runs as the same user, writes the backups directory
 sudo chown -R holzcloud:holzcloud /opt/holzcloud/data /opt/holzcloud/backups
-sudo chmod 700 /opt/holzcloud/backups
+sudo chmod 700 /opt/holzcloud/data /opt/holzcloud/backups
 ```
 
 Everything the later sections run lives under `/opt/holzcloud/deploy`: the backup
@@ -154,6 +154,16 @@ sudo cp ~/deploy/holzcloud.service /etc/systemd/system/holzcloud.service
 sudo systemctl daemon-reload && sudo systemctl restart holzcloud
 journalctl -u holzcloud -n 50      # a blocked call shows up here as a start failure
 systemd-analyze security holzcloud # the exposure score should have dropped
+```
+
+An installation made before the data directory was closed to other accounts
+takes the new backup unit and closes the directory once. Files that already exist
+keep their mode; the directory keeps other accounts away from them.
+
+```bash
+sudo cp ~/deploy/holzcloud-backup.service /etc/systemd/system/holzcloud-backup.service
+sudo chmod 700 /opt/holzcloud/data
+sudo systemctl daemon-reload
 ```
 
 ## Environment Variables
@@ -420,6 +430,12 @@ about your setup. Both are checks you run once, when you first wire it up.
    link it again with `holzcloud user sso` (below). With provisioning on they are
    refused too, because their address already belongs to the old account.
 
+   The other side of that: forward authentication sends no subject this program
+   reads, so whoever is given a linked username at the provider gets the account.
+   Unlink an account (`holzcloud user sso -email … -unlink`) before its username
+   is given to somebody else. An OpenID Connect sign-in is checked against the
+   `sub` as well; see [Which account a person is](#which-account-a-person-is).
+
 2. **That your Caddy is 2.11.2 or newer, and that the configuration it generates
    really carries a delete per copied header.** The version alone is not the
    check; the generated configuration is:
@@ -452,8 +468,19 @@ sessions; creating an AI key or connecting an assistant; uploading, enabling or
 removing a plugin; uploading a template; clearing the activity log; and, for the
 account's own second factor, switching it off, renewing the recovery codes,
 opening the setup screen while a confirmed factor exists, or replacing a
-confirmed one with a new device. If every administrator came in that
-way, set a password for one of them from the server:
+confirmed one with a new device.
+
+Setting up a *first* second factor is the one exception. The setup screen asks
+for the password, unless both are true: the account was created by single sign-on
+and nobody has set a password for it since, and the session came through the
+identity provider. An account you made yourself and linked with `holzcloud user
+sso` has a password and is asked in either kind of session. So is every account
+that existed before version 0.1.14, the provisioned ones included, because
+nothing recorded which of them had been given a password: set one with
+`holzcloud user passwd` before such an account sets up a second factor.
+
+If every administrator came in that way, set a password for one of them from the
+server:
 
 ```bash
 echo -n 'a new password' | sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/data \
@@ -590,12 +617,51 @@ your provider's groups mean here, and that does not depend on how the groups
 arrived. The groups come from the `groups` claim, which Authentik sends in the
 `profile` scope; `HOLZCLOUD_OIDC_GROUPS_CLAIM` names another.
 
-An account is linked by the `preferred_username` claim — the Authentik
-username — and not by `sub`, for the reason the forward-auth section gives for
-`X-authentik-username`. So an account already linked for forward
-authentication (`holzcloud user sso`) is the same account here, and switching
-from one way to the other changes nobody. `HOLZCLOUD_OIDC_USERNAME_CLAIM` names
-another claim for a provider that has no usernames.
+### Which account a person is
+
+The first sign-in of an account is found by the `preferred_username` claim — the
+Authentik username, the one you link with `holzcloud user sso`. So an account
+already linked for forward authentication is the same account here.
+`HOLZCLOUD_OIDC_USERNAME_CLAIM` names another claim for a provider that has no
+usernames.
+
+From then on the token's `iss` and `sub` decide. This program remembers both at
+that first sign-in and asks for them every time after:
+
+- A rename at the provider changes nothing here: the person still gets their
+  account.
+- Nobody gets an account by taking over its username. Such a sign-in is refused
+  with the reason `subject_mismatch` in the server log and the activity log.
+- After the update to the version that does this, each account's first sign-in
+  decides. Ask your administrators to sign in once, soon.
+
+**Set the provider's Subject mode to something a person cannot influence.**
+Authentik's default, *the user's hashed ID*, is right, and so are the ID and the
+UUID. Never the username, the e-mail address or the UPN: whoever can change those
+can take over the value.
+
+**Changing how the provider makes that pair locks everybody out of this way in.**
+That is: another Subject mode, another application slug (it is part of the issuer
+address), another issuer address, or another provider. Every sign-in is then
+refused with `subject_mismatch` until you let this program forget what it
+remembered — for every account:
+
+```bash
+sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/data \
+  /opt/holzcloud/holzcloud user sso -all -reset-subject
+```
+
+or for one:
+
+```bash
+sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/data \
+  /opt/holzcloud/holzcloud user sso -email ada@example.com -reset-subject
+```
+
+The links by username stay, and the password form works meanwhile. Until the next
+sign-in after a reset the username alone decides again, so sign in right after the
+change. To move an identity to another account, unlink the old one first
+(`holzcloud user sso -email … -unlink`), then link the new one.
 
 ### What is different from forward authentication
 
@@ -760,8 +826,9 @@ that host (not verified here).
    With `HOLZCLOUD_ADMIN_HOST` preset, open `/admin/setup` on that host; see
    [Admin host](#admin-host).
 4. Your first request after the login leads to the two-factor enrolment
-   (`/admin/2fa/einrichten`). It is compulsory for administrators: scan the code
-   with an authenticator app and keep the recovery codes. If you lose both, see
+   (`/admin/2fa/einrichten`). It first asks for your password again, then shows
+   the code. It is compulsory for administrators: scan the code with an
+   authenticator app and keep the recovery codes. If you lose both, see
    [Locked out of an administrator account](#locked-out-of-an-administrator-account).
 5. Start adding websites, pages, and content
 
@@ -1211,12 +1278,14 @@ password can use that to keep its owner out of the second step for a quarter of
 an hour. That is accepted, not prevented; restarting the service is the
 way back in at once.
 
-Each of these limits remembers at most 10,000 client addresses or accounts. One
-that is still counting is never forgotten to make room, because a flood of
-invented addresses would otherwise give an account under attack a fresh budget.
-So in the unlikely case that all 10,000 are still counting, a new address or
-account is refused with the same "too many attempts" answer until the oldest
-leaves its 15 minutes. Restarting the service clears that too.
+A flood from elsewhere does not lock anybody out. An account that exists is
+never forgotten while it counts, because a flood of invented addresses would
+otherwise give an account under attack a fresh budget. E-mail addresses that
+have no account are counted apart, at most 10,000 of them, and make room for
+each other. When 10,000 client addresses are counting, a further one is held to
+the account's limit (or the protected page's) alone instead of being refused.
+What stays: 100 wrong tries still close one known account for up to 15 minutes.
+Restarting the service clears every limit.
 
 There is no reset link and `/admin/setup` returns 404 once a user
 exists, so recovery goes through the binary:
@@ -1229,7 +1298,8 @@ echo -n 'a new password' | sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/d
   /opt/holzcloud/holzcloud user passwd -email admin@example.com
 ```
 
-The password is read from stdin so it never reaches the shell history. If no
+The password is read from stdin so it never reaches the shell history.
+`user passwd` also signs that account out everywhere, with no restart needed. If no
 admin account exists at all, create one with `holzcloud user create -email … -role admin`.
 
 Restarting the service clears every throttle at once, since they are held in
@@ -1400,8 +1470,8 @@ sudo -u holzcloud holzcloud user 2fa disable -email admin@example.de
 ```
 
 The account can then sign in with its password alone and will be asked to enrol
-a new authenticator on the next request. Nothing else about the account changes;
-its password is untouched.
+a new authenticator on the next request, after typing the password once more.
+Nothing else about the account changes; its password is untouched.
 
 ### Making a release
 

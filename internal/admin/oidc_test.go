@@ -321,3 +321,220 @@ func TestOIDCGuardEndsSessionsOnceSwitchedOff(t *testing.T) {
 		t.Errorf("the session outlived the switch as user %d", uid)
 	}
 }
+
+// oidcSignIn runs one whole sign-in with the given claims over the defaults.
+func oidcSignIn(t *testing.T, h *Handler, sm *scs.SessionManager, over map[string]any) callbackResult {
+	t.Helper()
+	_, cookie, state, nonce := oidcStart(t, h, sm)
+	return oidcCallback(t, h, sm, cookie, url.Values{"state": {state}, "id_token": {idToken(t, nonce, over)}})
+}
+
+// pinnedSubject is what the account's row remembers.
+func pinnedSubject(t *testing.T, database *db.DB, id int64) (issuer, subject string) {
+	t.Helper()
+	if err := database.Read.QueryRowContext(context.Background(),
+		`SELECT COALESCE(sso_issuer, ''), COALESCE(sso_subject, '') FROM users WHERE id = $1`, id).
+		Scan(&issuer, &subject); err != nil {
+		t.Fatalf("read the pinned identity: %v", err)
+	}
+	return issuer, subject
+}
+
+// refusedWith reports whether the protocol holds a refusal with this reason.
+func refusedWith(t *testing.T, database *db.DB, reason string) bool {
+	t.Helper()
+	var n int
+	if err := database.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM activity_log WHERE action = $1 AND json_extract(metadata, '$.reason') = $2`,
+		activity.ActionAuthLoginFail, reason).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+// subjectRows counts the protocol rows that say an identity was remembered.
+func subjectRows(t *testing.T, database *db.DB) int {
+	t.Helper()
+	var n int
+	if err := database.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM activity_log WHERE action = $1 AND json_extract(metadata, '$.field') = 'sso_subject'`,
+		activity.ActionUserUpdate).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestOIDCRemembersTheSubjectOfTheFirstSignIn(t *testing.T) {
+	h, sm, database := newOIDCAdmin(t)
+	id := seedAccount(t, database, "ada@example.com", user.RoleEditor)
+
+	if res := oidcSignIn(t, h, sm, nil); res.userID != id {
+		t.Fatalf("first sign-in: user %d, want %d", res.userID, id)
+	}
+	if issuer, subject := pinnedSubject(t, database, id); issuer != oidcTestIssuer || subject != "hashed-subject" {
+		t.Errorf("remembered %q %q, want the issuer and sub of the token", issuer, subject)
+	}
+	if n := subjectRows(t, database); n != 1 {
+		t.Errorf("%d protocol rows for the first sign-in, want 1", n)
+	}
+	if res := oidcSignIn(t, h, sm, nil); res.userID != id {
+		t.Errorf("second sign-in: user %d, want %d", res.userID, id)
+	}
+	if n := subjectRows(t, database); n != 1 {
+		t.Errorf("%d protocol rows after the second sign-in, want still 1", n)
+	}
+}
+
+// A username can be given to somebody else at the provider. The account stays
+// with the sub it first saw, and the stranger changes nothing about it.
+func TestOIDCRefusesAnotherSubjectUnderTheSameUsername(t *testing.T) {
+	for name, tc := range map[string]struct {
+		over   map[string]any
+		issuer string
+	}{
+		"another sub": {over: map[string]any{"sub": "somebody-else"}},
+		"the same sub from another issuer": {
+			over:   map[string]any{"iss": "https://other.example.org/"},
+			issuer: "https://other.example.org/",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, sm, database := newOIDCAdmin(t)
+			h.cfg.SSOAdminGroup = "holzcloud-admins"
+			id := seedAccount(t, database, "ada@example.com", user.RoleEditor)
+			if res := oidcSignIn(t, h, sm, nil); res.userID != id {
+				t.Fatalf("first sign-in: user %d", res.userID)
+			}
+			if tc.issuer != "" {
+				h.cfg.OIDCIssuer = tc.issuer
+			}
+			over := map[string]any{"groups": []string{"holzcloud-admins"}}
+			for k, v := range tc.over {
+				over[k] = v
+			}
+
+			res := oidcSignIn(t, h, sm, over)
+
+			if res.userID != 0 || res.viaOIDC {
+				t.Errorf("signed in as %d", res.userID)
+			}
+			if _, _, role, _ := accountByEmail(t, database, "ada@example.com"); role != user.RoleEditor {
+				t.Errorf("the refused sign-in changed the role to %q", role)
+			}
+			if !refusedWith(t, database, ssoRefuseSubjectMismatch) {
+				t.Error("no protocol row says the subject did not match")
+			}
+			if issuer, subject := pinnedSubject(t, database, id); issuer != oidcTestIssuer || subject != "hashed-subject" {
+				t.Errorf("the remembered identity changed to %q %q", issuer, subject)
+			}
+		})
+	}
+}
+
+func TestOIDCKeepsTheAccountAcrossARename(t *testing.T) {
+	h, sm, database := newOIDCAdmin(t)
+	id := seedAccount(t, database, "ada@example.com", user.RoleEditor)
+	other := seedAccount(t, database, "grace@example.com", user.RoleAdmin)
+	if res := oidcSignIn(t, h, sm, nil); res.userID != id {
+		t.Fatalf("first sign-in: user %d", res.userID)
+	}
+
+	for _, name := range []string{"ada-king", "grace"} {
+		res := oidcSignIn(t, h, sm, map[string]any{"preferred_username": name})
+		if res.userID != id {
+			t.Errorf("renamed to %q: signed in as %d, want %d (the other account is %d)", name, res.userID, id, other)
+		}
+	}
+	if linked, err := h.users.LinkedIdentity(context.Background(), id); err != nil || linked != "ada" {
+		t.Errorf("the linked username is %q (%v), want it left as it was", linked, err)
+	}
+}
+
+func TestOIDCRefusesATokenWithoutASubject(t *testing.T) {
+	h, sm, database := newOIDCAdmin(t)
+	id := seedAccount(t, database, "ada@example.com", user.RoleEditor)
+
+	res := oidcSignIn(t, h, sm, map[string]any{"sub": nil})
+
+	if res.userID != 0 {
+		t.Errorf("signed in as %d without a sub", res.userID)
+	}
+	if !refusedWith(t, database, oidcRefuseNoSubject) {
+		t.Error("no protocol row says the token had no subject")
+	}
+	if _, subject := pinnedSubject(t, database, id); subject != "" {
+		t.Errorf("remembered %q", subject)
+	}
+}
+
+func TestOIDCRemembersTheSubjectOfAProvisionedAccount(t *testing.T) {
+	h, sm, database := newOIDCAdmin(t)
+	h.users.Params = cheapHashing
+	ws, err := h.domains.CreateWebsite(context.Background(), "Provisioned into", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.cfg.SSOProvision = true
+	h.cfg.SSODefaultWebsite = ws.ID
+
+	res := oidcSignIn(t, h, sm, nil)
+	if res.userID == 0 {
+		t.Fatalf("no session (%d)", res.rec.Code)
+	}
+	if _, subject := pinnedSubject(t, database, res.userID); subject != "hashed-subject" {
+		t.Errorf("remembered %q, want the sub of the creating sign-in", subject)
+	}
+	if only, err := h.users.SSOOnly(context.Background(), res.userID); err != nil || !only {
+		t.Errorf("SSOOnly = %v, %v for a provisioned account", only, err)
+	}
+}
+
+// An operator who unlinks or links an account says whose it is from then on.
+func TestOIDCLinkingAnAccountAgainForgetsTheSubject(t *testing.T) {
+	h, sm, database := newOIDCAdmin(t)
+	ctx := context.Background()
+	id := seedAccount(t, database, "ada@example.com", user.RoleEditor)
+	if res := oidcSignIn(t, h, sm, nil); res.userID != id {
+		t.Fatalf("first sign-in: user %d", res.userID)
+	}
+
+	if err := h.users.LinkSSO(ctx, id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if res := oidcSignIn(t, h, sm, nil); res.userID != 0 {
+		t.Errorf("an unlinked account was reached by its sub, user %d", res.userID)
+	}
+
+	if err := h.users.LinkSSO(ctx, id, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if res := oidcSignIn(t, h, sm, map[string]any{"sub": "a-new-subject"}); res.userID != id {
+		t.Errorf("after linking again: user %d, want %d", res.userID, id)
+	}
+}
+
+// Forward authentication carries no sub: it reaches a pinned account by its
+// username as before, and neither sets nor reads what OpenID Connect
+// remembered.
+func TestForwardAuthLeavesThePinnedSubjectAlone(t *testing.T) {
+	h, sm, database := newOIDCAdmin(t)
+	h.cfg.SSOEnabled = true
+	id := seedAccount(t, database, "ada@example.com", user.RoleEditor)
+	unpinned := seedAccount(t, database, "grace@example.com", user.RoleEditor)
+	if res := oidcSignIn(t, h, sm, nil); res.userID != id {
+		t.Fatalf("OpenID Connect sign-in: user %d", res.userID)
+	}
+
+	if _, res := serveForwardAuth(t, h, sm, true, fwdRequest("ada", "ada@example.com", nil)); res.userID != id {
+		t.Errorf("forward auth signed in as %d, want %d", res.userID, id)
+	}
+	if _, subject := pinnedSubject(t, database, id); subject != "hashed-subject" {
+		t.Errorf("forward auth changed the remembered sub to %q", subject)
+	}
+	if _, res := serveForwardAuth(t, h, sm, true, fwdRequest("grace", "grace@example.com", nil)); res.userID != unpinned {
+		t.Errorf("forward auth signed in as %d, want %d", res.userID, unpinned)
+	}
+	if _, subject := pinnedSubject(t, database, unpinned); subject != "" {
+		t.Errorf("forward auth remembered a sub: %q", subject)
+	}
+}

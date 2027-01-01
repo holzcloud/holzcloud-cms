@@ -25,12 +25,13 @@ import (
 // guarded where they are registered (main.go: a new user, an access link,
 // ending somebody's sessions) and three inside their handler, because only the
 // handler knows whether the question applies: replacing a CONFIRMED second
-// factor (restart and confirm, and opening the setup screen),
-// and setting somebody ELSE's password.
+// factor, the first one as much as a later one (restart, confirm and opening
+// the setup screen), and setting somebody ELSE's password.
 //
-// The other half is just as important and tested here as well: first-time and
-// forced second-factor setup ask for nothing, or a new administrator who is
-// sent to the setup screen before anything else could never get out of it.
+// A new administrator who is sent to the setup screen before anything else
+// reaches the confirmation screen from there and comes back; the walk through
+// the real router in cmd/holzcloud holds that. The one account that is not
+// asked is in twofactor_sso_test.go.
 
 // fresh wraps a handler so the session counts as freshly confirmed, which is
 // what a person has just after the confirmation screen.
@@ -101,31 +102,120 @@ func TestReplacingAConfirmedSecondFactorAsksForThePasswordFirst(t *testing.T) {
 	}
 }
 
-// The forced setup of a new administrator: no confirmed factor, so no question.
-func TestFirstTimeSecondFactorSetupAsksForNoPassword(t *testing.T) {
+// The first factor ties the account to a device as much as a later one does:
+// from an unattended session nothing is shown, written or switched on.
+func TestTheFirstSecondFactorAsksForThePassword(t *testing.T) {
 	h, sm, database := newSecondFactorAdmin(t)
 	ctx := context.Background()
 	id := seedSecondFactorAccount(t, h, "neu@test.local", user.RoleAdmin)
 
-	rec := serveSignedIn(t, h, sm, h.HandleTwoFactorRestart, postForm("/admin/2fa/einrichten/neu", nil, nil), id, false)
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != auth.SetupPath {
-		t.Fatalf("first restart: got %d to %q, want %s", rec.Code, loc, auth.SetupPath)
+	rec := serveSignedIn(t, h, sm, h.HandleTwoFactorSetup, openSetupScreen(), id, false)
+	asksForThePassword(t, "the first setup screen", rec.Code, rec.Header().Get("Location"))
+	if showsASecret(rec.Body.String()) {
+		t.Error("the setup screen showed a secret before the password was confirmed")
 	}
-	tf, err := h.users.GetTwoFactor(ctx, id)
-	if err != nil || tf == nil || tf.PendingSecret == "" {
-		t.Fatalf("no pending secret after the restart: %+v %v", tf, err)
+	if p := pendingSecretOf(t, h, id); p != "" {
+		t.Errorf("the setup screen wrote a pending secret before the password was confirmed: %q", p)
 	}
-	code, err := totp.Code(tf.PendingSecret, time.Now())
+
+	rec = serveSignedIn(t, h, sm, h.HandleTwoFactorRestart, postForm("/admin/2fa/einrichten/neu", nil, nil), id, false)
+	asksForThePassword(t, "the first restart", rec.Code, rec.Header().Get("Location"))
+	if p := pendingSecretOf(t, h, id); p != "" {
+		t.Errorf("restart wrote a pending secret before the password was confirmed: %q", p)
+	}
+
+	// A secret left behind earlier, confirmed from the same session.
+	pending, err := h.users.BeginTwoFactor(ctx, id)
+	if err != nil {
+		t.Fatalf("BeginTwoFactor: %v", err)
+	}
+	code, err := totp.Code(pending, time.Now())
 	if err != nil {
 		t.Fatalf("totp.Code: %v", err)
 	}
-	rec = serveSignedIn(t, h, sm, h.HandleTwoFactorSetup,
-		postForm(auth.SetupPath, url.Values{"code": {code}}, nil), id, false)
-	if loc := rec.Header().Get("Location"); strings.HasPrefix(loc, auth.ConfirmPath) {
-		t.Fatalf("first-time setup was sent to the confirmation screen: %q", loc)
+	confirm := func() *http.Request { return postForm(auth.SetupPath, url.Values{"code": {code}}, nil) }
+	rec = serveSignedIn(t, h, sm, h.HandleTwoFactorSetup, confirm(), id, false)
+	asksForThePassword(t, "confirming the first device", rec.Code, rec.Header().Get("Location"))
+	if secondFactorEnabled(t, database, id) {
+		t.Fatal("a first factor was switched on without the password")
 	}
+
+	// Freshly confirmed, all three go through.
+	rec = serveSignedIn(t, h, sm, fresh(sm, h.HandleTwoFactorRestart), postForm("/admin/2fa/einrichten/neu", nil, nil), id, false)
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != auth.SetupPath {
+		t.Fatalf("restart with a fresh confirmation: got %d to %q, want %s", rec.Code, loc, auth.SetupPath)
+	}
+	rec = serveSignedIn(t, h, sm, fresh(sm, h.HandleTwoFactorSetup), openSetupScreen(), id, false)
+	if rec.Code != http.StatusOK || !showsASecret(rec.Body.String()) {
+		t.Fatalf("setup screen with a fresh confirmation: status %d", rec.Code)
+	}
+	code, err = totp.Code(pendingSecretOf(t, h, id), time.Now())
+	if err != nil {
+		t.Fatalf("totp.Code: %v", err)
+	}
+	serveSignedIn(t, h, sm, fresh(sm, h.HandleTwoFactorSetup), confirm(), id, false)
 	if !secondFactorEnabled(t, database, id) {
-		t.Errorf("first-time setup did not switch the second factor on: status %d", rec.Code)
+		t.Error("with a fresh confirmation the first factor was not switched on")
+	}
+}
+
+// A secret that was on the screen before a password change must not wait for
+// the next visit: both the password form and a reset link end the setup.
+func TestAPasswordChangeOnTheScreensEndsAnUnfinishedSetup(t *testing.T) {
+	const newPassword = "ein ganz neues passwort"
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, h *Handler, sm *scs.SessionManager, id int64)
+	}{
+		{"the password form", func(t *testing.T, h *Handler, sm *scs.SessionManager, id int64) {
+			req := postForm("/admin/users/"+strconv.FormatInt(id, 10)+"/password", url.Values{
+				"current_password": {"correct-horse-battery-staple"},
+				"new_password":     {newPassword}, "confirm_password": {newPassword},
+			}, map[string]string{"id": strconv.FormatInt(id, 10)})
+			serveSignedIn(t, h, sm, h.HandlePasswordChange, req, id, false)
+		}},
+		{"a reset link", func(t *testing.T, h *Handler, sm *scs.SessionManager, id int64) {
+			secret, _, err := h.users.IssueToken(context.Background(), id, user.PurposeReset)
+			if err != nil {
+				t.Fatalf("IssueToken: %v", err)
+			}
+			req := postForm("/admin/reset/"+secret,
+				url.Values{"password": {newPassword}, "password_confirm": {newPassword}},
+				map[string]string{"token": secret})
+			serve(t, h, sm, h.HandleSetPassword(user.PurposeReset), req)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, sm, database := newSecondFactorAdmin(t)
+			ctx := context.Background()
+			id := seedSecondFactorAccount(t, h, "admin@test.local", user.RoleAdmin)
+			enableSecondFactor(t, database, id)
+			if _, err := h.users.BeginTwoFactor(ctx, id); err != nil {
+				t.Fatalf("BeginTwoFactor: %v", err)
+			}
+			if _, err := database.Write.ExecContext(ctx, `UPDATE users SET sso_only = 1 WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+
+			tc.change(t, h, sm, id)
+
+			u, err := h.users.GetByID(ctx, id)
+			if err != nil {
+				t.Fatalf("read the account: %v", err)
+			}
+			if ok, _ := auth.VerifyPassword(newPassword, u.Password); !ok {
+				t.Fatal("the password was not changed, so the test shows nothing")
+			}
+			if p := pendingSecretOf(t, h, id); p != "" {
+				t.Error("the unfinished setup survived the password change")
+			}
+			if !secondFactorEnabled(t, database, id) {
+				t.Error("the password change removed the confirmed factor")
+			}
+			if only, err := h.users.SSOOnly(ctx, id); err != nil || only {
+				t.Errorf("SSOOnly = %v, %v after a password change, want false", only, err)
+			}
+		})
 	}
 }
 
@@ -228,10 +318,9 @@ func TestAConfirmedFactorThatCannotBeReadAsksForThePasswordFirst(t *testing.T) {
 	}
 }
 
-// First enrolment and the forced enrolment of a new administrator have no
-// confirmed factor, and a question there would stand between that person and
-// the only screen they are let onto. The secret is shown at once.
-func TestTheFirstAndTheForcedSetupShowTheSecretWithoutAsking(t *testing.T) {
+// An editor who wants a factor and a new administrator who must have one are
+// asked alike, and after the password the screen shows the secret.
+func TestTheFirstAndTheForcedSetupShowTheSecretAfterThePassword(t *testing.T) {
 	for _, tc := range []struct {
 		name, email, role string
 	}{
@@ -243,20 +332,23 @@ func TestTheFirstAndTheForcedSetupShowTheSecretWithoutAsking(t *testing.T) {
 			id := seedSecondFactorAccount(t, h, tc.email, tc.role)
 
 			rec := serveSignedIn(t, h, sm, h.HandleTwoFactorSetup, openSetupScreen(), id, false)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status %d to %q; want 200 without a question", rec.Code, rec.Header().Get("Location"))
+			asksForThePassword(t, "the setup screen", rec.Code, rec.Header().Get("Location"))
+			if p := pendingSecretOf(t, h, id); p != "" {
+				t.Errorf("a pending secret was written before the password was confirmed: %q", p)
 			}
+
+			rec = serveSignedIn(t, h, sm, fresh(sm, h.HandleTwoFactorSetup), openSetupScreen(), id, false)
 			p := pendingSecretOf(t, h, id)
-			if p == "" || !showsASecret(rec.Body.String()) || !strings.Contains(rec.Body.String(), totp.FormatSecret(p)) {
-				t.Errorf("the setup screen did not show the pending secret %q", p)
+			if rec.Code != http.StatusOK || p == "" || !showsASecret(rec.Body.String()) || !strings.Contains(rec.Body.String(), totp.FormatSecret(p)) {
+				t.Errorf("status %d; the setup screen did not show the pending secret %q", rec.Code, p)
 			}
 		})
 	}
 }
 
-// A single sign-on account has no password it knows, and exempting it would
-// remove the one question for exactly the accounts an operator did not create
-// by hand (elevate.go, "What must NOT be done"). It is asked like any other.
+// Over a confirmed factor a single sign-on session is asked like any other:
+// exempting it would remove the one question for exactly the accounts an
+// operator did not create by hand (elevate.go, "What must NOT be done").
 func TestASingleSignOnSessionIsNotExemptFromTheSetupQuestion(t *testing.T) {
 	h, sm, database := newSecondFactorAdmin(t)
 	id := seedSecondFactorAccount(t, h, "sso@test.local", user.RoleEditor)

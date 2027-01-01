@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/mail"
 	"sort"
 	"strconv"
@@ -347,9 +348,11 @@ func privacyRecord(key string, n message) plugin.PrivacyRecord {
 		add("answer_"+strconv.Itoa(i+1), a.Label, strings.TrimSpace(a.Value))
 	}
 	// A time inside a sentence cannot be moved to the website's clock by the
-	// host, so it says which clock it is on.
+	// host, so it says which clock it is on. The sentence is stored as the
+	// filtered HTML the page showed; this record is plain text.
 	if n.Consent != "" {
-		add("consent", plugin.T("Consent"), plugin.Tf("Agreed on %s: “%s”", utcDate(n.ConsentTime), n.Consent))
+		add("consent", plugin.T("Consent"), plugin.Tf("Agreed on %s: “%s”",
+			utcDate(n.ConsentTime), html.UnescapeString(n.Consent)))
 	}
 	for i, a := range n.Attachments {
 		add("attachment_"+strconv.Itoa(i+1), plugin.T("Attachment"), a.Name)

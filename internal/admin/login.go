@@ -43,13 +43,27 @@ func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) error {
 
 	account := strings.ToLower(email)
 
-	// Reserved before anything is looked up or hashed: the check and the count
-	// are one step, so a parallel burst cannot pass a limit that each of its
-	// requests would see as unspent. The admin keys every address, public or
-	// not: an operator on loopback or a LAN must still be throttled, and the
-	// resolver logs once when a proxy in front of this program is not trusted.
+	// The account is looked up first, because it decides where the attempt is
+	// counted: an account that exists by its id, an address without one apart
+	// (auth.LoginThrottle.ReserveLogin). The lookup runs for every request,
+	// known address or not, throttled or not, so its time tells nothing.
+	var id int64
+	var storedEmail, storedPassword, role string
+	err := h.db.Read.QueryRowContext(r.Context(),
+		"SELECT id, email, password, role FROM users WHERE email = $1", email,
+	).Scan(&id, &storedEmail, &storedPassword, &role)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	unknown := err != nil
+
+	// Reserved before anything is hashed: the check and the count are one step,
+	// so a parallel burst cannot pass a limit that each of its requests would
+	// see as unspent. The admin keys every address, public or not: an operator
+	// on loopback or a LAN must still be throttled, and the resolver logs once
+	// when a proxy in front of this program is not trusted.
 	client, _ := h.clientIP.ThrottleKey(r)
-	attempt, wait := h.loginThrottle.Login().Reserve(client, account)
+	attempt, wait := h.loginThrottle.ReserveLogin(client, id, email)
 	if attempt == nil {
 		slog.Warn("login rate limited", "client", client, "retry_after_s", int(wait.Seconds()))
 		web.SetFlashError(h.sm, r.Context(),
@@ -61,23 +75,15 @@ func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) error {
 	// busy gate, a database error and a cancelled request are not guesses.
 	defer attempt.Refund()
 
-	var id int64
-	var storedEmail, storedPassword, role string
-	err := h.db.Read.QueryRowContext(r.Context(),
-		"SELECT id, email, password, role FROM users WHERE email = $1", email,
-	).Scan(&id, &storedEmail, &storedPassword, &role)
-
 	var match bool
 	switch {
-	case err == sql.ErrNoRows:
+	case unknown:
 		// Hash against a dummy password so an unknown email costs the same as a
 		// known one. Without this the response time reveals which emails exist.
 		// A busy gate is answered exactly as it is for a known address.
 		if err := auth.VerifyDummyPassword(password, h.argon2Params); errors.Is(err, auth.ErrBusy) {
 			return h.loginBusy(w, r)
 		}
-	case err != nil:
-		return err
 	default:
 		match, err = auth.VerifyPassword(password, storedPassword)
 		// Before any bookkeeping: a busy gate is neither a wrong password nor a
@@ -114,7 +120,7 @@ func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) error {
 	attempt.Succeed()
 
 	// Rotate session ID BEFORE setting values (prevents session fixation)
-	if err := h.sm.RenewToken(r.Context()); err != nil {
+	if lost, err := h.renewSession(w, r); lost || err != nil {
 		return err
 	}
 
@@ -323,7 +329,9 @@ func (h *Handler) HandleLogout(w http.ResponseWriter, r *http.Request) error {
 		target = h.cfg.SSOSignOutPath
 	}
 
-	if err := h.sm.Destroy(r.Context()); err != nil {
+	// A session ended a moment ago, by a second click on the button or from
+	// another device, is signed out all the same.
+	if err := h.sm.Destroy(r.Context()); err != nil && !errors.Is(err, auth.ErrSessionEnded) {
 		return err
 	}
 	// The package's own helper rather than a hand-written 303: a plain form
@@ -337,4 +345,18 @@ func (h *Handler) HandleLogout(w http.ResponseWriter, r *http.Request) error {
 	// strip comments, so a comment naming it would satisfy the gate's own
 	// prohibition. Rewording is the fix; loosening the gate is not.
 	return h.redirect(w, r, target)
+}
+
+// renewSession rotates the session token.
+//
+// A parallel request may have ended the session in the meantime, which is what a
+// double-submitted sign-in form does. That is a lost race and not a failure:
+// lost is true, the browser has been sent to the sign-in and the caller is done.
+func (h *Handler) renewSession(w http.ResponseWriter, r *http.Request) (lost bool, err error) {
+	err = h.sm.RenewToken(r.Context())
+	if errors.Is(err, auth.ErrSessionEnded) {
+		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
+		return true, nil
+	}
+	return false, err
 }

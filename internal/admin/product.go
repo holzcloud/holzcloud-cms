@@ -312,6 +312,14 @@ func (h *Handler) handleProductSave(w http.ResponseWriter, r *http.Request, ws *
 // shop.ErrNotFound means the product id belongs to another website.
 func (h *Handler) saveProduct(ctx context.Context, websiteID int64, values *productValues, errs web.FormErrors) (int64, error) {
 	values.validate(errs)
+	// The picture is an id from the form or the tool call, so it is held against
+	// the website before it is stored, as a page's blocks are (checkBlockMedia).
+	// The lookup knows films too; a product picture is none.
+	if values.FeaturedID > 0 {
+		if img, ok := h.blockImages(ctx, websiteID)(values.FeaturedID); !ok || img.Film {
+			errs.Add("featured_media_id", "Please choose a picture of this website.")
+		}
+	}
 	if errs.Any() {
 		return 0, nil
 	}

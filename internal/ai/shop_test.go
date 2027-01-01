@@ -33,6 +33,7 @@ type fakeShop struct {
 	saved    []shop.ProductInput
 	deleted  []int64
 	order    *shop.Order
+	mails    []outbox.Mail
 	statuses []string
 	settings map[int64]shop.SettingsInput
 	logged   []activity.Entry
@@ -124,7 +125,7 @@ func (f *fakeShop) OpOrder(_ context.Context, websiteID int64, number string) (*
 	if f.order == nil || f.order.WebsiteID != websiteID || f.order.Number != number {
 		return nil, nil, false, errors.New("there is no such order on this website")
 	}
-	return f.order, nil, false, nil
+	return f.order, f.mails, false, nil
 }
 
 func (f *fakeShop) OpSetOrderStatus(ctx context.Context, websiteID int64, number, status string) (int, string, error) {
@@ -166,6 +167,8 @@ type shopSetup struct {
 	media                     *media.Store
 	siteA, siteB              int64
 	write, read, admin, onlyB string
+	// customers is a read key that may see the customers in orders.
+	customers string
 }
 
 func setUpShop(t *testing.T) shopSetup {
@@ -189,6 +192,10 @@ func setUpShop(t *testing.T) shopSetup {
 		}
 		return secret
 	}
+	customers, _, err := tokens.IssueKey(ctx, KeySpec{Name: "mit Kunden", Level: LevelRead, CustomerData: true})
+	if err != nil {
+		t.Fatalf("IssueKey: %v", err)
+	}
 	fake := newFakeShop()
 	mediaStore := media.NewStore(database)
 	srv := NewServer(tokens, "Test", slog.New(slog.DiscardHandler), Tools(Deps{
@@ -200,6 +207,7 @@ func setUpShop(t *testing.T) shopSetup {
 		ts: ts, fake: fake, media: mediaStore, siteA: a.ID, siteB: b.ID,
 		write: issue("schreibend", 0, LevelContent), read: issue("lesend", 0, LevelRead),
 		admin: issue("admin", 0, LevelAdmin), onlyB: issue("nur B", b.ID, LevelContent),
+		customers: customers,
 	}
 }
 

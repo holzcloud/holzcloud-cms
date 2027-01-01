@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/holzcloud/holzcloud-cms/internal/plugin"
+	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
 
 // maxLoggedPath bounds what is handed on. A scanner will happily ask for a
@@ -59,10 +60,14 @@ func (h *Handler) logMiss(r *http.Request, websiteID int64) {
 // Trimmed here rather than in the plugin: the payload crosses into a sandbox
 // with a fixed memory budget, and a scanner asking for a kilobyte-long path
 // should not be able to decide how much of it gets copied there.
+//
+// The secret of a one-time link is removed first, so that a cut-off address
+// cannot hide the marker it is found by. A mistyped order address is a miss
+// too, and the plugin keeps what it is told.
 func missEvent(r *http.Request) map[string]string {
 	return map[string]string{
-		"path":    clip(r.URL.Path, maxLoggedPath),
-		"referer": clip(r.Referer(), maxLoggedPath),
+		"path":    clip(web.LogPath(r.URL.Path), maxLoggedPath),
+		"referer": clip(web.LogPath(r.Referer()), maxLoggedPath),
 	}
 }
 

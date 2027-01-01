@@ -107,7 +107,7 @@ func TestThrottleRetryAfter(t *testing.T) {
 // The per-account limit must be loose enough that a single attacker cannot lock
 // a known admin address out just by failing the client limit.
 func TestLoginThrottleClientLockoutDoesNotLockTheAccount(t *testing.T) {
-	throttle := NewLoginThrottle(3, 100, time.Minute).Login()
+	throttle := NewLoginThrottle(3, 100, time.Minute).login
 
 	for i := 0; i < 3; i++ {
 		a, _ := throttle.Reserve("1.2.3.4", "admin@example.com")
@@ -125,7 +125,7 @@ func TestLoginThrottleClientLockoutDoesNotLockTheAccount(t *testing.T) {
 
 // A distributed attack against one account is still caught by the account limit.
 func TestLoginThrottleBlocksAccountAfterManyFailures(t *testing.T) {
-	throttle := NewLoginThrottle(3, 10, time.Minute).Login()
+	throttle := NewLoginThrottle(3, 10, time.Minute).login
 
 	for i := 0; i < 10; i++ {
 		// Every attempt from a different address, so the client limit never trips.
@@ -147,7 +147,7 @@ func TestLoginThrottleBlocksAccountAfterManyFailures(t *testing.T) {
 // A successful login clears the account's key, so the next typo does not lock
 // out somebody who just proved they know the password.
 func TestLoginThrottleSuccessClearsTheAccount(t *testing.T) {
-	throttle := NewLoginThrottle(10, 2, time.Minute).Login()
+	throttle := NewLoginThrottle(10, 2, time.Minute).login
 
 	a, _ := throttle.Reserve("1.2.3.4", "admin@example.com")
 	a.Fail()
@@ -166,7 +166,7 @@ func TestLoginThrottleSuccessClearsTheAccount(t *testing.T) {
 func TestLoginLimiterCleanupDropsExpiredKeys(t *testing.T) {
 	l, clock := newTestLimiter(2, time.Minute)
 
-	if _, _, ok := l.reserve("ip:1.2.3.4"); !ok {
+	if _, _, _, ok := l.reserve("ip:1.2.3.4"); !ok {
 		t.Fatal("the reservation was refused")
 	}
 	clock.advance(2 * time.Minute)
@@ -360,13 +360,13 @@ func TestAFullLimiterRefusesANewKeyRatherThanForgetALiveOne(t *testing.T) {
 	l.maxKeys = 100
 
 	for i := 0; i < 100; i++ {
-		if _, _, ok := l.reserve(fmt.Sprintf("user%d@example.com", i)); !ok {
+		if _, _, _, ok := l.reserve(fmt.Sprintf("user%d@example.com", i)); !ok {
 			t.Fatalf("reservation %d refused below the cap", i)
 		}
 	}
 	for i := 100; i < 1000; i++ {
-		if _, wait, ok := l.reserve(fmt.Sprintf("user%d@example.com", i)); ok || wait <= 0 {
-			t.Fatalf("reservation %d past the cap: ok=%v wait=%v, want a refusal with a wait", i, ok, wait)
+		if _, wait, full, ok := l.reserve(fmt.Sprintf("user%d@example.com", i)); ok || wait <= 0 || !full {
+			t.Fatalf("reservation %d past the cap: ok=%v wait=%v full=%v, want a refusal with a wait, for a full table", i, ok, wait, full)
 		}
 	}
 	l.mu.Lock()
@@ -379,13 +379,13 @@ func TestAFullLimiterRefusesANewKeyRatherThanForgetALiveOne(t *testing.T) {
 		t.Error("the oldest key, still in its window, was forgotten to make room")
 	}
 	// A key already held is not new: it is still counted while the cap is full.
-	if _, _, ok := l.reserve("user0@example.com"); !ok || l.count("user0@example.com") != 2 {
+	if _, _, _, ok := l.reserve("user0@example.com"); !ok || l.count("user0@example.com") != 2 {
 		t.Error("a key already held was refused because the limiter is full")
 	}
 
 	// Once the window has passed, the keys are swept and there is room again.
 	clock.advance(time.Hour + time.Second)
-	if _, _, ok := l.reserve("fresh@example.com"); !ok {
+	if _, _, _, ok := l.reserve("fresh@example.com"); !ok {
 		t.Error("a new key was refused after every held key had left its window")
 	}
 }
@@ -445,7 +445,7 @@ func TestALongKeyIsStoredShort(t *testing.T) {
 	long1 := strings.Repeat("a", 10*1024)
 	long2 := strings.Repeat("a", 10*1024-1) + "b"
 	for _, k := range []string{long1, long2, "short@example.com", strings.Repeat("c", 64)} {
-		if _, _, ok := l.reserve(k); !ok {
+		if _, _, _, ok := l.reserve(k); !ok {
 			t.Fatalf("reservation refused for a key of %d bytes", len(k))
 		}
 	}
@@ -473,7 +473,7 @@ func TestExpiredKeysAreSweptOnReservation(t *testing.T) {
 		l.reserve(fmt.Sprintf("k%d", i))
 	}
 	clock.advance(2 * time.Minute)
-	if _, _, ok := l.reserve("fresh"); !ok {
+	if _, _, _, ok := l.reserve("fresh"); !ok {
 		t.Fatal("reservation refused")
 	}
 	l.mu.Lock()
@@ -498,7 +498,7 @@ func TestTheSecondFactorAndConfirmationHaveTheirOwnLimits(t *testing.T) {
 			t.Errorf("%s: the sixth failure of one account passed", name)
 		}
 	}
-	if a, _ := lt.Login().Reserve("10.0.0.99", "one@example.com"); a == nil {
+	if a, _ := lt.login.Reserve("10.0.0.99", "one@example.com"); a == nil {
 		t.Error("the second step or the confirmation used up the login's budget")
 	}
 }
@@ -637,5 +637,176 @@ func TestAnEvictingThrottleSaysHowLongToWait(t *testing.T) {
 	a.Fail()
 	if wait := th.RetryAfter("192.0.2.1", ""); wait <= 59*time.Minute || wait > time.Hour {
 		t.Errorf("when full: wait %v, want about an hour", wait)
+	}
+}
+
+// A key at its own limit is not refused because the table is full, and the
+// limiter says which of the two it was: only the latter may be got round.
+func TestALimiterSaysWhetherItsTableOrTheKeyIsFull(t *testing.T) {
+	l, _ := newTestLimiter(1, time.Hour)
+	l.maxKeys = 1
+	l.reserve("one")
+	if _, _, full, ok := l.reserve("one"); ok || full {
+		t.Errorf("a key at its limit: ok=%v full=%v, want a refusal that is not about the table", ok, full)
+	}
+	if _, _, full, ok := l.reserve("two"); ok || !full {
+		t.Errorf("a new key in a full table: ok=%v full=%v, want a refusal about the table", ok, full)
+	}
+}
+
+// newSmallLoginThrottle builds the login throttles with tables of maxKeys keys.
+func newSmallLoginThrottle(clientMax, accountMax, maxKeys int) *LoginThrottle {
+	lt := NewLoginThrottle(clientMax, accountMax, time.Hour)
+	for _, th := range []*Throttle{lt.login, lt.secondFactor, lt.pending, lt.confirm} {
+		th.client.maxKeys = maxKeys
+		th.account.maxKeys = maxKeys
+	}
+	lt.unknown.maxKeys = maxKeys
+	return lt
+}
+
+// failLogin reserves one attempt at the login and keeps it, as a wrong password
+// does. It reports whether there was room.
+func failLogin(lt *LoginThrottle, client string, accountID int64, address string) bool {
+	a, _ := lt.ReserveLogin(client, accountID, address)
+	if a != nil {
+		a.Fail()
+	}
+	return a != nil
+}
+
+// A table full of client addresses refuses nobody who has an account to answer
+// for: the account's own limit decides, and it holds.
+func TestAFullClientTableHoldsANewClientToTheAccountLimit(t *testing.T) {
+	const tableSize = 5
+	lt := newSmallLoginThrottle(3, 100, tableSize)
+
+	const attacker = "203.0.113.1"
+	for i := range 3 {
+		if !failLogin(lt, attacker, 0, "ghost@example.com") {
+			t.Fatalf("failure %d was refused", i+1)
+		}
+	}
+	for i := 1; i < tableSize; i++ {
+		failLogin(lt, fmt.Sprintf("198.51.100.%d", i), 0, "ghost@example.com")
+	}
+	if n := len(lt.login.client.keys); n != tableSize {
+		t.Fatalf("the client table holds %d keys, want it full at %d", n, tableSize)
+	}
+
+	if failLogin(lt, attacker, 7, "owner@example.com") {
+		t.Error("a client at its own limit was let through because the table is full")
+	}
+	for i := range 100 {
+		if !failLogin(lt, fmt.Sprintf("new-client-%d", i), 7, "owner@example.com") {
+			t.Fatalf("guess %d of a new client at the account was refused with the client table full", i+1)
+		}
+	}
+	a, wait := lt.ReserveLogin("one-more-client", 7, "owner@example.com")
+	if a != nil || wait <= 0 {
+		t.Errorf("the 101st guess at one account: %v, %v; want a refusal with a wait", a, wait)
+	}
+
+	// With no account key at all there is nothing left to limit it by.
+	if failLogin(lt, "another-new-client", 0, "") {
+		t.Error("an attempt without an account key was taken with the client table full")
+	}
+}
+
+// Invented addresses are counted apart and make room for each other, so however
+// many are typed, an account that exists is neither crowded out nor forgotten.
+func TestAFloodOfUnknownAddressesLeavesTheKnownAccountsAlone(t *testing.T) {
+	const tableSize = 5
+	lt := newSmallLoginThrottle(3, 10, tableSize)
+
+	// One account whose budget is spent before the flood.
+	for i := range 10 {
+		if !failLogin(lt, fmt.Sprintf("spender-%d", i), 1, "spent@example.com") {
+			t.Fatalf("guess %d at the spent account was refused", i+1)
+		}
+	}
+	for i := range 3 * tableSize {
+		if !failLogin(lt, fmt.Sprintf("flood-%d", i), 0, fmt.Sprintf("junk%d@example.com", i)) {
+			t.Fatalf("unknown address %d was refused", i+1)
+		}
+	}
+	if n := len(lt.unknown.keys); n != tableSize {
+		t.Errorf("the limiter of unknown addresses holds %d keys, want its cap of %d", n, tableSize)
+	}
+	if n := len(lt.login.account.keys); n != 1 {
+		t.Errorf("the limiter of known accounts holds %d keys, want only the one account", n)
+	}
+	if !failLogin(lt, "a-fresh-client", 2, "owner@example.com") {
+		t.Error("a known account was refused after the flood")
+	}
+	if failLogin(lt, "another-fresh-client", 1, "spent@example.com") {
+		t.Error("the flood gave an account with a spent budget a fresh one")
+	}
+}
+
+// The key of an unknown address is the address in lower case, and a right
+// password clears the key of the limiter the attempt was counted in.
+func TestReserveLoginCountsAnAddressWhateverItsCase(t *testing.T) {
+	lt := newSmallLoginThrottle(100, 2, 100)
+
+	failLogin(lt, "a", 0, "Ghost@Example.com")
+	failLogin(lt, "b", 0, "ghost@example.com")
+	if failLogin(lt, "c", 0, "GHOST@example.com") {
+		t.Error("another spelling of one address had a budget of its own")
+	}
+
+	lt = newSmallLoginThrottle(100, 2, 100)
+	failLogin(lt, "a", 7, "owner@example.com")
+	a, _ := lt.ReserveLogin("b", 7, "owner@example.com")
+	a.Succeed()
+	if n := lt.login.account.count("7"); n != 0 {
+		t.Errorf("after a success the account still counts %d attempts", n)
+	}
+}
+
+// The second step and the confirmation count their account on the id of an
+// account that exists; a full table of clients leaves that limit to decide.
+func TestAFullClientTableLeavesTheConfirmationToTheAccountLimit(t *testing.T) {
+	lt := newSmallLoginThrottle(10, 100, 3)
+	for name, th := range map[string]*Throttle{"second factor": lt.SecondFactor(), "confirmation": lt.Confirm()} {
+		for i := range 3 {
+			a, _ := th.Reserve(fmt.Sprintf("10.0.0.%d", i), "99")
+			a.Fail()
+		}
+		for i := range 5 {
+			a, _ := th.Reserve(fmt.Sprintf("10.0.1.%d", i), "1")
+			if a == nil {
+				t.Fatalf("%s: failure %d of a new client was refused with the client table full", name, i+1)
+			}
+			a.Fail()
+		}
+		if a, _ := th.Reserve("10.0.2.1", "1"); a != nil {
+			t.Errorf("%s: the sixth failure of one account passed", name)
+		}
+	}
+}
+
+// Every right password mints a nonce, so the table of pending sign-ins can
+// fill. It makes room instead of refusing everybody's second step.
+func TestAFullTableOfPendingSignInsMakesRoom(t *testing.T) {
+	lt := newSmallLoginThrottle(10, 100, 3)
+	guess := func(nonce string) bool {
+		a, _ := lt.PendingSignIn().Reserve("", nonce)
+		if a != nil {
+			a.Fail()
+		}
+		return a != nil
+	}
+	for i := range 3 {
+		guess(fmt.Sprintf("nonce-%d", i))
+	}
+	if !guess("a new nonce") {
+		t.Fatal("a new pending sign-in was refused because the table is full")
+	}
+	for i := 1; i < PendingSecondFactorFailures; i++ {
+		guess("a new nonce")
+	}
+	if guess("a new nonce") {
+		t.Error("a nonce with three wrong codes was given a fourth")
 	}
 }

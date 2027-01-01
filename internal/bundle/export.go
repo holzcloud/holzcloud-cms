@@ -62,6 +62,11 @@ type Stores struct {
 	// as not taken over.
 	Retention *dsr.Service
 	DataDir   string
+	// FreeBytes reports the free space of the data directory. Nil means an
+	// import does not check it.
+	FreeBytes func() (uint64, error)
+	// MinFreeBytes is the floor of free space that an import has to leave.
+	MinFreeBytes uint64
 }
 
 // maxExportPages bounds an export.

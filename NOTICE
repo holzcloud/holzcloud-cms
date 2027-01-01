@@ -76,13 +76,13 @@ written for this project.
 The container image
 -------------------
 
-The image is built on gcr.io/distroless/static-debian12:nonroot
-at sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab.
-That base carries five Debian packages: base-files, ca-certificates,
-media-types, netbase and tzdata. Their copyright files are in the image under
-/usr/share/doc/<package>/copyright, and the licence texts they point to under
-/usr/share/common-licenses/. How they were checked at two sources is written
-down in cmd/holzcloud/assets/VENDOR.md.
+The image is built on gcr.io/distroless/static-debian13:nonroot
+at sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5.
+That base carries six Debian packages: base-files, ca-certificates,
+media-types, netbase, tzdata and tzdata-legacy. Their copyright files are in
+the image under /usr/share/doc/<package>/copyright, and the licence texts they
+point to under /usr/share/common-licenses/. How they were checked at two sources
+is written down in cmd/holzcloud/assets/VENDOR.md.
 
 
 Names of others

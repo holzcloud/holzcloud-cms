@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/payrexx"
@@ -218,50 +217,8 @@ func (h *Handler) settlePayment(ctx context.Context, order *shop.Order) error {
 	return h.applyGateway(ctx, order, gw)
 }
 
-// applyGateway writes a provider's verdict onto an order.
+// applyGateway writes a provider's verdict onto an order. The rules are the
+// order store's, which the expiry job follows as well.
 func (h *Handler) applyGateway(ctx context.Context, order *shop.Order, gw *payrexx.Gateway) error {
-	// Only an order that is still waiting for money, or whose attempt failed
-	// and may be retried, takes a verdict. A refund recorded by hand, or a
-	// payment already settled, must not be rewritten by a late or replayed
-	// notification.
-	if order.PaymentStatus != shop.PaymentOpen && order.PaymentStatus != shop.PaymentFailed {
-		slog.Warn("payment verdict for an order that is not awaiting payment",
-			"order", order.Number, "status", order.PaymentStatus)
-		return nil
-	}
-	// The gateway must be the one this order was sent to. The webhook finds the
-	// order by the reference the gateway carries, and anyone who can create a
-	// gateway on their own account can put any order number there.
-	if strconv.FormatInt(gw.ID, 10) != order.PaymentReference {
-		slog.Error("payment gateway is not the one recorded for the order",
-			"order", order.Number, "gateway", gw.ID, "recorded", order.PaymentReference)
-		return nil
-	}
-
-	switch {
-	case gw.Paid():
-		// The amount is checked, not assumed. A gateway confirmed over one
-		// franc must never settle an order of five thousand — and that is not
-		// a hypothetical, it is what an attacker who can create gateways on
-		// their own account would try first.
-		if gw.Amount != int64(order.Totals.TotalGross) {
-			slog.Error("payment amount does not match the order",
-				"order", order.Number, "paid", gw.Amount, "due", int64(order.Totals.TotalGross))
-			return nil
-		}
-		if gw.Currency != "" && !strings.EqualFold(gw.Currency, order.Currency) {
-			slog.Error("payment currency does not match the order",
-				"order", order.Number, "paid", gw.Currency, "due", order.Currency)
-			return nil
-		}
-		return h.orders.SetPayment(ctx, order.ID, shop.PaymentPaid, order.PaymentReference)
-
-	case gw.Failed():
-		// The order stays. A failed payment is a customer who may try again,
-		// and deleting their order is the one thing that makes that impossible.
-		return h.orders.SetPayment(ctx, order.ID, shop.PaymentFailed, order.PaymentReference)
-	}
-
-	// Waiting, authorised, reserved: nothing has arrived yet.
-	return nil
+	return h.orders.ApplyGateway(ctx, order, gw)
 }

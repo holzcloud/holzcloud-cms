@@ -20,6 +20,7 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 	"github.com/holzcloud/holzcloud-cms/internal/domain"
 	"github.com/holzcloud/holzcloud-cms/internal/page"
+	"github.com/holzcloud/holzcloud-cms/internal/web"
 )
 
 // oauthRig is one server with /ai, the OAuth endpoints and a signed-in
@@ -34,6 +35,11 @@ type oauthRig struct {
 
 func newOAuthRig(t *testing.T) *oauthRig {
 	t.Helper()
+	return newOAuthRigWith(t, nil)
+}
+
+func newOAuthRigWith(t *testing.T, clientIP *web.ClientIPResolver) *oauthRig {
+	t.Helper()
 	database := newTestDB(t)
 	domains := domain.NewStore(database)
 	ws, err := domains.CreateWebsite(context.Background(), "Testhof", "")
@@ -47,7 +53,7 @@ func newOAuthRig(t *testing.T) *oauthRig {
 	userID, _ := res.LastInsertId()
 
 	tokens := NewStore(database)
-	o := &OAuth{Store: tokens}
+	o := NewOAuth(tokens, false, clientIP)
 	srv := NewServer(tokens, "Test", slog.New(slog.DiscardHandler), Tools(Deps{
 		Domains: domains, Pages: page.NewStore(database),
 	}))
@@ -136,7 +142,8 @@ func (g *oauthRig) authorize(t *testing.T, challenge string, canWrite bool) (str
 	if err != nil {
 		t.Fatalf("ParseAuthRequest: %v", err)
 	}
-	target, err := g.o.Grant(context.Background(), req, g.siteID, canWrite, g.userID)
+	target, err := g.o.Grant(context.Background(), req,
+		Consent{WebsiteID: g.siteID, CanWrite: canWrite, UserID: g.userID})
 	if err != nil {
 		t.Fatalf("Grant: %v", err)
 	}
@@ -207,10 +214,6 @@ func TestOAuthRoundTrip(t *testing.T) {
 	if status, _ := g.mcpStatus(t, access); status != http.StatusUnauthorized {
 		t.Fatalf("the replaced key still works: %d", status)
 	}
-	if status, _ := g.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {clientID}}); status != http.StatusBadRequest {
-		t.Fatalf("a refresh secret was accepted twice: %d", status)
-	}
-
 	// Revoking on the key screen ends the connection, renewal included.
 	if err := g.o.Store.Revoke(context.Background(), list[0].ID); err != nil {
 		t.Fatal(err)
@@ -296,7 +299,7 @@ func TestOAuthConfidentialClient(t *testing.T) {
 		"response_type": {"code"}, "client_id": {id}, "redirect_uri": {testRedirect},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"},
 	})
-	target, _ := g.o.Grant(context.Background(), req, 0, false, g.userID)
+	target, _ := g.o.Grant(context.Background(), req, Consent{UserID: g.userID})
 	u, _ := url.Parse(target)
 	code := u.Query().Get("code")
 
@@ -307,5 +310,101 @@ func TestOAuthConfidentialClient(t *testing.T) {
 	form.Set("client_secret", secret)
 	if status, out := g.token(t, form); status != http.StatusOK {
 		t.Fatalf("with secret: %d %v", status, out)
+	}
+}
+
+// connect walks one assistant through consent and hands back what it then
+// holds.
+func (g *oauthRig) connect(t *testing.T) (clientID, access, refresh string) {
+	t.Helper()
+	verifier, challenge := pkce()
+	clientID, code := g.authorize(t, challenge, false)
+	status, tok := g.token(t, url.Values{
+		"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID}, "code_verifier": {verifier},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("token: %d %v", status, tok)
+	}
+	return clientID, tok["access_token"].(string), tok["refresh_token"].(string)
+}
+
+func (g *oauthRig) renew(t *testing.T, clientID, refresh string) (int, map[string]any) {
+	t.Helper()
+	return g.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {clientID}})
+}
+
+func (g *oauthRig) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := g.db.Read.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+// A refresh secret that was replaced, however long ago, was copied when it
+// comes back: the whole connection ends, and the activity log says so.
+func TestReusedRefreshSecretEndsTheConnection(t *testing.T) {
+	g := newOAuthRig(t)
+	clientID, _, first := g.connect(t)
+	otherID, _, otherRefresh := g.connect(t)
+
+	_, tok := g.renew(t, clientID, first)
+	second := tok["refresh_token"].(string)
+	status, tok := g.renew(t, clientID, second)
+	if status != http.StatusOK {
+		t.Fatalf("second renewal: %d %v", status, tok)
+	}
+	access, newest := tok["access_token"].(string), tok["refresh_token"].(string)
+
+	status, tok = g.renew(t, clientID, first)
+	if status != http.StatusBadRequest || tok["error"] != "invalid_grant" {
+		t.Fatalf("the first secret again: %d %v", status, tok)
+	}
+	if status, _ := g.mcpStatus(t, access); status != http.StatusUnauthorized {
+		t.Errorf("the newest key still works: %d", status)
+	}
+	if status, _ := g.renew(t, clientID, newest); status != http.StatusBadRequest {
+		t.Errorf("the newest refresh secret still works: %d", status)
+	}
+	if n := g.count(t, `SELECT COUNT(*) FROM ai_tokens WHERE client_id = $1`, clientID); n != 0 {
+		t.Errorf("%d keys of the connection are left", n)
+	}
+	if n := g.count(t, `SELECT COUNT(*) FROM activity_log
+		WHERE action = 'ai_key.revoke' AND entity_type = 'ai_key' AND actor_email = 'KI: Claude'
+		  AND metadata LIKE '%"name":"Claude"%' AND metadata LIKE '%reason%'`); n != 1 {
+		t.Errorf("%d activity entries for the ended connection, want 1", n)
+	}
+
+	if status, out := g.renew(t, otherID, otherRefresh); status != http.StatusOK {
+		t.Errorf("the other connection ended too: %d %v", status, out)
+	}
+}
+
+// Neither a secret presented under another client's name nor a made-up one ends
+// anything.
+func TestOnlyTheClientsOwnReplacedSecretEndsAConnection(t *testing.T) {
+	g := newOAuthRig(t)
+	clientID, _, first := g.connect(t)
+	otherID, _, _ := g.connect(t)
+	_, tok := g.renew(t, clientID, first)
+	access, second := tok["access_token"].(string), tok["refresh_token"].(string)
+
+	for name, attempt := range map[string][2]string{
+		"another client":   {otherID, first},
+		"a made-up secret": {clientID, refreshPrefix + "made-up"},
+	} {
+		if status, out := g.renew(t, attempt[0], attempt[1]); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %v", name, status, out)
+		}
+	}
+	if status, _ := g.mcpStatus(t, access); status != http.StatusOK {
+		t.Errorf("the key stopped working: %d", status)
+	}
+	if status, out := g.renew(t, clientID, second); status != http.StatusOK {
+		t.Errorf("the connection ended: %d %v", status, out)
+	}
+	if n := g.count(t, `SELECT COUNT(*) FROM activity_log WHERE action = 'ai_key.revoke'`); n != 0 {
+		t.Errorf("%d activity entries", n)
 	}
 }

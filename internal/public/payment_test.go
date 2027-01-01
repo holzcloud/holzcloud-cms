@@ -630,3 +630,120 @@ func TestApplyGatewayGuards(t *testing.T) {
 		})
 	}
 }
+
+// expiredOrder is an online order of two of an article with five in stock,
+// which nobody paid until the job cancelled it.
+func expiredOrder(t *testing.T, h *Handler, database *db.DB, ws *domain.Website) (*shop.Order, int64) {
+	t.Helper()
+	ctx := context.Background()
+	stock := 5
+	products := shop.NewStore(database)
+	id, err := products.Create(ctx, &shop.Product{
+		WebsiteID: ws.ID, Slug: "hocker", Title: "Hocker",
+		PriceGross: 4900, TaxRate: money.RateStandard, Stock: &stock, Status: "published",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	carts := shop.NewCartStore(products)
+	cart, _, err := carts.Ensure(ctx, ws.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := carts.Add(ctx, cart.ID, id, 2); err != nil {
+		t.Fatal(err)
+	}
+	full, err := carts.Get(ctx, ws.ID, cart.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := h.orders.Place(ctx, ws.ID, shopSettings(ws), shop.Private, full, shop.Customer{
+		Email: "kundin@example.ch", Name: "Anna Meier",
+		Street: "Seestrasse 4", PostalCode: "8002", City: "Zürich", Country: "CH",
+	}, shop.PayPayrexx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.orders.SetPayment(ctx, order.ID, shop.PaymentOpen, "4711"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Write.ExecContext(ctx,
+		`UPDATE orders SET updated_at = '2020-01-01T00:00:00Z' WHERE id = $1`, order.ID); err != nil {
+		t.Fatal(err)
+	}
+	waiting := &fakePayrexx{status: "waiting"}
+	if n, err := h.orders.ExpireUnpaid(ctx, waiting.client(t)); n != 1 || err != nil {
+		t.Fatalf("ExpireUnpaid = %d, %v", n, err)
+	}
+	return order, id
+}
+
+func TestALatePaymentBringsAnExpiredOrderBack(t *testing.T) {
+	arrive := map[string]func(t *testing.T, h *Handler, ws *domain.Website, o *shop.Order){
+		"return page": func(t *testing.T, h *Handler, ws *domain.Website, o *shop.Order) {
+			requestWithPath(t, h.HandlePaymentReturn, ws, "GET",
+				paymentReturnPath+"/"+o.Token, map[string]string{"token": o.Token})
+		},
+		"webhook": func(t *testing.T, h *Handler, ws *domain.Website, o *shop.Order) {
+			if _, err := postHook(h, ws, `{"transaction":{"id":4711,"invoice":{"paymentRequestId":4711}}}`); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, by := range arrive {
+		for _, soldOut := range []bool{false, true} {
+			t.Run(name+" sold out "+strconv.FormatBool(soldOut), func(t *testing.T) {
+				h, database := newTestHandler(t)
+				ws := seedWebsite(t, database, "Laden")
+				shopSite(t, h, database, ws)
+				order, product := expiredOrder(t, h, database, ws)
+
+				want, stock := shop.OrderPaid, 3
+				if soldOut {
+					if _, err := database.Write.Exec(`UPDATE products SET stock = 0 WHERE id = $1`, product); err != nil {
+						t.Fatal(err)
+					}
+					want, stock = shop.OrderNew, 0
+				}
+				paid := &fakePayrexx{status: "confirmed", amount: int64(order.Totals.TotalGross),
+					currency: "CHF", ref: order.Number}
+				h.SetPayments(paid.client(t))
+				by(t, h, ws, order)
+
+				got := reload(t, h, ws, order.Number)
+				if got.Status != want || got.PaymentStatus != shop.PaymentPaid {
+					t.Errorf("status %q, payment %q; want %q and paid", got.Status, got.PaymentStatus, want)
+				}
+				var left int
+				if err := database.Read.QueryRow(`SELECT stock FROM products WHERE id = $1`, product).Scan(&left); err != nil {
+					t.Fatal(err)
+				}
+				if left != stock {
+					t.Errorf("stock = %d, want %d", left, stock)
+				}
+			})
+		}
+	}
+}
+
+// The confirmation of a cancelled order must not promise that it goes to work
+// once the money is there.
+func TestPaymentNoteOfACancelledOrder(t *testing.T) {
+	for _, method := range []string{shop.PayPayrexx, shop.PayPrepay, shop.PayInvoice} {
+		open := paymentNote(&shop.Order{PaymentMethod: method, PaymentStatus: shop.PaymentOpen,
+			Status: shop.OrderCancelled})
+		if open != "Diese Bestellung wurde storniert." {
+			t.Errorf("%s, open: %q", method, open)
+		}
+		paid := paymentNote(&shop.Order{PaymentMethod: method, PaymentStatus: shop.PaymentPaid,
+			Status: shop.OrderCancelled})
+		if !strings.Contains(paid, "storniert") || !strings.Contains(paid, "eingegangen") {
+			t.Errorf("%s, paid: %q", method, paid)
+		}
+	}
+	got := paymentNote(&shop.Order{PaymentMethod: shop.PayPayrexx, PaymentStatus: shop.PaymentRefunded,
+		Status: shop.OrderCancelled})
+	if !strings.Contains(got, "zurückerstattet") {
+		t.Errorf("refunded: %q", got)
+	}
+}

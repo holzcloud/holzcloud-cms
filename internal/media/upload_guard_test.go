@@ -15,9 +15,11 @@ import (
 	"testing"
 )
 
-// Keep is the one way an uploaded byte reaches the served directory.
+// Keep and StoreStripped, both in intake.go, are the two ways a file from
+// outside reaches the served directory: an upload, and a file from a website
+// archive.
 //
-// Keep strips the metadata first. A second path that calls StoreFile on the
+// Both strip the metadata first. Another path that calls StoreFile on the
 // bytes it was sent would publish the sender's camera and position, and every
 // test of the strip would stay green. So this reads the source: outside of test
 // files, PrepareUpload and StoreFile are called in intake.go and StripMetadata
