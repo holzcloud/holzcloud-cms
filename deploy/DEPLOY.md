@@ -430,6 +430,12 @@ about your setup. Both are checks you run once, when you first wire it up.
    link it again with `holzcloud user sso` (below). With provisioning on they are
    refused too, because their address already belongs to the old account.
 
+   The other side of that: forward authentication sends no subject this program
+   reads, so whoever is given a linked username at the provider gets the account.
+   Unlink an account (`holzcloud user sso -email … -unlink`) before its username
+   is given to somebody else. An OpenID Connect sign-in is checked against the
+   `sub` as well; see [Which account a person is](#which-account-a-person-is).
+
 2. **That your Caddy is 2.11.2 or newer, and that the configuration it generates
    really carries a delete per copied header.** The version alone is not the
    check; the generated configuration is:
@@ -608,12 +614,51 @@ your provider's groups mean here, and that does not depend on how the groups
 arrived. The groups come from the `groups` claim, which Authentik sends in the
 `profile` scope; `HOLZCLOUD_OIDC_GROUPS_CLAIM` names another.
 
-An account is linked by the `preferred_username` claim — the Authentik
-username — and not by `sub`, for the reason the forward-auth section gives for
-`X-authentik-username`. So an account already linked for forward
-authentication (`holzcloud user sso`) is the same account here, and switching
-from one way to the other changes nobody. `HOLZCLOUD_OIDC_USERNAME_CLAIM` names
-another claim for a provider that has no usernames.
+### Which account a person is
+
+The first sign-in of an account is found by the `preferred_username` claim — the
+Authentik username, the one you link with `holzcloud user sso`. So an account
+already linked for forward authentication is the same account here.
+`HOLZCLOUD_OIDC_USERNAME_CLAIM` names another claim for a provider that has no
+usernames.
+
+From then on the token's `iss` and `sub` decide. This program remembers both at
+that first sign-in and asks for them every time after:
+
+- A rename at the provider changes nothing here: the person still gets their
+  account.
+- Nobody gets an account by taking over its username. Such a sign-in is refused
+  with the reason `subject_mismatch` in the server log and the activity log.
+- After the update to the version that does this, each account's first sign-in
+  decides. Ask your administrators to sign in once, soon.
+
+**Set the provider's Subject mode to something a person cannot influence.**
+Authentik's default, *the user's hashed ID*, is right, and so are the ID and the
+UUID. Never the username, the e-mail address or the UPN: whoever can change those
+can take over the value.
+
+**Changing how the provider makes that pair locks everybody out of this way in.**
+That is: another Subject mode, another application slug (it is part of the issuer
+address), another issuer address, or another provider. Every sign-in is then
+refused with `subject_mismatch` until you let this program forget what it
+remembered — for every account:
+
+```bash
+sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/data \
+  /opt/holzcloud/holzcloud user sso -all -reset-subject
+```
+
+or for one:
+
+```bash
+sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/data \
+  /opt/holzcloud/holzcloud user sso -email ada@example.com -reset-subject
+```
+
+The links by username stay, and the password form works meanwhile. Until the next
+sign-in after a reset the username alone decides again, so sign in right after the
+change. To move an identity to another account, unlink the old one first
+(`holzcloud user sso -email … -unlink`), then link the new one.
 
 ### What is different from forward authentication
 

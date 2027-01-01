@@ -1136,6 +1136,15 @@ and every algorithm nobody configured are refused, and a secret-signed token
 (HS256) is only accepted where no public key is configured — the other way
 round is the textbook confusion of using a public key as a secret.
 
+Which account a token names is settled once by name and from then on by the
+provider's own identifier. The first sign-in finds the linked account by the
+username claim and remembers the token's `iss` and `sub`; every later sign-in has
+to present the same pair, so a username given to somebody else opens nothing and
+a renamed person keeps the account. A refusal is recorded as `subject_mismatch`.
+If the provider changes how it makes that pair, an operator resets it with
+`holzcloud user sso -reset-subject`. Forward authentication has no `sub` to check
+and goes by the username.
+
 It keeps the rule at the top of this document to the letter. The usual flow
 trades a code for a token at the provider and fetches the provider's keys from
 it, which is a request to another server while the program runs. This one asks

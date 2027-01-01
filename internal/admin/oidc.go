@@ -71,6 +71,7 @@ const (
 	oidcRefuseStateMismatch = "state_mismatch"
 	oidcRefuseToken         = "token_refused"
 	oidcRefuseNoUsername    = "no_username"
+	oidcRefuseNoSubject     = "no_subject"
 )
 
 type viaKey struct{}
@@ -225,12 +226,19 @@ func (h *Handler) HandleOIDCCallback(w http.ResponseWriter, r *http.Request) err
 	if username == "" {
 		return h.refuseOIDC(w, r, oidcRefuseNoUsername, nil)
 	}
+	if claims.Subject == "" {
+		return h.refuseOIDC(w, r, oidcRefuseNoSubject, nil)
+	}
 
+	// The issuer is the configured one, which Verify has compared with the
+	// token. The sub goes on exactly as signed.
 	ident := &web.Identity{
 		Username: username,
 		Email:    strings.TrimSpace(claims.Email),
 		Name:     strings.TrimSpace(claims.Name),
 		Groups:   claims.Groups,
+		Issuer:   h.cfg.OIDCIssuer,
+		Subject:  claims.Subject,
 	}
 	if !h.signInIdentity(r, ident) {
 		// signInIdentity has logged and recorded why.

@@ -108,6 +108,7 @@ holzcloud [serve]                 run the HTTP server (default)
 holzcloud version                 print version and commit
 holzcloud user list|create|passwd manage accounts
 holzcloud user 2fa status|disable the way back in when a phone is lost
+holzcloud user sso                link an account to single sign-on, or forget what it remembers
 holzcloud backup <dir>            write a verified database snapshot
 holzcloud migrate status|up       show or apply pending migrations
 holzcloud compact                 rebuild the search index and the database file (VACUUM)

@@ -35,6 +35,7 @@ Usage:
   holzcloud user list               list accounts
   holzcloud user create             create an account
   holzcloud user passwd             set a password and sign the account out everywhere
+  holzcloud user sso                link an account to single sign-on, or forget what it remembers
   holzcloud user 2fa status         show who has a second factor
   holzcloud user 2fa disable        remove a second factor (the way back in)
   holzcloud backup <dir>            write a verified database snapshot
@@ -210,45 +211,7 @@ func cmdUser(args []string) error {
 	case "2fa":
 		return cmdUserTwoFactor(ctx, store, args[1:], cfg.SSOEnabled)
 	case "sso":
-		// The one way an account made by hand becomes reachable through single
-		// sign-on. A sign-in never links an account by its address — whoever
-		// was quicker on the day it was switched on would decide the link — so
-		// an operator does it here, on purpose, naming both sides.
-		fs := flag.NewFlagSet("user sso", flag.ContinueOnError)
-		email := fs.String("email", "", "email address of the account")
-		username := fs.String("username", "", "the identity's username at the identity provider (X-authentik-username)")
-		unlink := fs.Bool("unlink", false, "remove the link instead of setting it")
-		if err := fs.Parse(args[1:]); err != nil {
-			return err
-		}
-		if *email == "" {
-			return errors.New("-email is required")
-		}
-		name := strings.TrimSpace(*username)
-		if *unlink {
-			name = ""
-		} else if name == "" {
-			return errors.New("-username is required (or -unlink)")
-		}
-		u, err := store.GetByEmail(ctx, *email)
-		if err != nil {
-			return err
-		}
-		if u == nil {
-			return fmt.Errorf("no account with email %q", *email)
-		}
-		if err := store.LinkSSO(ctx, u.ID, name); err != nil {
-			if errors.Is(err, user.ErrSSOUsernameTaken) {
-				return fmt.Errorf("the identity %q is already linked to another account", name)
-			}
-			return err
-		}
-		if name == "" {
-			fmt.Printf("unlinked user %d (%s); it can no longer sign in through single sign-on\n", u.ID, u.Email)
-		} else {
-			fmt.Printf("linked user %d (%s) to the identity %q\n", u.ID, u.Email, name)
-		}
-		return nil
+		return cmdUserSSO(ctx, store, args[1:], os.Stdout)
 	case "list":
 		users, err := store.List(ctx)
 		if err != nil {
@@ -289,6 +252,91 @@ func cmdUser(args []string) error {
 	default:
 		return fmt.Errorf("unknown user command %q", args[0])
 	}
+}
+
+// cmdUserSSO is `holzcloud user sso`: the link between an account and an
+// identity at the identity provider, and what OpenID Connect remembered of it.
+//
+// It is the one way an account made by hand becomes reachable through single
+// sign-on. A sign-in never links an account by its address — whoever was
+// quicker on the day it was switched on would decide the link — so an operator
+// does it here, on purpose, naming both sides.
+//
+// -reset-subject forgets the remembered issuer and sub, of one account or with
+// -all of every account, and keeps the links: what an operator runs after the
+// provider has changed how it makes subs.
+func cmdUserSSO(ctx context.Context, store *user.Store, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("user sso", flag.ContinueOnError)
+	email := fs.String("email", "", "email address of the account")
+	username := fs.String("username", "", "the identity's username at the identity provider (X-authentik-username)")
+	unlink := fs.Bool("unlink", false, "remove the link instead of setting it")
+	reset := fs.Bool("reset-subject", false, "forget the identity remembered from the OpenID Connect sign-in; the link stays")
+	all := fs.Bool("all", false, "with -reset-subject: every account")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	name := strings.TrimSpace(*username)
+	switch {
+	case *all && !*reset:
+		return errors.New("-all goes with -reset-subject only")
+	case *all && *email != "":
+		return errors.New("-all and -email exclude each other")
+	case *reset && (*username != "" || *unlink):
+		return errors.New("-reset-subject goes without -username and -unlink")
+	}
+	const next = "The next OpenID Connect sign-in with the linked username is remembered."
+
+	if *all {
+		n, err := store.ResetAllSSOSubjects(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "forgot the remembered identity of %d account(s). %s\n", n, next)
+		return nil
+	}
+
+	if *email == "" {
+		return errors.New("-email is required")
+	}
+	if !*reset && !*unlink && name == "" {
+		return errors.New("-username is required (or -unlink, or -reset-subject)")
+	}
+	u, err := store.GetByEmail(ctx, *email)
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return fmt.Errorf("no account with email %q", *email)
+	}
+
+	if *reset {
+		had, err := store.ResetSSOSubject(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		if !had {
+			fmt.Fprintf(out, "user %d (%s) had no remembered identity. %s\n", u.ID, u.Email, next)
+			return nil
+		}
+		fmt.Fprintf(out, "forgot the remembered identity of user %d (%s). %s\n", u.ID, u.Email, next)
+		return nil
+	}
+
+	if *unlink {
+		name = ""
+	}
+	if err := store.LinkSSO(ctx, u.ID, name); err != nil {
+		if errors.Is(err, user.ErrSSOUsernameTaken) {
+			return fmt.Errorf("the identity %q is already linked to another account", name)
+		}
+		return err
+	}
+	if name == "" {
+		fmt.Fprintf(out, "unlinked user %d (%s); it can no longer sign in through single sign-on\n", u.ID, u.Email)
+		return nil
+	}
+	fmt.Fprintf(out, "linked user %d (%s) to the identity %q. %s\n", u.ID, u.Email, name, next)
+	return nil
 }
 
 // cmdUserPasswd is `holzcloud user passwd`: the password comes from in, the

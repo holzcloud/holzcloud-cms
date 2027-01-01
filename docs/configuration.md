@@ -98,7 +98,7 @@ provider's public key is read from a file at start-up.
 | `HOLZCLOUD_OIDC_CLIENT_SECRET` | — | Instead of the key file, for HS256; at least 32 characters |
 | `HOLZCLOUD_OIDC_REDIRECT_URL` | — | `https://<host>/admin/oidc/callback`, as registered at the provider |
 | `HOLZCLOUD_OIDC_SCOPES` | `openid email profile` | Must contain `openid` |
-| `HOLZCLOUD_OIDC_USERNAME_CLAIM` | `preferred_username` | The claim an account is linked by |
+| `HOLZCLOUD_OIDC_USERNAME_CLAIM` | `preferred_username` | The claim that finds the account at its first sign-in; from then on the token's `sub` decides |
 | `HOLZCLOUD_OIDC_GROUPS_CLAIM` | `groups` | The claim the groups are read from |
 
 The group, role and provisioning settings of the section above apply to it as

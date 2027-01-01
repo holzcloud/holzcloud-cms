@@ -51,6 +51,11 @@ const (
 	ssoRefuseProvisionFailed = "provisioning_failed"
 	ssoRefuseNoWebsiteGroup  = "no_website_group"
 	ssoRefuseSyncFailed      = "rights_sync_failed"
+	// ssoRefuseSubjectMismatch is an OpenID Connect sign-in under the username
+	// of an account that remembers another sub. Either the username was given
+	// to somebody else, or the provider changed how it makes subs; the operator
+	// decides which, with `holzcloud user sso -reset-subject`.
+	ssoRefuseSubjectMismatch = "subject_mismatch"
 	// ssoRefuseRenewFailed is the session store refusing to rotate a token.
 	// Not the person's fault and not the proxy's, and it used to be the only
 	// refusal that reached no protocol row at all.
@@ -101,9 +106,11 @@ var errSSONoWebsiteGroup = errors.New("sync: no group maps to a configured websi
 //  2. the identity, from the context and never from a header;
 //  3. an already signed-in session, which is left exactly as it is;
 //  4. the address rule, which refuses rather than guesses;
-//  5. the account lookup, and — only if the operator switched it on — the
+//  5. the account lookup, by the remembered sub where there is one and by the
+//     username otherwise, and — only if the operator switched it on — the
 //     creation of the account it did not find, together with the one website
-//     assignment that account is allowed;
+//     assignment that account is allowed; then, with a sub, the check that the
+//     account is that identity's;
 //  6. the rights, re-derived from the identity provider's groups on every
 //     sign-in, so that the role reaching the session is the synchronised one and
 //     never the stale one — and so that an editor whose groups map to no
@@ -211,8 +218,10 @@ func (h *Handler) ForwardAuthSignIn(next http.Handler) http.Handler {
 func (h *Handler) signInIdentity(r *http.Request, ident *web.Identity) bool {
 	// 4. The address rule.
 	//
-	// The identity is X-authentik-username, and the account is the one
-	// linked to it (users.sso_username, step 5). The address is still
+	// The identity is the username (X-authentik-username or the token's
+	// claim), and the account is the one linked to it (users.sso_username,
+	// step 5) — until a first OpenID Connect sign-in has remembered its issuer
+	// and sub, which decide for that way in from then on. The address is still
 	// needed, twice: a provisioned account is created with it, and an
 	// address that already belongs to an account turns into a refusal
 	// rather than into a second account. Until migration 00053 the address
@@ -245,7 +254,14 @@ func (h *Handler) signInIdentity(r *http.Request, ident *web.Identity) bool {
 	// itself creates nothing; whether the absence of a row becomes a
 	// refusal or a new account is decided by the branch below it, and by
 	// one setting that is off by default.
-	u, err := h.users.GetBySSOUsername(r.Context(), ident.Username)
+	//
+	// The sub comes first: a person renamed at the provider keeps the account,
+	// even if the new name is linked to somebody else's. Forward
+	// authentication carries none and GetBySSOSubject answers nothing for it.
+	u, err := h.users.GetBySSOSubject(r.Context(), ident.Issuer, ident.Subject)
+	if err == nil && u == nil {
+		u, err = h.users.GetBySSOUsername(r.Context(), ident.Username)
+	}
 	if err != nil {
 		// A database that cannot answer must not turn into a sign-in. No
 		// protocol row is attempted here: the store that would write it
@@ -330,6 +346,12 @@ func (h *Handler) signInIdentity(r *http.Request, ident *web.Identity) bool {
 		}
 	}
 
+	// 5c. The account has to be this identity's. Before the rights, so that
+	// somebody who merely has the username changes nothing.
+	if ident.Subject != "" && !h.pinIdentity(r, u, ident, email) {
+		return false
+	}
+
 	// 6. The rights, from the groups, every time.
 	//
 	// Before the rotation and before the funnel, because completeLogin is
@@ -374,6 +396,41 @@ func (h *Handler) signInIdentity(r *http.Request, ident *web.Identity) bool {
 	// address, not the header's: the session and the protocol row must name
 	// the account, and the header only claimed to.
 	h.completeLogin(r, u.ID, role, u.Email)
+	return true
+}
+
+// pinIdentity checks that the account is the one of this issuer and sub, and
+// remembers them on the first sign-in that carries them. It reports false when
+// the sign-in has to be refused; that refusal is logged and recorded.
+func (h *Handler) pinIdentity(r *http.Request, u *user.User, ident *web.Identity, email string) bool {
+	pinned, err := h.users.PinSSOSubject(r.Context(), u.ID, ident.Issuer, ident.Subject)
+	if errors.Is(err, user.ErrSSOSubjectMismatch) {
+		h.refuseSSO(r, ident, email, ssoRefuseSubjectMismatch)
+		return false
+	}
+	if err != nil {
+		slog.Error("single sign-on identity check", "via", viaOf(r), "err", err, "user_id", u.ID)
+		return false
+	}
+	if pinned {
+		// That it was remembered, not what: the protocol needs no identifier of
+		// somebody at another system.
+		h.LogActivity(r, activity.Entry{
+			UserID:     &u.ID,
+			ActorEmail: u.Email,
+			Action:     activity.ActionUserUpdate,
+			EntityType: "user",
+			EntityID:   u.ID,
+			Metadata:   map[string]any{"field": "sso_subject", "via": viaOf(r)},
+		})
+		return true
+	}
+	// Renamed at the provider: worth one line, and nothing changes here. The
+	// linked name is what forward authentication goes by.
+	if linked, err := h.users.LinkedIdentity(r.Context(), u.ID); err == nil && linked != ident.Username {
+		slog.Info("single sign-on: the identity has another username than the account is linked to",
+			"via", viaOf(r), "user_id", u.ID, "linked", linked, "username", ident.Username)
+	}
 	return true
 }
 
