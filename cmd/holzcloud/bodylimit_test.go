@@ -13,9 +13,11 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/alexedwards/scs/v2"
@@ -293,5 +295,71 @@ func TestAnUploadOverTheRoutesLimitGoesBackWithAMessage(t *testing.T) {
 			t.Errorf("length %d: flash %q", declared, flash)
 		}
 		assertSpoolEmpty(t, spool, "an upload over the limit")
+	}
+}
+
+// A page text is a form without files and may well be larger than what anybody
+// is allowed to send: with a session it goes through, without one it does not.
+func TestASignedInFormMayBeLargerThanAnAnonymousOne(t *testing.T) {
+	handler, sm, database := uploadRouter(t)
+	cookies, token := signedInUpload(t, handler, sm, database)
+	const target = "/admin/websites/1/pages/new"
+	const urlencoded = "application/x-www-form-urlencoded"
+	body := []byte(url.Values{
+		"gorilla.csrf.Token": {token},
+		"title":              {"Lang"},
+		"slug":               {"lang"},
+		"status":             {"draft"},
+		"content_markdown":   {strings.Repeat("Wort ", 400_000)},
+	}.Encode())
+
+	for _, declared := range []int64{int64(len(body)), -1} {
+		rec, read := send(handler, target, body, urlencoded, declared)
+		if rec.Code == http.StatusSeeOther && rec.Header().Get("Location") != "/admin/login" || rec.Code == http.StatusOK {
+			t.Errorf("anonymous (length %d): status %d", declared, rec.Code)
+		}
+		if read > web.MaxFormBytes+1 {
+			t.Errorf("anonymous (length %d): %d bytes read", declared, read)
+		}
+	}
+
+	rec, _ := send(handler, target, body, urlencoded, int64(len(body)), cookies...)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("signed in: status %d — %s", rec.Code, rec.Body.String())
+	}
+	var stored int
+	if err := database.Read.QueryRow(
+		`SELECT COUNT(*) FROM pages WHERE website_id = 1 AND slug = 'lang'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 1 {
+		t.Errorf("%d pages stored, want 1", stored)
+	}
+}
+
+// htmx puts nothing into the page but a success, so a form over the limit has to
+// be answered with one that carries the sentence to the notice area.
+func TestAnHTMXFormOverTheLimitSaysSo(t *testing.T) {
+	handler, sm, database := uploadRouter(t)
+	cookies, _ := signedInUpload(t, handler, sm, database)
+	body := []byte("content_markdown=" + strings.Repeat("a", web.MaxSignedInFormBytes))
+
+	for _, who := range [][]*http.Cookie{cookies, nil} {
+		req := httptest.NewRequest("POST", "/admin/websites/1/pages/new", bytes.NewReader(body))
+		req.Host = "admin.test"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("HX-Request", "true")
+		for _, c := range who {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK || rec.Header().Get("HX-Retarget") != "#flash-area" {
+			t.Errorf("signed in %v: status %d, retargeted to %q", who != nil, rec.Code, rec.Header().Get("HX-Retarget"))
+		}
+		if !strings.Contains(rec.Body.String(), `class="flash flash--error"`) {
+			t.Errorf("signed in %v: no notice: %q", who != nil, rec.Body.String())
+		}
 	}
 }

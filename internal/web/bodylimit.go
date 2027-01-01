@@ -5,6 +5,8 @@ package web
 
 import (
 	"errors"
+	"fmt"
+	"html"
 	"log/slog"
 	"mime"
 	"mime/multipart"
@@ -13,9 +15,13 @@ import (
 	"github.com/holzcloud/holzcloud-cms/internal/i18n"
 )
 
-// MaxFormBytes is what an admin request may send unless its address takes
-// files.
+// MaxFormBytes is what an admin request may send unless a BodyRule allows more.
 const MaxFormBytes = 1 << 20
+
+// MaxSignedInFormBytes is what a signed-in operator may send to an address
+// that takes no files: the bound net/http itself puts on a form, and room for
+// any page text.
+const MaxSignedInFormBytes = 10 << 20
 
 // multipartMemory is what ParseMultipartForm may keep in memory, the same as
 // net/http's own default. It is above MaxFormBytes on purpose: a request under
@@ -25,17 +31,21 @@ const multipartMemory = 32 << 20
 // BodyRule is how much one request may send and what it gets when it sends
 // more.
 type BodyRule struct {
-	// Limit is the number of bytes of the whole request. Zero means
+	// Limit is the number of bytes of a whole multipart request. Zero means
 	// MaxFormBytes.
 	Limit int64
+	// FormLimit is the same for a request without files, which is read into
+	// memory as a whole: zero means MaxFormBytes, and no rule raises it above
+	// MaxSignedInFormBytes.
+	FormLimit int64
 	// TooLarge answers a request over the limit. Nil means a plain 413.
 	TooLarge http.Handler
 }
 
 // LimitBody bounds the body of every request and parses a multipart form before
-// anything behind it does. rule is asked for multipart requests only, because
-// only a form with files may be allowed more than MaxFormBytes; a nil rule
-// gives every request the zero BodyRule.
+// anything behind it does. rule is asked for a multipart request and for one
+// that is, or may be, over MaxFormBytes; a nil rule gives every request the
+// zero BodyRule.
 //
 // The parsing happens here so that one place owns the temporary files the
 // parser writes. Middleware further in works on copies of the request, and
@@ -51,8 +61,12 @@ func LimitBody(rule func(*http.Request) BodyRule) func(http.Handler) http.Handle
 			isMultipart := err == nil && mediaType == "multipart/form-data"
 
 			var br BodyRule
-			if isMultipart && rule != nil {
+			// An undeclared length is -1 and may turn out to be anything.
+			if rule != nil && (isMultipart || r.ContentLength < 0 || r.ContentLength > MaxFormBytes) {
 				br = rule(r)
+			}
+			if !isMultipart {
+				br.Limit = min(br.FormLimit, MaxSignedInFormBytes)
 			}
 			if br.Limit == 0 {
 				br.Limit = MaxFormBytes
@@ -112,6 +126,26 @@ func (unreadableBody) Close() error             { return nil }
 // bodyTooLarge is the default refusal. It runs outside the language middleware,
 // so the language comes from the browser.
 func bodyTooLarge(w http.ResponseWriter, r *http.Request) {
-	http.Error(w, i18n.T(i18n.FromRequest(r), "The form and its files are too large."),
-		http.StatusRequestEntityTooLarge)
+	RefuseLargeForm(w, r, i18n.FromRequest(r))
+}
+
+// RefuseLargeForm says, in the language lang, that the form was too large.
+//
+// htmx puts nothing into the page but a successful answer, so a 413 would leave
+// the button doing nothing. Its request gets the sentence as a notice at the top
+// of the page instead, and the form keeps what was typed.
+func RefuseLargeForm(w http.ResponseWriter, r *http.Request, lang string) {
+	// Named, because the catalogue's collector takes a literal handed to an
+	// Add for a sentence.
+	const htmxRequest = "HX-Request"
+	message := i18n.T(lang, "The form and its files are too large.")
+	w.Header().Add("Vary", htmxRequest)
+	if r.Header.Get(htmxRequest) != "true" {
+		http.Error(w, message, http.StatusRequestEntityTooLarge)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("HX-Retarget", "#flash-area")
+	w.Header().Set("HX-Reswap", "innerHTML")
+	fmt.Fprintf(w, `<div class="flash flash--error">%s</div>`, html.EscapeString(message))
 }

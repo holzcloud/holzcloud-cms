@@ -17,7 +17,8 @@ import (
 
 // The addresses of the administration that take files.
 //
-// Every other request is held to web.MaxFormBytes. A form with files that is
+// Every other request is held to web.MaxFormBytes, and to
+// web.MaxSignedInFormBytes with a valid session. A form with files that is
 // added to a template without an entry here is refused above that, and
 // TestAnUploadWithoutAValidSessionGoesToTheSignIn fails on it.
 
@@ -67,10 +68,10 @@ func (h *Handler) uploadRoutes() map[string]uploadRoute {
 // asked which pattern a request matches, so that the route table stays the only
 // matcher.
 //
-// An upload address gets its higher limit only with a valid session. It runs in
-// front of the CSRF protection and of RequireAuth, so it looks the account up
-// itself; what may be done with the upload is still decided by those two and by
-// what follows them.
+// More than web.MaxFormBytes is allowed only with a valid session, on an upload
+// address as much as anywhere else. The rule runs in front of the CSRF
+// protection and of RequireAuth, so it looks the account up itself; what may be
+// done with the request is still decided by those two and by what follows them.
 func (h *Handler) UploadRule(mux *http.ServeMux) func(*http.Request) web.BodyRule {
 	routes := h.uploadRoutes()
 	account := NewUserLookup(h.db)
@@ -79,28 +80,40 @@ func (h *Handler) UploadRule(mux *http.ServeMux) func(*http.Request) web.BodyRul
 	language := i18n.Middleware(NewLanguageLookup(h.sm, h.db))
 	// An expired session is the usual reason to end up without one.
 	signIn := http.RedirectHandler("/admin/login", http.StatusSeeOther)
+	formTooLarge := language(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		web.RefuseLargeForm(w, r, i18n.Lang(r.Context()))
+	}))
+
+	signedIn := func(r *http.Request) bool {
+		userID := h.sm.GetInt64(r.Context(), auth.SessionKeyUserID)
+		if userID == 0 {
+			return false
+		}
+		_, found, err := account(r.Context(), userID)
+		if err != nil {
+			slog.Error("session check before a large request failed", "err", err, "user_id", userID)
+		}
+		return err == nil && found
+	}
 
 	return func(r *http.Request) web.BodyRule {
 		_, pattern := mux.Handler(r)
-		route, ok := routes[pattern]
-		if !ok {
+		route, upload := routes[pattern]
+		if !signedIn(r) {
+			if upload {
+				return web.BodyRule{TooLarge: signIn}
+			}
 			return web.BodyRule{}
 		}
-
-		userID := h.sm.GetInt64(r.Context(), auth.SessionKeyUserID)
-		if userID == 0 {
-			return web.BodyRule{TooLarge: signIn}
-		}
-		if _, found, err := account(r.Context(), userID); err != nil || !found {
-			if err != nil {
-				slog.Error("session check before an upload failed", "err", err, "user_id", userID)
-			}
-			return web.BodyRule{TooLarge: signIn}
+		if !upload {
+			return web.BodyRule{Limit: web.MaxSignedInFormBytes,
+				FormLimit: web.MaxSignedInFormBytes, TooLarge: formTooLarge}
 		}
 
 		back := route.back(r)
 		return web.BodyRule{
-			Limit: route.limit,
+			Limit:     route.limit,
+			FormLimit: web.MaxSignedInFormBytes,
 			TooLarge: language(http.HandlerFunc(h.ErrHandler(func(w http.ResponseWriter, r *http.Request) error {
 				web.SetFlashError(h.sm, r.Context(), "File too large or not selected")
 				return h.redirect(w, r, back)
