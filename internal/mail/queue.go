@@ -31,6 +31,14 @@ const MaxAttempts = 8
 // the table does not become an archive of everything ever sent.
 const KeepSent = 7 * 24 * time.Hour
 
+// ErrRecipientLimit is what EnqueueCapped refuses with. It names no address:
+// the text ends up in logs.
+var ErrRecipientLimit = errors.New("the mailbox has had as many messages as the limit allows")
+
+// insertMail stores one message, due now.
+const insertMail = `INSERT INTO mail_outbox (website_id, recipient, subject, body, reply_to)
+	VALUES ($1, $2, $3, $4, $5)`
+
 // Queue is the outbox. Enqueue is what request handlers use; Flush is the job.
 type Queue struct {
 	db       *db.DB
@@ -101,18 +109,89 @@ func (q *Queue) Enqueue(ctx context.Context, websiteID int64, m Message) error {
 		return err
 	}
 
-	var site any
-	if websiteID > 0 {
-		site = websiteID
-	}
-	_, err := q.db.Write.ExecContext(ctx,
-		`INSERT INTO mail_outbox (website_id, recipient, subject, body, reply_to)
-		 VALUES ($1, $2, $3, $4, $5)`,
-		site, m.To, m.Subject, m.Body, m.ReplyTo)
+	_, err := q.db.Write.ExecContext(ctx, insertMail,
+		siteValue(websiteID), m.To, m.Subject, m.Body, m.ReplyTo)
 	if err != nil {
 		return fmt.Errorf("nachricht einreihen: %w", err)
 	}
 	return nil
+}
+
+// siteValue is what the website_id column holds: NULL for a message that
+// belongs to the installation.
+func siteValue(websiteID int64) any {
+	if websiteID > 0 {
+		return websiteID
+	}
+	return nil
+}
+
+// EnqueueCapped is Enqueue with a bound on what one mailbox receives: when this
+// website has already queued limit messages for it within window, nothing is
+// stored and the answer is ErrRecipientLimit.
+//
+// Every row of the website to that mailbox counts, whatever it was. The table
+// has no column saying what a message was and needs none: the question is how
+// much mail reaches one address. A delivered row stays for KeepSent, so a
+// window must not be longer than that.
+//
+// Counting and inserting are one transaction on the write pool, because two
+// requests that count outside one can both pass. Everything goes through tx:
+// the pool has one connection.
+func (q *Queue) EnqueueCapped(ctx context.Context, websiteID int64, m Message, limit int, window time.Duration) error {
+	if q == nil {
+		return ErrNotConfigured
+	}
+	if err := validAddress(m.To); err != nil {
+		return err
+	}
+
+	tx, err := q.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("queue message: %w", err)
+	}
+	defer tx.Rollback()
+
+	n, err := queuedTo(ctx, tx, websiteID, m.To, time.Now().UTC().Add(-window).Format(timeLayout))
+	if err != nil {
+		return fmt.Errorf("count messages to the mailbox: %w", err)
+	}
+	if n >= limit {
+		return ErrRecipientLimit
+	}
+	if _, err := tx.ExecContext(ctx, insertMail,
+		siteValue(websiteID), m.To, m.Subject, m.Body, m.ReplyTo); err != nil {
+		return fmt.Errorf("queue message: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("queue message: %w", err)
+	}
+	return nil
+}
+
+// queuedTo counts the messages one website has queued for a mailbox since the
+// cutoff. The addresses are compared here and not in SQL, for the reason
+// SameMailbox gives: SQLite knows neither tags nor more than ASCII case.
+func queuedTo(ctx context.Context, tx *sql.Tx, websiteID int64, recipient, cutoff string) (int, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT recipient FROM mail_outbox WHERE website_id IS $1 AND created_at >= $2`,
+		siteValue(websiteID), cutoff)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	n := 0
+	for rows.Next() {
+		var queued string
+		if err := rows.Scan(&queued); err != nil {
+			return 0, err
+		}
+		if SameMailbox(queued, recipient) {
+			n++
+		}
+	}
+	return n, rows.Err()
 }
 
 // Flush delivers what is due. It is the job the runner calls.

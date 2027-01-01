@@ -528,3 +528,21 @@ func TestAFormSplitsAtItsFirstConditionalField(t *testing.T) {
 		t.Errorf("split = %d/%d, want 2/2", len(first), len(second))
 	}
 }
+
+// The receipt goes to an address a stranger typed, so nothing the stranger
+// typed may be in it: it is made from the website's name and nothing else.
+func TestTheReceiptIsMadeFromTheSitesNameAlone(t *testing.T) {
+	subject, body := receiptText("Hofladen")
+	// There is no host in a unit test, so the keys come back as they are.
+	if want := "Your message to Hofladen has arrived"; subject != want {
+		t.Errorf("subject = %q, want %q", subject, want)
+	}
+	for _, want := range []string{"your message has arrived", "somebody else entered your address", "automatic receipt"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body misses %q: %q", want, body)
+		}
+	}
+	if strings.Contains(body, "%") {
+		t.Errorf("the body takes a value: %q", body)
+	}
+}

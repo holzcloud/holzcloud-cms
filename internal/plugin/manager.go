@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -432,9 +433,33 @@ func (m *Manager) HandleRoute(ctx context.Context, websiteID int64, in RequestIn
 	return &out, true, nil
 }
 
+type operatorKey struct{}
+
+// MarkOperator returns the context of a call into a plugin's admin screen made
+// with the given method. A POST is marked as the operator's own doing: it comes
+// from a signed-in person and has passed the CSRF check. A GET is not marked,
+// because a link can be followed without anybody meaning to act.
+//
+// Manager.Admin is the one caller outside tests. Every other hook can be set
+// off by a visitor and must stay unmarked.
+func MarkOperator(ctx context.Context, method string) context.Context {
+	if method != http.MethodPost {
+		return ctx
+	}
+	return context.WithValue(ctx, operatorKey{}, true)
+}
+
+// ByOperator reports whether the call behind ctx was marked by MarkOperator.
+// The host asks it before it sends a plugin's own words to a third party.
+func ByOperator(ctx context.Context) bool {
+	marked, _ := ctx.Value(operatorKey{}).(bool)
+	return marked
+}
+
 // Admin renders one plugin's screen.
 func (m *Manager) Admin(ctx context.Context, id string, in AdminIn) (*AdminOut, error) {
 	var out AdminOut
+	ctx = MarkOperator(ctx, in.Method)
 	if err := m.rt.Dispatch(ctx, id, HookAdmin, in.WebsiteID, in, &out); err != nil {
 		return nil, err
 	}

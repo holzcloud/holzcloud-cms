@@ -11,7 +11,9 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/holzcloud/holzcloud-cms/internal/album"
 	"github.com/holzcloud/holzcloud-cms/internal/block"
@@ -332,7 +334,9 @@ func (h *Handler) RenderForPlugin(ctx context.Context, websiteID int64, a plugin
 	return string(out), nil
 }
 
-// NotifyForPlugin queues one notification to the operator of a website.
+// NotifyForPlugin queues one notification to the operator of a website, and
+// where it is asked and allowed, one message to the person who wrote: either a
+// receipt or, from a plugin's admin screen, the operator's answer.
 //
 // The recipient comes from the website's settings and never from the plugin. A
 // plugin that could name an address would be a mail relay reachable from the
@@ -379,7 +383,7 @@ func (h *Handler) NotifyForPlugin(ctx context.Context, websiteID int64, a plugin
 		return false, false, "", err
 	}
 
-	// The copy to the person who wrote. Four things have to be true, and the
+	// The message to the person who wrote. Four things have to be true, and the
 	// order they are checked in is the order they are decided in: the plugin
 	// asked, the plugin declared the permission (checked by the runtime before
 	// this is called), the OPERATOR switched it on for this website, and there
@@ -391,36 +395,104 @@ func (h *Handler) NotifyForPlugin(ctx context.Context, websiteID int64, a plugin
 	// enquiry.
 	if a.Confirm && ws.ConfirmSenders && plausibleRecipient(a.ReplyTo) &&
 		!strings.EqualFold(a.ReplyTo, ws.NotifyEmail) {
-		copySubject := strings.TrimSpace(a.ConfirmSubject)
-		if copySubject == "" {
-			copySubject = subject
-		}
-		copyBody := a.ConfirmBody
-		if strings.TrimSpace(copyBody) == "" {
-			copyBody = a.Body
-		}
-		copyMsg := mail.Message{
-			To: a.ReplyTo,
-			// No "[Site]" prefix here. That prefix exists to sort an operator's
-			// four inboxes; the person who wrote has one, and a bracket in
-			// front of a confirmation reads like machinery.
-			Subject: copySubject,
-			Body:    copyBody,
-			// The operator's own address, so a reply to the confirmation
-			// reaches them and not the queue.
-			ReplyTo: ws.NotifyEmail,
-		}
-		if err := h.mail.Enqueue(ctx, websiteID, copyMsg); err != nil {
-			// The enquiry is already in the queue and already in the admin. A
-			// confirmation that did not go out is worth a log line and is not
-			// worth failing the visitor's request over.
-			slog.Warn("the confirmation to the sender could not be queued",
-				"website_id", websiteID, "error", err)
+		if plugin.ByOperator(ctx) && strings.TrimSpace(a.ConfirmBody) != "" {
+			confirmed = h.queueAnswer(ctx, ws, a)
 		} else {
-			confirmed = true
+			confirmed = h.queueReceipt(ctx, ws, a.ReplyTo)
 		}
 	}
 	return true, confirmed, "", nil
+}
+
+// toSender is a message to the person who wrote.
+//
+// No "[Site]" prefix. That prefix exists to sort an operator's four inboxes;
+// the person who wrote has one, and a bracket in front of a confirmation reads
+// like machinery. The reply address is the operator's, so that an answer to it
+// reaches them and not the queue.
+func toSender(ws *domain.Website, to, subject, body string) mail.Message {
+	return mail.Message{To: to, Subject: subject, Body: body, ReplyTo: ws.NotifyEmail}
+}
+
+func receiptSubject(ctx context.Context, ws *domain.Website) string {
+	return i18n.Tf(i18n.Lang(ctx), "Your message to %s has arrived", ws.Name)
+}
+
+// queueAnswer sends what the operator wrote on a plugin's admin screen, as
+// written. No receipt limit applies: a signed-in person answers the person who
+// wrote to them.
+func (h *Handler) queueAnswer(ctx context.Context, ws *domain.Website, a plugin.NotifyArg) bool {
+	subject := strings.TrimSpace(a.ConfirmSubject)
+	if subject == "" {
+		subject = receiptSubject(ctx, ws)
+	}
+	if err := h.mail.Enqueue(ctx, ws.ID, toSender(ws, a.ReplyTo, subject, a.ConfirmBody)); err != nil {
+		slog.Warn("the answer to the sender could not be queued",
+			"website_id", ws.ID, "error", err)
+		return false
+	}
+	return true
+}
+
+// The limits on receipts. A receipt is the one message of this path that a
+// stranger can have sent to an address of their choosing, so one mailbox gets
+// only so many of them from a website, and one network causes only so many,
+// whatever the addresses are.
+const (
+	receiptRecipientCap    = 3
+	receiptRecipientWindow = 24 * time.Hour
+	receiptNetworkPerHour  = 5
+)
+
+// queueReceipt tells the person who wrote that their message arrived, and
+// reports whether it did.
+//
+// The host writes the text and takes nothing from the plugin or the
+// submission: whatever stood in it would be a stranger's words in this
+// server's mail. It is here and not in the plugin because an installed plugin
+// is only replaced when the operator uploads a new archive, so a rule inside it
+// would not reach existing installations.
+//
+// A refusal is a line in the log and nothing the visitor hears of: their
+// message has arrived either way.
+func (h *Handler) queueReceipt(ctx context.Context, ws *domain.Website, to string) bool {
+	network := ""
+	if r := requestFrom(ctx); r != nil {
+		network = h.visitorNetwork(r)
+	}
+	if network == "" {
+		// Unlike the shop, which then skips its network budget: here nothing
+		// else would bound the receipts, and sharing costs nobody more than a
+		// receipt.
+		network = "website " + strconv.FormatInt(ws.ID, 10)
+	}
+	attempt, _ := h.receiptNets.Reserve(network, "")
+	if attempt == nil {
+		slog.Info("no receipt: the network has had its number for this hour",
+			"website_id", ws.ID)
+		return false
+	}
+	defer attempt.Refund()
+
+	lang := i18n.Lang(ctx)
+	msg := toSender(ws, to, receiptSubject(ctx, ws), i18n.T(lang,
+		"Thank you — your message has arrived and we will be in touch.\n\nIf you did not write to us, somebody else entered your address in our form. You need not do anything.\n\n--\nThis is an automatic receipt. Replying to it reaches us.\n"))
+	err := h.mail.EnqueueCapped(ctx, ws.ID, msg, receiptRecipientCap, receiptRecipientWindow)
+	switch {
+	case errors.Is(err, mail.ErrRecipientLimit):
+		slog.Info("no receipt: the mailbox has had its number for a day",
+			"website_id", ws.ID)
+		return false
+	case err != nil:
+		// The enquiry is already in the queue and already in the admin. A
+		// receipt that did not go out is worth a log line and is not worth
+		// failing the visitor's request over.
+		slog.Warn("the receipt to the sender could not be queued",
+			"website_id", ws.ID, "error", err)
+		return false
+	}
+	attempt.Fail()
+	return true
 }
 
 // plausibleRecipient is the same shape check the plugins use, said again here

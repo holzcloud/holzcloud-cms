@@ -793,25 +793,18 @@ At:       %s
 Replying to this message goes straight to the sender.
 `, from, n.Name, n.Email, subject, shortDate(n.Time), n.Text)
 
-	// What the person who wrote reads. Their own words come back, because a
-	// receipt that does not say what was received is worth very little — and
-	// because it is the copy they will look for when they want to know what
-	// they actually asked.
-	confirmSubject := plugin.Tf("Your enquiry: %s", subject)
-	confirmText := plugin.Tf(`Thank you — your message has arrived and we will be in touch.
-
-This is what you sent us:
-
-%s
-
---
-This is an automatic receipt. Replying to it reaches us.
-`, n.Text)
+	// What the person who wrote reads. Nothing they typed: the address is
+	// whatever somebody entered into a form.
+	site := ""
+	if s, err := plugin.Site(); err == nil {
+		site = s.Name
+	}
+	confirmSubject, confirmText := receiptText(site)
 
 	// The sender's address as the reply address: then replying is one click and
 	// not a switch to the admin, copy, paste. The same address is where the
-	// receipt goes — the host allows one copy and only to that address, which
-	// is what stops this being a mail relay. See PermConfirm.
+	// receipt goes — the host allows one message and only to that address,
+	// writes it itself and limits how many there are. See PermConfirm.
 	queued, confirmed, reason, err := plugin.NotifyAndConfirm(
 		subject, text, n.Email, confirmSubject, confirmText)
 	switch {
@@ -826,6 +819,15 @@ This is an automatic receipt. Replying to it reaches us.
 		// receipts on, or the plugin was installed without the permission.
 		plugin.Log("debug", "no receipt sent to the sender")
 	}
+}
+
+// receiptText is the receipt: the website's name and fixed sentences. A host
+// of this version writes the same words itself; this is for an older one,
+// which sends what the plugin hands over. It takes no message, so nothing a
+// visitor typed can get into it.
+func receiptText(site string) (subject, body string) {
+	return plugin.Tf("Your message to %s has arrived", site),
+		plugin.T("Thank you — your message has arrived and we will be in touch.\n\nIf you did not write to us, somebody else entered your address in our form. You need not do anything.\n\n--\nThis is an automatic receipt. Replying to it reaches us.\n")
 }
 
 func back(path, stand string, why refusal) plugin.RequestOut {

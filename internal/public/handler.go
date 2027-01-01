@@ -115,6 +115,9 @@ type Handler struct {
 	checkoutNets *auth.Throttle
 	cartNets     *auth.Throttle
 	cartSites    *auth.Throttle
+	// receiptNets is one network's hourly budget of receipts to senders
+	// (NotifyForPlugin), keyed like the budgets above.
+	receiptNets *auth.Throttle
 	// resolver supplies the canonical host. It may be nil, in which case the
 	// requested host is used.
 	resolver *domain.Resolver
@@ -161,6 +164,7 @@ func NewHandler(pageStore *page.Store, menuStore *menu.Store, mediaStore *media.
 		checkoutNets:   auth.NewEvictingThrottle(checkoutNetworkPerHour, shopBudgetWindow),
 		cartNets:       auth.NewEvictingThrottle(cartNetworkPerHour, shopBudgetWindow),
 		cartSites:      auth.NewEvictingThrottle(cartWebsitePerHour, shopBudgetWindow),
+		receiptNets:    auth.NewEvictingThrottle(receiptNetworkPerHour, time.Hour),
 	}
 }
 

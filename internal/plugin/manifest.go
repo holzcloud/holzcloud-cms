@@ -254,17 +254,23 @@ const (
 	// an address would be a mail relay with a web interface, and the first
 	// thing found on the internet would use it to send someone else's spam.
 	PermNotify = "notify"
-	// PermConfirm allows ONE copy of that notification to go to the person the
-	// message is about, and to nobody else.
+	// PermConfirm allows ONE message to go to the person the notification is
+	// about, and to nobody else.
 	//
-	// It overturns half of what PermNotify says above, so here is the argument
-	// answered rather than waved past. The danger in letting a plugin name a
+	// This is the narrowest shape that still does the job. A free choice of
 	// recipient is a mail relay: a loop that sends a thousand messages to a
-	// thousand addresses. What this allows is one copy, of the message that was
-	// just sent to the operator, to the single address that message already
-	// carries as its ReplyTo — the person who wrote the enquiry. The plugin
-	// cannot name a second address, cannot send a different body, and cannot
-	// send a copy without also sending the notification.
+	// thousand addresses. What this allows is one message, beside a
+	// notification to the operator, to the single address that notification
+	// already carries as its ReplyTo — the person who wrote the enquiry. The
+	// plugin cannot name a second address and cannot send it without also
+	// sending the notification.
+	//
+	// What that message says is the host's business. For a visitor it is a
+	// fixed receipt and not the operator's message: an address in a form is
+	// whatever somebody typed, and a copy of the enquiry would carry their
+	// words to it. The host limits how many one mailbox and one network get.
+	// Only an answer sent from the plugin's admin screen goes out in the words
+	// the plugin hands over (NotifyArg.ConfirmBody).
 	//
 	// And it is switched off until the operator switches it on, per website.
 	// That is the part that matters: the plugin asks, the operator decides, and
