@@ -67,6 +67,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 - **Path validation** on template assets — `http.ServeMux` cleans the *escaped*
   URL, so `%2e%2e` reaches handlers as `..` and has to be rejected explicitly
 - **Draft isolation** — draft pages never leak into public queries
+- **Admin requests are bounded before anything reads them.** A request to the
+  administration may carry 1 MiB. Only the addresses that take a file accept
+  more, up to that upload's own limit and only with a valid session. Temporary
+  files are removed when the request ends, whether it was accepted or refused.
 - **Public form attachments are bounded.** A plugin that has the `attach`
   permission (the contact form, once its attachment field is switched on) takes
   files from strangers, so the host bounds what a submission may cost before the

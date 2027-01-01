@@ -87,9 +87,7 @@ func exportFilename(siteName string) string {
 
 // HandleWebsiteImport creates a website from an uploaded archive.
 func (h *Handler) HandleWebsiteImport(w http.ResponseWriter, r *http.Request) error {
-	// An archive is bigger than a single upload: it holds every photo of a
-	// site. Ten times the media limit is generous and still bounded.
-	r.Body = http.MaxBytesReader(w, r.Body, h.cfg.MaxMediaSize*10)
+	r.Body = http.MaxBytesReader(w, r.Body, h.bundleUploadLimit())
 
 	file, _, err := r.FormFile("bundle")
 	if err != nil {

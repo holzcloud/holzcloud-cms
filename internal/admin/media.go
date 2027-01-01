@@ -130,10 +130,8 @@ func (h *Handler) HandleMediaUpload(w http.ResponseWriter, r *http.Request) erro
 	}
 	redirect := fmt.Sprintf("/admin/websites/%d/media", websiteID)
 
-	// Several files at once, up to maxUploadFiles. The outer limit therefore
-	// allows that many images, or one video, whichever is larger; each file is
-	// then held to the limit for its own kind by media.Check below.
-	r.Body = http.MaxBytesReader(w, r.Body, max(h.cfg.MaxMediaSize*maxUploadFiles, h.cfg.MaxVideoSize))
+	// Several files at once, up to maxUploadFiles, see mediaUploadLimit.
+	r.Body = http.MaxBytesReader(w, r.Body, h.mediaUploadLimit())
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		return h.uploadFailed(w, r, redirect, web.T(r, "File too large or not selected"))
 	}

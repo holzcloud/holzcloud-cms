@@ -191,24 +191,7 @@ func main() {
 		slog.Error("cannot load CSRF key", "err", err)
 		os.Exit(1)
 	}
-	csrfProtect := gorillacsrf.Protect(csrfKey,
-		gorillacsrf.Secure(cfg.Secure),
-		gorillacsrf.Path("/admin"),
-		gorillacsrf.ErrorHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			slog.Warn("CSRF validation failed", "path", r.URL.Path, "method", r.Method, "reason", gorillacsrf.FailureReason(r))
-			http.Error(w, "Forbidden - CSRF validation failed", http.StatusForbidden)
-		})),
-	)
-	// Wrap CSRF: set plaintext context BEFORE csrf.Protect runs validation
-	csrfMiddleware := func(next http.Handler) http.Handler {
-		protected := csrfProtect(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !cfg.Secure {
-				r = gorillacsrf.PlaintextHTTPRequest(r)
-			}
-			protected.ServeHTTP(w, r)
-		})
-	}
+	csrfMiddleware := newCSRFMiddleware(csrfKey, cfg.Secure)
 
 	// Domain and page stores
 	domainStore := domain.NewStore(database)
@@ -519,7 +502,8 @@ func main() {
 		// ReadTimeout covers the whole body in net/http, so a 5s value silently
 		// aborted large uploads on a home connection. Slowloris on headers is
 		// what the short timeout was actually meant for — that is ReadHeaderTimeout.
-		// Total upload size stays bounded by MaxBytesReader in the handlers.
+		// Total upload size stays bounded: web.LimitBody in front of the
+		// administration, and each public handler through its own limit.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       120 * time.Second,
 		WriteTimeout:      120 * time.Second,
@@ -1167,6 +1151,29 @@ func checkSSOWebsites(ctx context.Context, cfg config.Config, websites websiteLo
 	return nil
 }
 
+// newCSRFMiddleware is the CSRF protection of the administration. A function of
+// its own so that the router tests can run the real one.
+func newCSRFMiddleware(key []byte, secure bool) func(http.Handler) http.Handler {
+	protect := gorillacsrf.Protect(key,
+		gorillacsrf.Secure(secure),
+		gorillacsrf.Path("/admin"),
+		gorillacsrf.ErrorHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			slog.Warn("CSRF validation failed", "path", r.URL.Path, "method", r.Method, "reason", gorillacsrf.FailureReason(r))
+			http.Error(w, "Forbidden - CSRF validation failed", http.StatusForbidden)
+		})),
+	)
+	// Wrap CSRF: set plaintext context BEFORE csrf.Protect runs validation
+	return func(next http.Handler) http.Handler {
+		protected := protect(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !secure {
+				r = gorillacsrf.PlaintextHTTPRequest(r)
+			}
+			protected.ServeHTTP(w, r)
+		})
+	}
+}
+
 // routerDeps are everything newRouter needs. Bundling them keeps the signature
 // stable as routes grow and lets the route-table test build the same handler
 // main() serves.
@@ -1712,14 +1719,17 @@ func newRouter(d routerDeps) (http.Handler, error) {
 	adminProtectedMux.Handle("GET /admin/sprachen/{code}/datei", requireAdmin(http.HandlerFunc(adminHandler.ErrHandler(adminHandler.HandleLanguageDownload))))
 	adminProtectedMux.Handle("POST /admin/sprachen/{code}/loeschen", requireAdmin(http.HandlerFunc(adminHandler.ErrHandler(adminHandler.HandleLanguageDelete))))
 
-	// Wire middleware: admin security headers wrap CSRF, setupGuard wraps both,
-	// RequireAuth wraps protected only.
-	// Public admin: headers -> CSRF -> setupGuard -> handler
+	// Wire middleware: admin security headers wrap the body limit, which wraps
+	// CSRF, and setupGuard wraps the handlers. RequireAuth wraps protected only.
+	// Public admin: headers -> body limit -> CSRF -> setupGuard -> handler
+	//
+	// The body limit stands in front of CSRF because the CSRF check reads the
+	// form to find its token. No address here takes a file.
 	// The language sits right on the outside, before signing in too: the
 	// sign-in screen is exactly the place where an unreadable language is worst
 	// — from there no path leads to a setting. Nobody knows a user here, so
 	// Accept-Language decides.
-	adminPublic := i18n.Middleware(nil)(web.AdminHeaders(csrfMiddleware(setupGuard(adminPublicMux))))
+	adminPublic := i18n.Middleware(nil)(web.AdminHeaders(web.LimitBody(nil)(csrfMiddleware(setupGuard(adminPublicMux)))))
 	mux.Handle("/admin/login", adminPublic)
 	mux.Handle("/admin/login/", adminPublic)
 	// Exact path only — /admin/2fa/einrichten stays behind the auth chain.
@@ -1759,7 +1769,11 @@ func newRouter(d routerDeps) (http.Handler, error) {
 	// should see their own admin.
 	withLang := i18n.Middleware(admin.NewLanguageLookup(sm, database))
 
-	// Protected admin: headers -> CSRF -> setupGuard -> forward auth -> requireAuth -> language -> website access -> nav -> what's new -> handler
+	// Protected admin: headers -> body limit -> CSRF -> setupGuard -> forward auth -> requireAuth -> language -> website access -> nav -> what's new -> handler
+	//
+	// The body limit allows more than web.MaxFormBytes only on the addresses
+	// that take a file, and there only with a valid session — see
+	// admin.Handler.UploadRule.
 	//
 	// What's new sits innermost on purpose: after second-factor enforcement and the
 	// access checks, so only a page view that was fully admitted is ever redirected.
@@ -1772,7 +1786,8 @@ func newRouter(d routerDeps) (http.Handler, error) {
 	// RequireAuth, RequireSecondFactor, RequireWebsiteAccess — runs exactly as
 	// it did before it existed, and removing this one call is how the whole
 	// feature is switched off in an emergency.
-	mux.Handle("/admin/", web.AdminHeaders(csrfMiddleware(setupGuard(adminHandler.OIDCGuard(adminHandler.ForwardAuthSignIn(requireAuth(requireSecondFactor(withLang(requireWebsite(withNav(adminHandler.WhatsNewOnUpdate(Version)(adminProtectedMux))))))))))))
+	limitUploads := web.LimitBody(adminHandler.UploadRule(adminProtectedMux))
+	mux.Handle("/admin/", web.AdminHeaders(limitUploads(csrfMiddleware(setupGuard(adminHandler.OIDCGuard(adminHandler.ForwardAuthSignIn(requireAuth(requireSecondFactor(withLang(requireWebsite(withNav(adminHandler.WhatsNewOnUpdate(Version)(adminProtectedMux)))))))))))))
 
 	// The installation's logo. Public like the assets: it stands on the sign-in
 	// screen too, and whoever sees that may see the picture on it.
