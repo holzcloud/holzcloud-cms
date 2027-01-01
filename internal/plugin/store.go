@@ -6,14 +6,11 @@ package plugin
 import (
 	"context"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
-
-	"crypto/sha256"
 
 	"github.com/holzcloud/holzcloud-cms/internal/db"
 )
@@ -508,15 +505,23 @@ func escapeLike(s string) string {
 // only shows up as a strange error much later.
 func (s *Store) ApplyMigrations(ctx context.Context, id string, ms []Migration) error {
 	for _, m := range ms {
-		sum := sha256.Sum256([]byte(m.SQL))
-		want := hex.EncodeToString(sum[:])
+		want, accepted := migrationSums(m.SQL)
 
 		var have string
 		err := s.DB.Read.QueryRowContext(ctx,
 			`SELECT sha256 FROM plugin_migrations WHERE plugin_id = $1 AND name = $2`,
 			id, m.Name).Scan(&have)
 		switch {
-		case err == nil && have == want:
+		case err == nil && accepted[have]:
+			// Brought up to the current form, so that the next comment edit
+			// is recognised too.
+			if have != want {
+				if _, err := s.DB.Write.ExecContext(ctx,
+					`UPDATE plugin_migrations SET sha256 = $1 WHERE plugin_id = $2 AND name = $3`,
+					want, id, m.Name); err != nil {
+					return fmt.Errorf("plugin migration record: %w", err)
+				}
+			}
 			continue
 		case err == nil:
 			return fmt.Errorf("migration %q of plugin %q has already been applied but has changed — please ship it under a new name", m.Name, id)

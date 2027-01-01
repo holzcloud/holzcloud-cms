@@ -21,6 +21,16 @@ up anew with 0.1.6, which is its first tag and its first release; the entries
 from 0.0.1 to 0.1.5, and those below them with the numbers of an earlier count
 (1.4 to 2.9.1), stay here because they are still the history of this code.
 
+## 0.1.15 — 2027-01-01
+
+### Behoben
+
+- Wurde das Kontaktformular-Plugin einer älteren Installation aktualisiert, meldete die Verwaltung eine geänderte Migration, und die neue Fassung lief erst nach einem Neustart.
+
+### Gut zu wissen
+
+- Wer die Meldung schon sieht, lädt das Plugin nach dem Update einmal neu hoch.
+
 ## 0.1.14 — 2027-01-01
 
 Ein Sicherheits-Release. Bitte bald einspielen.
