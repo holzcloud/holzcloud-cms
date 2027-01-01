@@ -781,7 +781,11 @@ func setOrderStatus(d Deps) Tool {
 		Writes: true,
 		Description: "Moves an order to new, paid, shipped or cancelled, as the order screen does. " +
 			"Moving it to shipped queues the dispatch notice to the customer (once; setting " +
-			"shipped again sends nothing). Cancelling does not refund or restock anything.",
+			"shipped again sends nothing). Cancelling puts the goods the order took back into " +
+			"stock and refunds nothing: do not add them with update_product. An order placed " +
+			"before version 0.1.14 returns nothing; its stock is the operator's to correct. " +
+			"Paid, shipped and any move out of cancelled take the goods again and fail when " +
+			"there are not enough.",
 		InputSchema: Schema{
 			Type: "object",
 			Properties: map[string]Property{
