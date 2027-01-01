@@ -116,9 +116,15 @@ which the CMS builds for you — see §6.
 already HTML-sanitised by the server and are typed so the template engine emits
 them unescaped. Write `{{.Page.ContentHTML}}` — nothing else is needed.
 
-The `safeHTML` helper exists for legacy templates. You do not need it. Calling
-it on anything a visitor can influence is how a template introduces a
-cross-site-scripting hole into an application that did not have one.
+`safeHTML` exists for legacy templates and you do not need it.
+The output of `safeHTML` is sanitised like page content, by the same filter as
+`th` in §2.5. Plain markup stays: paragraphs, emphasis, links. `class` and
+`style` attributes, `<script>`, `<meta>`, `<link>`, `<base>`, `<style>`,
+`<iframe>` and form elements, event handlers and `javascript:` addresses are
+removed. Markup that needs something the filter takes out, such as a class,
+belongs in the template itself. The helper takes a plain string: a field that is
+already HTML, such as `.Page.ContentHTML`, makes it fail, so write the field
+alone.
 
 ### 2.4 File types
 
@@ -1018,7 +1024,7 @@ breaks, which is §9's subject.
 | `formatWeekday` | The weekday name |
 | `menu` | `{{menu .Menus "main"}}` — no current-page marking |
 | `menuFor` | `{{menuFor .Menus "main" .Page.Slug}}` — marks the current entry |
-| `safeHTML` | Legacy. Do not use — see §2.3 |
+| `safeHTML` | Legacy, not needed. Prints a string as sanitised HTML — see §2.3 |
 
 There are no others. Go's built-ins (`if`, `range`, `with`, `index`, `len`,
 `printf`, `eq`, `and`, `or`, `not`) are all available.
