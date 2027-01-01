@@ -1057,7 +1057,8 @@ somebody else's phone. A new administrator is sent from the setup screen to the
 confirmation screen and back. The one exception is an account that single sign-on
 created and that nobody has set a password for, in a session through the identity
 provider: it knows no password to give, and a factor counts only when signing in
-with one.
+with one. An account that existed before version 0.1.14 is asked either way:
+whether it had been given a password since was not recorded.
 
 A change of password, by any route, ends a setup nobody finished. Its secret has
 been on a screen, so the next visit shows a new one.

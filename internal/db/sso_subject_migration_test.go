@@ -10,7 +10,8 @@ import (
 
 // TestSSOSubjectMigrationOnAPopulatedDatabase carries accounts of before across
 // the migration that pins identities: a confirmed factor stays, an unfinished
-// setup goes, and exactly the accounts single sign-on created are marked.
+// setup goes, and no account is marked as single sign-on only, because one that
+// single sign-on created may have been given a password since.
 func TestSSOSubjectMigrationOnAPopulatedDatabase(t *testing.T) {
 	ctx := context.Background()
 	conn := atVersion(t, 71)
@@ -25,43 +26,21 @@ func TestSSOSubjectMigrationOnAPopulatedDatabase(t *testing.T) {
 			`INSERT INTO users (name, email, password, role, sso_username) VALUES ('T', $1, 'x', 'editor', $2)`,
 			email, name)
 	}
-	created := func(id int64, email, metadata string) {
-		t.Helper()
-		mustExec(t, conn,
-			`INSERT INTO activity_log (actor_email, action, entity_type, entity_id, metadata)
-			 VALUES ($1, 'user.create', 'user', $2, $3)`, email, id, metadata)
-	}
-
 	enrolled := account("enrolled@test", "")
 	mustExec(t, conn, `UPDATE users SET totp_secret = 'CONFIRMED', totp_pending_secret = 'PARKED',
 		totp_confirmed_at = '2026-01-01T00:00:00Z' WHERE id = $1`, enrolled)
 
-	marked := map[int64]bool{enrolled: false}
+	// An account single sign-on created, as the activity log remembers it. A
+	// password set later with "user passwd" leaves no trace there.
 	sso := account("sso@test", "sso")
-	created(sso, "SSO@test", `{"via":"sso"}`)
-	marked[sso] = true
-	oidc := account("oidc@test", "oidc")
-	created(oidc, "oidc@test", `{"via":"oidc"}`)
-	marked[oidc] = true
-	byHand := account("hand@test", "hand")
-	marked[byHand] = false
-	byAdmin := account("admin-made@test", "admin-made")
-	created(byAdmin, "admin-made@test", `{}`)
-	marked[byAdmin] = false
-	// An id that was somebody else's before.
-	reused := account("new@test", "new")
-	created(reused, "old@test", `{"via":"sso"}`)
-	marked[reused] = false
-	broken := account("broken@test", "broken")
-	created(broken, "broken@test", `{not json`)
-	marked[broken] = false
-	unlinked := account("unlinked@test", "")
-	created(unlinked, "unlinked@test", `{"via":"sso"}`)
-	marked[unlinked] = false
+	mustExec(t, conn,
+		`INSERT INTO activity_log (actor_email, action, entity_type, entity_id, metadata)
+		 VALUES ('sso@test', 'user.create', 'user', $1, '{"via":"sso"}')`, sso)
+	accounts := []int64{enrolled, sso, account("hand@test", "hand"), account("unlinked@test", "")}
 
 	check := func() {
 		t.Helper()
-		for id, want := range marked {
+		for _, id := range accounts {
 			var only bool
 			var subject, issuer any
 			if err := conn.QueryRowContext(ctx,
@@ -69,8 +48,8 @@ func TestSSOSubjectMigrationOnAPopulatedDatabase(t *testing.T) {
 				Scan(&only, &issuer, &subject); err != nil {
 				t.Fatalf("read account %d: %v", id, err)
 			}
-			if only != want {
-				t.Errorf("account %d: sso_only = %v, want %v", id, only, want)
+			if only {
+				t.Errorf("account %d: marked as single sign-on only", id)
 			}
 			if issuer != nil || subject != nil {
 				t.Errorf("account %d has a pinned identity %v %v, want none", id, issuer, subject)

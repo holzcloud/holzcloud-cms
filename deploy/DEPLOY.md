@@ -474,7 +474,10 @@ Setting up a *first* second factor is the one exception. The setup screen asks
 for the password, unless both are true: the account was created by single sign-on
 and nobody has set a password for it since, and the session came through the
 identity provider. An account you made yourself and linked with `holzcloud user
-sso` has a password and is asked in either kind of session.
+sso` has a password and is asked in either kind of session. So is every account
+that existed before version 0.1.14, the provisioned ones included, because
+nothing recorded which of them had been given a password: set one with
+`holzcloud user passwd` before such an account sets up a second factor.
 
 If every administrator came in that way, set a password for one of them from the
 server:
