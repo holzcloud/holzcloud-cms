@@ -214,6 +214,12 @@ func (h *Handler) HandleOrderDetail(w http.ResponseWriter, r *http.Request) erro
 
 		default:
 			_, mailErr, err := h.setOrderStatus(r.Context(), ws, order, r.FormValue("status"), h.opHost(r.Context(), ws.ID))
+			var gone shop.ErrOutOfStock
+			if errors.As(err, &gone) {
+				web.SetFlashError(h.sm, r.Context(), web.Titlef(r,
+					"%s: not enough in stock for this order. Correct the stock first.", gone.Title))
+				break
+			}
 			if err != nil {
 				web.SetFlashError(h.sm, r.Context(), err.Error())
 				break

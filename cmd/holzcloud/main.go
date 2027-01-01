@@ -313,11 +313,14 @@ func main() {
 	adminHandler.SetProductStore(productStore)
 	adminHandler.SetOrderStore(orderStore)
 	adminHandler.SetOutbox(outboxStore)
-	adminHandler.SetPayments(&payrexx.Client{
+	// One client for the screen that asks again about a payment and for the job
+	// that asks before it cancels an unpaid order.
+	payments := &payrexx.Client{
 		Instance: cfg.PayrexxInstance,
 		Secret:   cfg.PayrexxSecret,
 		BaseURL:  cfg.PayrexxBaseURL,
-	})
+	}
+	adminHandler.SetPayments(payments)
 
 	// Plugins: storage, runtime, manager. A failure here is not fatal — a
 	// server serving four websites should not fall over the plugin system,
@@ -748,6 +751,21 @@ func main() {
 				n, err := cartStore.Sweep(ctx)
 				if n > 0 {
 					slog.Info("abandoned baskets swept", "removed", n)
+				}
+				return err
+			},
+		},
+		jobs.Job{
+			// Online orders nobody paid give their goods back.
+			//
+			// No RunAtStart: right after a boot the network may not be up yet,
+			// and an order must not lose its check with the provider to that.
+			Name:  "order-expiry",
+			Every: time.Hour,
+			Fn: func(ctx context.Context) error {
+				n, err := orderStore.ExpireUnpaid(ctx, payments)
+				if n > 0 {
+					slog.Info("unpaid online orders cancelled", "orders", n)
 				}
 				return err
 			},
