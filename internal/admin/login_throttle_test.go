@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -236,5 +237,57 @@ func TestARefusedSignInWritesTheSameProtocolRowForKnownAndUnknownAddresses(t *te
 	last := rows[len(rows)-1]
 	if last.Action != activity.ActionAuthLoginFail || last.ActorEmail != "known@test.local" || last.EntityID != id {
 		t.Errorf("the row of a refused sign-in to a real account is %+v, want the typed address and the account", last)
+	}
+}
+
+// Neither as many client addresses as the login keeps, nor as many invented
+// e-mail addresses, keep anybody else from signing in.
+func TestAFullLoginLimiterStillSignsTheOwnerIn(t *testing.T) {
+	h, sm, _ := newLoginThrottleAdmin(t)
+	owner := seedSecondFactorAccount(t, h, "owner@test.local", user.RoleEditor)
+
+	// On the throttle directly: each of these through HTTP would hash a
+	// password.
+	for i := range auth.DefaultMaxKeys {
+		attempt, _ := h.loginThrottle.ReserveLogin(
+			fmt.Sprintf("2001:db8:%x::/64", i), 0, fmt.Sprintf("junk%d@test.local", i))
+		if attempt == nil {
+			t.Fatalf("reservation %d was refused", i+1)
+		}
+		attempt.Fail()
+	}
+
+	res := postLogin(t, h, sm, "198.51.100.61:4711", "owner@test.local", loginTestPassword)
+	if res.SignedIn != owner {
+		t.Errorf("the owner could not sign in: flash %q", res.Flash)
+	}
+	res = postLogin(t, h, sm, "198.51.100.62:4711", "owner@test.local", "wrong-password")
+	if !res.Wrong {
+		t.Errorf("a wrong password of a fresh client was not checked: flash %q", res.Flash)
+	}
+}
+
+// Known and unknown addresses are counted in different places; what a stranger
+// sees of it is the same.
+func TestAKnownAndAnUnknownAddressAreThrottledAlike(t *testing.T) {
+	h, sm, _ := newLoginThrottleAdmin(t)
+	seedSecondFactorAccount(t, h, "known@test.local", user.RoleEditor)
+
+	var refusals []string
+	for i, email := range []string{"known@test.local", "ghost@test.local"} {
+		client := fmt.Sprintf("198.51.100.%d:4711", 70+i)
+		for n := range 10 {
+			if res := postLogin(t, h, sm, client, email, "wrong-password"); !res.Wrong {
+				t.Fatalf("%s: guess %d was not checked: flash %q", email, n+1, res.Flash)
+			}
+		}
+		res := postLogin(t, h, sm, client, email, "wrong-password")
+		if res.Wrong || res.Flash == "" {
+			t.Fatalf("%s: the eleventh guess was not refused: flash %q", email, res.Flash)
+		}
+		refusals = append(refusals, res.Flash)
+	}
+	if refusals[0] != refusals[1] {
+		t.Errorf("the refusals differ: %q and %q", refusals[0], refusals[1])
 	}
 }

@@ -1221,12 +1221,14 @@ password can use that to keep its owner out of the second step for a quarter of
 an hour. That is accepted, not prevented; restarting the service is the
 way back in at once.
 
-Each of these limits remembers at most 10,000 client addresses or accounts. One
-that is still counting is never forgotten to make room, because a flood of
-invented addresses would otherwise give an account under attack a fresh budget.
-So in the unlikely case that all 10,000 are still counting, a new address or
-account is refused with the same "too many attempts" answer until the oldest
-leaves its 15 minutes. Restarting the service clears that too.
+A flood from elsewhere does not lock anybody out. An account that exists is
+never forgotten while it counts, because a flood of invented addresses would
+otherwise give an account under attack a fresh budget. E-mail addresses that
+have no account are counted apart, at most 10,000 of them, and make room for
+each other. When 10,000 client addresses are counting, a further one is held to
+the account's limit (or the protected page's) alone instead of being refused.
+What stays: 100 wrong tries still close one known account for up to 15 minutes.
+Restarting the service clears every limit.
 
 There is no reset link and `/admin/setup` returns 404 once a user
 exists, so recovery goes through the binary:

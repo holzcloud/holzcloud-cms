@@ -52,13 +52,18 @@ SPDX-License-Identifier: AGPL-3.0-only
   An IPv6 address counts by its /64, not as 18 quintillion budgets. A check is
   reserved before it is made and given back when the server was too busy to make
   it, so parallel guesses cannot get past a limit and a busy answer costs
-  nothing. Each limit remembers at most 10,000 addresses or accounts and never
-  forgets one that is still counting to make room for another, so a flood of
-  invented addresses cannot hand an account under attack a fresh budget; while
-  all 10,000 are still counting, a new one has to wait (a restart clears it). The per-account limits are deliberately loose, or accepted as the
-  price: whoever knows an account's password can spend its second-step budget
-  and keep the owner out of the second step for up to 15 minutes. A sign-in code
-  (TOTP) works once, even when several requests send it at the same moment
+  nothing. Nobody can be locked out by filling a limit's table: an account that
+  exists is never forgotten while it counts, so a flood of invented addresses
+  cannot hand an account under attack a fresh budget; e-mail addresses that
+  have no account are counted apart, at most 10,000 of them, and make room for
+  each other; and when 10,000 client addresses are counting, a further one is
+  held to the account's limit (or the protected page's) alone instead of being
+  refused. The per-account limits are deliberately loose, or accepted as the
+  price: 100 wrong tries still close one known account for up to 15 minutes,
+  and whoever knows an account's password can spend its second-step budget and
+  keep the owner out of the second step for as long. A restart clears every
+  limit. A sign-in code (TOTP) works once, even when several requests send it
+  at the same moment
 - **Nothing loads at runtime** — a `default-src 'self'` CSP on every response,
   stricter still on `/admin`; template archives are refused at upload if they
   reference an external stylesheet, script, font or image
