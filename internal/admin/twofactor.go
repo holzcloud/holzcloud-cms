@@ -99,7 +99,7 @@ func (h *Handler) HandleTwoFactorVerify(w http.ResponseWriter, r *http.Request) 
 	nonce := h.sm.GetString(r.Context(), auth.SessionKeyPendingNonce)
 	if nonce == "" {
 		auth.EndPendingSignIn(r.Context(), h.sm)
-		if err := h.sm.RenewToken(r.Context()); err != nil {
+		if lost, err := h.renewSession(w, r); lost || err != nil {
 			return err
 		}
 		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
@@ -168,7 +168,7 @@ func (h *Handler) HandleTwoFactorVerify(w http.ResponseWriter, r *http.Request) 
 	}
 	// A second rotation: the session that carried the pending id must not be
 	// the session that ends up signed in.
-	if err := h.sm.RenewToken(r.Context()); err != nil {
+	if lost, err := h.renewSession(w, r); lost || err != nil {
 		return err
 	}
 	h.completeLogin(r, pending, role, email)
@@ -188,7 +188,7 @@ func (h *Handler) HandleTwoFactorVerify(w http.ResponseWriter, r *http.Request) 
 // id is not the one that goes on.
 func (h *Handler) endPendingSignIn(w http.ResponseWriter, r *http.Request) error {
 	auth.EndPendingSignIn(r.Context(), h.sm)
-	if err := h.sm.RenewToken(r.Context()); err != nil {
+	if lost, err := h.renewSession(w, r); lost || err != nil {
 		return err
 	}
 	web.SetFlashError(h.sm, r.Context(), "Too many wrong codes. Please sign in again.")

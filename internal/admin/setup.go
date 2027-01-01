@@ -117,7 +117,7 @@ func (h *Handler) HandleSetup(w http.ResponseWriter, r *http.Request) error {
 	// other sign-in goes through. Setting the session by hand here is what
 	// made the first administrator the one account whose creation and first
 	// sign-in were missing from the protocol.
-	if err := h.sm.RenewToken(r.Context()); err != nil {
+	if lost, err := h.renewSession(w, r); lost || err != nil {
 		return err
 	}
 	h.LogActivity(r, activity.Entry{

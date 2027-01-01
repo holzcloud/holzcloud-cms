@@ -120,7 +120,7 @@ func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) error {
 	attempt.Succeed()
 
 	// Rotate session ID BEFORE setting values (prevents session fixation)
-	if err := h.sm.RenewToken(r.Context()); err != nil {
+	if lost, err := h.renewSession(w, r); lost || err != nil {
 		return err
 	}
 
@@ -345,4 +345,18 @@ func (h *Handler) HandleLogout(w http.ResponseWriter, r *http.Request) error {
 	// strip comments, so a comment naming it would satisfy the gate's own
 	// prohibition. Rewording is the fix; loosening the gate is not.
 	return h.redirect(w, r, target)
+}
+
+// renewSession rotates the session token.
+//
+// A parallel request may have ended the session in the meantime, which is what a
+// double-submitted sign-in form does. That is a lost race and not a failure:
+// lost is true, the browser has been sent to the sign-in and the caller is done.
+func (h *Handler) renewSession(w http.ResponseWriter, r *http.Request) (lost bool, err error) {
+	err = h.sm.RenewToken(r.Context())
+	if errors.Is(err, auth.ErrSessionEnded) {
+		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
+		return true, nil
+	}
+	return false, err
 }
