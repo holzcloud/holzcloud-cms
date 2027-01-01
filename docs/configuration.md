@@ -57,12 +57,18 @@ hourly number counts the hour before the request.
 | New baskets one network starts | 30 an hour |
 | New baskets one website starts, from all networks together | 1000 an hour |
 | A basket nobody has changed | deleted after 30 days, by an hourly job |
+| An online order nobody paid | after 24 hours the provider is asked and the order is cancelled, its goods back in stock; after 7 days also when the provider cannot be asked |
 
 An order refused for a limit is answered 429 with "try again later or contact
 the shop" and stores nothing: no order, no stock taken, no mail. An order that
 fails for any reason does not count against the network. A basket that cannot be
 started is answered 429 too; a visitor who already has a basket is never
 affected. The hourly counts live in memory, so a restart clears them.
+
+Cancelling an order puts its goods back into stock, and so does a failed online
+payment. A payment that arrives later brings the order back if the goods are
+still there. If they are not, the order stands as new with a notice. Invoice and
+prepayment orders never expire.
 
 Behind a reverse proxy, `HOLZCLOUD_TRUSTED_PROXIES` must name it, or the limits
 per network cannot tell visitors apart. A proxy on a loopback, private or

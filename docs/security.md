@@ -196,6 +196,15 @@ SPDX-License-Identifier: AGPL-3.0-only
   in memory, so a restart clears them, and behind a reverse proxy they need
   `HOLZCLOUD_TRUSTED_PROXIES`
   ([fixed limits of the shop](configuration.md#fixed-limits-of-the-shop)).
+  Goods do not stay reserved for ever: cancelling an order or a failed payment
+  puts them back into stock, once (`TestParallelCancelsReturnTheStockOnce`,
+  `TestAFailedPaymentReturnsTheStockOnce`), and an online order nobody paid is
+  cancelled after a day, after the provider was asked
+  (`TestTheProviderIsAskedBeforeExpiring`). Money that arrives later is still
+  recorded (`TestALatePaymentBringsAnExpiredOrderBack`). The basket and the
+  price display take a POST only from the website's own pages
+  (`TestABasketPostFromAnotherWebsiteIsRefused`,
+  `TestAPriceSwitchFromAnotherWebsiteIsRefused`).
 
 ## No runtime dependencies on third parties
 

@@ -315,6 +315,9 @@ func (h *Handler) HandlePriceSwitch(w http.ResponseWriter, r *http.Request) erro
 	if !set.Enabled() || set.Display != shop.DisplayBoth {
 		return h.serve404(w, r, website)
 	}
+	if refuseForeignPost(w, r) {
+		return nil
+	}
 	if err := r.ParseForm(); err != nil {
 		return err
 	}
