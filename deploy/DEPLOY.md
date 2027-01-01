@@ -1239,7 +1239,8 @@ echo -n 'a new password' | sudo -u holzcloud HOLZCLOUD_DATA_DIR=/opt/holzcloud/d
   /opt/holzcloud/holzcloud user passwd -email admin@example.com
 ```
 
-The password is read from stdin so it never reaches the shell history. If no
+The password is read from stdin so it never reaches the shell history.
+`user passwd` also signs that account out everywhere, with no restart needed. If no
 admin account exists at all, create one with `holzcloud user create -email … -role admin`.
 
 Restarting the service clears every throttle at once, since they are held in

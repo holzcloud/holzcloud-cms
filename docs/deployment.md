@@ -136,6 +136,9 @@ Passwords are read from stdin, so they never reach the shell history:
 echo -n 'new password' | holzcloud user passwd -email admin@example.com
 ```
 
+`holzcloud user passwd` also signs that account out everywhere, with no restart
+needed.
+
 ## Backups
 
 `/opt/holzcloud/deploy/backup.sh` writes a WAL-safe snapshot of the database and

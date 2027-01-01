@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/holzcloud/holzcloud-cms/internal/auth"
 )
 
 // Token purposes.
@@ -72,8 +74,9 @@ func (s *Store) IssueToken(ctx context.Context, userID int64, purpose string) (s
 
 // RedeemToken checks a link and returns the user it belongs to.
 //
-// It does not consume the token: the caller redeems it only after the new
-// password has actually been stored, so a failed save leaves the link usable.
+// It only looks, which is enough for showing the form behind the link.
+// Whether a submission of that form may set the password is decided by
+// SetPasswordWithToken.
 func (s *Store) RedeemToken(ctx context.Context, secret, purpose string) (*User, error) {
 	var id, userID int64
 	var expiresAt string
@@ -99,17 +102,53 @@ func (s *Store) RedeemToken(ctx context.Context, secret, purpose string) (*User,
 	return s.GetByID(ctx, userID)
 }
 
-// ConsumeToken marks a link as used, so it works exactly once.
-func (s *Store) ConsumeToken(ctx context.Context, secret, purpose string) error {
-	res, err := s.DB.Write.ExecContext(ctx,
+// SetPasswordWithToken sets the password of the account a link belongs to and
+// uses the link up, both or neither. Of several calls with one link exactly one
+// returns nil; the others get ErrTokenInvalid and write nothing. A password set
+// this way is not one that has to be changed at the next sign-in.
+//
+// The password is checked and hashed before the database is touched: the write
+// pool has one connection and Argon2 may wait for a slot, so neither happens
+// inside the transaction, and a refusal at this stage leaves the link usable.
+// In the transaction the link is consumed first, and the consuming statement is
+// the check. A write that fails rolls it back, so the link is not burnt.
+func (s *Store) SetPasswordWithToken(ctx context.Context, secret, purpose, password string) error {
+	if len(password) < auth.MinPasswordLength {
+		return fmt.Errorf("password must be at least %d characters", auth.MinPasswordLength)
+	}
+	hash, err := auth.HashPassword(password, s.Params)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+
+	tx, err := s.DB.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("set password by link: %w", err)
+	}
+	defer tx.Rollback()
+
+	var userID int64
+	err = tx.QueryRowContext(ctx,
 		`UPDATE user_tokens SET used_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-		 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL`,
-		hashToken(secret), purpose)
+		 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL
+		   AND expires_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		 RETURNING user_id`, hashToken(secret), purpose).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTokenInvalid
+	}
 	if err != nil {
 		return fmt.Errorf("consume token: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrTokenInvalid
+
+	if err := writePassword(ctx, tx, userID, hash); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE users SET must_change_password = 0 WHERE id = $1`, userID); err != nil {
+		return fmt.Errorf("set must change password: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("set password by link: %w", err)
 	}
 	return nil
 }

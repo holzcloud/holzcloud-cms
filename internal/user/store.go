@@ -360,7 +360,20 @@ func (s *Store) SetPassword(ctx context.Context, id int64, password string) erro
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	res, err := s.DB.Write.ExecContext(ctx, `UPDATE users SET password = $1 WHERE id = $2`, hash, id)
+	return writePassword(ctx, s.DB.Write, id, hash)
+}
+
+// execer is the write pool or a transaction on it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// writePassword stores the hash of a new password, and ErrNotFound says there
+// is no such account. It is the one place this package writes the password of
+// an existing account, so that a rule about a password change holds for both
+// ways of making one (SetPassword and SetPasswordWithToken).
+func writePassword(ctx context.Context, to execer, id int64, hash string) error {
+	res, err := to.ExecContext(ctx, `UPDATE users SET password = $1 WHERE id = $2`, hash, id)
 	if err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}

@@ -34,7 +34,7 @@ Usage:
   holzcloud licenses                print the licence texts of the third-party components
   holzcloud user list               list accounts
   holzcloud user create             create an account
-  holzcloud user passwd             set a password
+  holzcloud user passwd             set a password and sign the account out everywhere
   holzcloud user 2fa status         show who has a second factor
   holzcloud user 2fa disable        remove a second factor (the way back in)
   holzcloud backup <dir>            write a verified database snapshot
@@ -284,36 +284,52 @@ func cmdUser(args []string) error {
 		return nil
 
 	case "passwd":
-		fs := flag.NewFlagSet("user passwd", flag.ContinueOnError)
-		email := fs.String("email", "", "email address of the account")
-		if err := fs.Parse(args[1:]); err != nil {
-			return err
-		}
-		if *email == "" {
-			return errors.New("-email is required")
-		}
-		u, err := store.GetByEmail(ctx, *email)
-		if err != nil {
-			return err
-		}
-		if u == nil {
-			return fmt.Errorf("no account with email %q", *email)
-		}
-		pw, err := readPassword(os.Stdin)
-		if err != nil {
-			return err
-		}
-		if err := store.SetPassword(ctx, u.ID, pw); err != nil {
-			return err
-		}
-		fmt.Printf("password updated for %s (id %d)\n", u.Email, u.ID)
-		fmt.Println("note: existing sessions of this account stay valid until they expire; " +
-			"restart the service to drop them all")
-		return nil
+		return cmdUserPasswd(ctx, os.Stdin, os.Stdout, cfg, database, store, args[1:])
 
 	default:
 		return fmt.Errorf("unknown user command %q", args[0])
 	}
+}
+
+// cmdUserPasswd is `holzcloud user passwd`: the password comes from in, the
+// report goes to w.
+//
+// It also ends every session of the account. A password is set from the shell
+// when somebody is locked out or an account may be in other hands, and the
+// running server reads sessions from the database on every request, so this
+// takes effect at once and needs no restart.
+func cmdUserPasswd(ctx context.Context, in io.Reader, w io.Writer, cfg config.Config,
+	database *db.DB, store *user.Store, args []string) error {
+	fs := flag.NewFlagSet("user passwd", flag.ContinueOnError)
+	email := fs.String("email", "", "email address of the account")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" {
+		return errors.New("-email is required")
+	}
+	u, err := store.GetByEmail(ctx, *email)
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return fmt.Errorf("no account with email %q", *email)
+	}
+	pw, err := readPassword(in)
+	if err != nil {
+		return err
+	}
+	if err := store.SetPassword(ctx, u.ID, pw); err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "password updated for %s (id %d)\n", u.Email, u.ID)
+
+	sm := auth.NewSessionManager(auth.NewSQLiteStore(database.Write), cfg.Secure)
+	if err := auth.DestroyUserSessions(ctx, sm, u.ID, ""); err != nil {
+		return fmt.Errorf("the password was changed, but the sessions of the account could not be ended: %w", err)
+	}
+	fmt.Fprintln(w, "every open session of this account has been ended")
+	return nil
 }
 
 func cmdBackup(args []string) error {

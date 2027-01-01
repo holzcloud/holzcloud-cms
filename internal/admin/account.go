@@ -199,15 +199,14 @@ func (h *Handler) HandleSetPassword(purpose string) func(http.ResponseWriter, *h
 			return web.RenderFormError(w, h.templates, r, "set_password", data)
 		}
 
-		// Order matters: the password is stored first, so a failure leaves the
-		// link usable rather than burning it with nothing to show for it.
-		if err := h.users.SetPassword(r.Context(), u.ID, password); err != nil {
-			return err
-		}
-		if err := h.users.ConsumeToken(r.Context(), token, purpose); err != nil {
+		// The link is used up and the password written in one step, the link
+		// first: of several submissions at once only the one that gets the link
+		// writes a password, and a failed write leaves the link usable.
+		err = h.users.SetPasswordWithToken(r.Context(), token, purpose, password)
+		if errors.Is(err, user.ErrTokenInvalid) || errors.Is(err, user.ErrNotFound) {
 			return h.invalidLink(w, r)
 		}
-		if err := h.users.SetMustChangePassword(r.Context(), u.ID, false); err != nil {
+		if err != nil {
 			return err
 		}
 		// Whoever was logged in with the old password is logged out.

@@ -1297,7 +1297,8 @@ configured the link is additionally sent by mail; it is still shown on screen,
 because mail can be delayed or filtered.
 
 *Locked out?* If nobody can get in any more, the CLI on the machine is the way
-back: `holzcloud user passwd`.
+back: `holzcloud user passwd`. It also signs that account out everywhere, with
+no restart needed.
 
 ## The brand of the admin
 
